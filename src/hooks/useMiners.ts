@@ -1,0 +1,56 @@
+import { useEffect, useState, useCallback } from 'react'
+import { supabase } from '../lib/supabase'
+import type { Miner, MinerRow } from '../types'
+
+// Convert flat DB row to nested Miner shape
+function rowToMiner(row: MinerRow): Miner {
+    return {
+        id: row.id,
+        name: row.name,
+        image_id: row.image_id,
+        cells: row.cells,
+        description: row.description,
+        tags: row.tags ?? [],
+        sellable: row.sellable,
+        set_id: row.set_id,
+
+        common: { power: row.common_power, bonus: row.common_bonus, market_id: row.common_market_id },
+        uncommon: { power: row.uncommon_power, bonus: row.uncommon_bonus, market_id: row.uncommon_market_id },
+        rare: { power: row.rare_power, bonus: row.rare_bonus, market_id: row.rare_market_id },
+        epic: { power: row.epic_power, bonus: row.epic_bonus, market_id: row.epic_market_id },
+        legendary: { power: row.legendary_power, bonus: row.legendary_bonus, market_id: row.legendary_market_id },
+        unreal: { power: row.unreal_power, bonus: row.unreal_bonus, market_id: row.unreal_market_id },
+        legacy: { power: row.legacy_power, bonus: row.legacy_bonus, market_id: row.legacy_market_id },
+
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        deleted_at: row.deleted_at,
+    }
+}
+
+export function useMiners() {
+    const [miners, setMiners] = useState<Miner[]>([])
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+
+    const fetch = useCallback(async () => {
+        setLoading(true)
+        setError(null)
+        const { data, error: err } = await supabase
+            .from('miners')
+            .select('*')
+            .is('deleted_at', null)
+            .order('name', { ascending: true })
+
+        if (err) {
+            setError(err.message)
+        } else {
+            setMiners((data as MinerRow[]).map(rowToMiner))
+        }
+        setLoading(false)
+    }, [])
+
+    useEffect(() => { fetch() }, [fetch])
+
+    return { miners, loading, error, refetch: fetch }
+}

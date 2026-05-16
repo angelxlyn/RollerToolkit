@@ -1,0 +1,157 @@
+import { clsx, type ClassValue } from 'clsx'
+import { twMerge } from 'tailwind-merge'
+
+// Tailwind class merging utility
+export function cn(...inputs: ClassValue[]) {
+    return twMerge(clsx(inputs))
+}
+
+// Format large numbers (e.g. 1500000 → 1.5 Mh/s)
+export function formatPower(gh: number): string {
+    if (gh >= 1_000_000_000) return `${(gh / 1_000_000_000).toFixed(2)} Eh/s`
+    if (gh >= 1_000_000) return `${(gh / 1_000_000).toFixed(2)} Ph/s`
+    if (gh >= 1_000) return `${(gh / 1_000).toFixed(2)} Th/s`
+    if (gh >= 1) return `${gh.toFixed(2)} Gh/s`
+    return `${(gh * 1000).toFixed(2)} Mh/s`
+}
+
+// Format crypto amounts with smart decimal places
+export function formatCrypto(amount: number, symbol: string): string {
+    const upperSymbol = symbol.toUpperCase()
+
+    // In-game currencies — show as whole or 2 decimal
+    if (['RLT', 'RST', 'HMT'].includes(upperSymbol)) {
+        return amount < 1
+            ? amount.toFixed(4)
+            : amount.toFixed(2)
+    }
+
+    // BTC — show 8 decimals
+    if (upperSymbol === 'BTC') return amount.toFixed(8)
+
+    // ETH — show 6 decimals
+    if (upperSymbol === 'ETH') return amount.toFixed(6)
+
+    // USDT — show 4 decimals
+    if (upperSymbol === 'USDT') return amount.toFixed(4)
+
+    // Default — show 4 decimals
+    return amount.toFixed(4)
+}
+
+// Format USD values
+export function formatUSD(amount: number): string {
+    if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(2)}M`
+    if (amount >= 1_000) return `$${(amount / 1_000).toFixed(2)}K`
+    if (amount >= 1) return `$${amount.toFixed(2)}`
+    if (amount >= 0.01) return `$${amount.toFixed(4)}`
+    return `$${amount.toFixed(8)}`
+}
+
+// Format percentage
+export function formatPercent(value: number): string {
+    return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`
+}
+
+// Slugify a string (for IDs)
+export function slugify(str: string): string {
+    return str
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+}
+
+// Capitalize first letter
+export function capitalize(str: string): string {
+    return str.charAt(0).toUpperCase() + str.slice(1)
+}
+
+// Truncate long text
+export function truncate(str: string, length: number): string {
+    return str.length > length ? `${str.slice(0, length)}...` : str
+}
+
+// Debounce function
+export function debounce<T extends (...args: any[]) => any>(
+    fn: T,
+    delay: number
+): (...args: Parameters<T>) => void {
+    let timer: ReturnType<typeof setTimeout>
+    return (...args) => {
+        clearTimeout(timer)
+        timer = setTimeout(() => fn(...args), delay)
+    }
+}
+
+// Parse power input string to Gh/s number
+// e.g. "1.5 Th/s" → 1500, "500 Gh/s" → 500
+export function parsePowerToGh(value: string): number {
+    const match = value.trim().match(/^([\d.]+)\s*(Gh|Th|Ph|Eh)?/i)
+    if (!match) return 0
+    const num = parseFloat(match[1])
+    const unit = (match[2] || 'Gh').toLowerCase()
+    switch (unit) {
+        case 'eh': return num * 1_000_000_000
+        case 'ph': return num * 1_000_000
+        case 'th': return num * 1_000
+        default: return num
+    }
+}
+
+// RollerCoin image URLs
+export const RC = {
+    minerImage: (imageId: string) =>
+        `https://static.rollercoin.com/static/img/market/miners/${imageId}.gif`,
+
+    rackImage: (id: string) =>
+        `https://static.rollercoin.com/static/img/market/racks/${id}.png`,
+
+    minerMarket: (marketId: string) =>
+        `https://rollercoin.com/marketplace/buy/miner/${marketId}`,
+
+    rackMarket: (id: string) =>
+        `https://rollercoin.com/marketplace/buy/rack/${id}`,
+
+    rarityIcon: (level: number) =>
+        `https://rollercoin.com/static/img/storage/rarity_icons/level_${level}.png`,
+
+    legacyIcon: () =>
+        `https://productionassets.rollercoin.com/main-app/e44e9e16cfa3cbd3d810a2b103c0b942/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`,
+
+    currencyIcon: (symbol: string) =>
+        `https://rollercoin.com/static/img/wallet/${symbol.toLowerCase()}.svg`,
+
+    partImage: (id: string) =>
+        `https://static.rollercoin.com/static/img/storage/mutation_components/${id}.png`,
+}
+
+// Rarity config
+export const RARITIES = [
+    { key: 'common', label: 'Common', level: 1, color: 'text-slate-300', bg: 'bg-slate-700' },
+    { key: 'uncommon', label: 'Uncommon', level: 2, color: 'text-green-400', bg: 'bg-green-900' },
+    { key: 'rare', label: 'Rare', level: 3, color: 'text-blue-400', bg: 'bg-blue-900' },
+    { key: 'epic', label: 'Epic', level: 4, color: 'text-purple-400', bg: 'bg-purple-900' },
+    { key: 'legendary', label: 'Legendary', level: 5, color: 'text-amber-400', bg: 'bg-amber-900' },
+    { key: 'unreal', label: 'Unreal', level: 6, color: 'text-red-400', bg: 'bg-red-900' },
+    { key: 'legacy', label: 'Legacy', level: 0, color: 'text-rose-300', bg: 'bg-rose-950' },
+] as const
+
+export type RarityKey = typeof RARITIES[number]['key']
+
+// Get rarity config by key
+export function getRarity(key: string) {
+    return RARITIES.find(r => r.key === key) ?? RARITIES[0]
+}
+
+// Copy text to clipboard
+export async function copyToClipboard(text: string): Promise<boolean> {
+    try {
+        await navigator.clipboard.writeText(text)
+        return true
+    } catch {
+        return false
+    }
+}
+
+// Sleep utility for async flows
+export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
