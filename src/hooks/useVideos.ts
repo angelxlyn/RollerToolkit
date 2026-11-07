@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { queryTimeout, friendlyError } from '../lib/query'
 import type { Video } from '../types'
 
 export function useVideos() {
@@ -10,18 +11,20 @@ export function useVideos() {
     const fetch = useCallback(async () => {
         setLoading(true)
         setError(null)
-        const { data, error: err } = await supabase
-            .from('videos')
-            .select('*')
-            .is('deleted_at', null)
-            .order('order_index', { ascending: true })
-
-        if (err) {
-            setError(err.message)
-        } else {
-            setVideos(data as Video[])
+        try {
+            const { data, error: err } = await supabase
+                .from('videos')
+                .select('*')
+                .is('deleted_at', null)
+                .order('order_index', { ascending: true })
+                .abortSignal(queryTimeout())
+            if (err) throw err
+            setVideos((data ?? []) as Video[])
+        } catch (err) {
+            setError(friendlyError(err))
+        } finally {
+            setLoading(false)
         }
-        setLoading(false)
     }, [])
 
     useEffect(() => { fetch() }, [fetch])

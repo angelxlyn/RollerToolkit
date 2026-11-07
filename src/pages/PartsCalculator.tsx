@@ -479,11 +479,8 @@ export default function PartsCalculator() {
                   <button
                     key={part}
                     type="button"
-                    onClick={() => {
-                      setSelectedPart(part)
-                      const altState = getAlternativeStats(part)
-                    }}
-                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider border transition-all ${
+                    onClick={() => setSelectedPart(part)}
+                    className={`px-1.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider truncate border transition-all ${
                       selectedPart === part
                         ? 'bg-blue-500/10 border-blue-500/40 text-blue-400 shadow-md'
                         : 'bg-[#0e121a]/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
@@ -664,7 +661,7 @@ export default function PartsCalculator() {
         <div className="lg:col-span-7 space-y-6">
 
           {/* Optimization Insight Alert Block */}
-          {bestCraftChoice && bestCraftChoice.savings > 0 ? (
+          {arePricesMissing ? null : bestCraftChoice && bestCraftChoice.savings > 0 ? (
             <motion.div
               layoutId="optimization-alert"
               className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/20 shadow-xl relative overflow-hidden"

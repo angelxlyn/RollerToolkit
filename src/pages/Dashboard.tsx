@@ -359,7 +359,7 @@ function VideoCard({
 // ── Dashboard ─────────────────────────────────
 export default function Dashboard() {
   const navigate = useNavigate()
-  const { videos, loading: videosLoading } = useVideos()
+  const { videos, loading: videosLoading, error: videosError, refetch: refetchVideos } = useVideos()
   const [activeVideo, setActiveVideo] = useState<Video | null>(null)
   const [videoStartSeconds, setVideoStartSeconds] = useState(0)
   const [inlineIsPlaying, setInlineIsPlaying] = useState(false)
@@ -510,7 +510,7 @@ export default function Dashboard() {
                           <div className={`h-11 w-11 rounded-xl ${tool.bg} border ${tool.border} flex items-center justify-center shrink-0`}>
                             <tool.icon className={`h-5 w-5 ${tool.color}`} />
                           </div>
-                          <h3 className="font-display font-semibold text-white text-base leading-tight truncate">{tool.label}</h3>
+                          <h3 className="font-display font-semibold text-white text-base leading-tight">{tool.label}</h3>
                         </div>
                         <div className="flex-1">
                           <p className="text-slate-400 text-sm leading-relaxed">{tool.description}</p>
@@ -567,6 +567,13 @@ export default function Dashboard() {
         {videosLoading ? (
           <div className="flex justify-center py-12">
             <Spinner size="lg" label="Loading videos..." />
+          </div>
+        ) : videosError ? (
+          <div className="text-center py-12 rounded-2xl bg-[#1a1d27]/30 border border-slate-800">
+            <p className="text-slate-400 text-sm">Couldn't load video guides.</p>
+            <button onClick={refetchVideos} className="mt-2 text-sm font-medium text-orange-400 hover:text-orange-300">
+              Try again
+            </button>
           </div>
         ) : videos.length === 0 ? (
           <div className="text-center py-12 text-slate-500 rounded-2xl bg-[#1a1d27]/30 border border-slate-800">
@@ -680,4 +687,4 @@ export default function Dashboard() {
       )}
     </div>
   )
-}
+}

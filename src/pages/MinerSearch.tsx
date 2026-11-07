@@ -16,6 +16,7 @@ import { Card }       from '../components/ui/Card'
 import { Button }     from '../components/ui/Button'
 import { Badge, RarityBadge } from '../components/ui/Badge'
 import { Spinner }    from '../components/ui/Spinner'
+import { ErrorState } from '../components/ui/ErrorState'
 import { useMiners }  from '../hooks/useMiners'
 import { RC } from '../lib/utils'
 import type { Miner } from '../types'
@@ -446,7 +447,7 @@ function AIIdentifyPanel({
 
 // ── Main page ─────────────────────────────────
 export default function MinerSearch() {
-  const { miners, loading, error } = useMiners()
+  const { miners, loading, error, refetch } = useMiners()
 
   const [query,        setQuery]        = useState('')
   const [filterCells,  setFilterCells]  = useState<number | null>(null)
@@ -491,9 +492,7 @@ export default function MinerSearch() {
 
   if (error) {
     return (
-      <Card className="border-red-500/20">
-        <p className="text-red-400">Failed to load miners: {error}</p>
-      </Card>
+      <ErrorState title="Could not load the miner database" message={error} onRetry={refetch} />
     )
   }
 

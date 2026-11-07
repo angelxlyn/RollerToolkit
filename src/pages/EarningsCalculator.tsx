@@ -20,6 +20,7 @@ import {
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
+import { ErrorState } from '../components/ui/ErrorState'
 import { useBlockSettings } from '../hooks/useBlockSettings'
 import { usePrices } from '../hooks/usePrices'
 import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League } from '../constants'
@@ -192,7 +193,7 @@ function loadHistory(): PasteHistoryEntry[] {
   try { return JSON.parse(localStorage.getItem(LS_PASTE_HISTORY) ?? '[]') } catch { return [] }
 }
 function saveHistory(e: PasteHistoryEntry[]) {
-  try { localStorage.setItem(LS_PASTE_HISTORY, JSON.stringify(e.slice(0, MAX_HISTORY))) } catch { /* ignore malformed cache */ }
+  try { localStorage.setItem(LS_PASTE_HISTORY, JSON.stringify(e.slice(0, MAX_HISTORY))) } catch { /* storage full or unavailable */ }
 }
 function formatTs(ts: number) {
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -334,7 +335,7 @@ function HistoryPanel({ history, onApply, onClose }: {
 
 // ── Main page ─────────────────────────────────
 export default function EarningsCalculator() {
-  const { rewards, times, loading: settingsLoading } = useBlockSettings()
+  const { rewards, times, loading: settingsLoading, error: settingsError, refetch: refetchSettings } = useBlockSettings()
   const { priceData, loading: pricesLoading, fetchPrices } = usePrices()
 
   const [power, setPower] = useState<string>('100')
@@ -609,7 +610,7 @@ export default function EarningsCalculator() {
                 {LEAGUE_IMAGES[selectedLeague as League] ? (
                   <img
                     src={LEAGUE_IMAGES[selectedLeague as League]}
-                    alt={selectedLeague}
+                    alt=""
                     className="h-8 w-8 object-contain filter drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)] shrink-0"
                     referrerPolicy="no-referrer"
                   />
@@ -647,7 +648,7 @@ export default function EarningsCalculator() {
                         {imgUrl ? (
                           <img
                             src={imgUrl}
-                            alt={l}
+                            alt=""
                             className="h-9 w-9 object-contain filter drop-shadow-[0_1px_3px_rgba(0,0,0,0.4)] shrink-0"
                             referrerPolicy="no-referrer"
                           />
@@ -672,10 +673,10 @@ export default function EarningsCalculator() {
                 type="number" min="0" step="any" value={power}
                 onChange={e => setPower(e.target.value)}
                 placeholder="100"
-                className="flex-1 bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-500"
+                className="flex-1 min-w-0 bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-500"
               />
               <select value={unit} onChange={e => setUnit(e.target.value as PowerUnit)}
-                className="bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-orange-500 min-w-[90px]"
+                className="bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-orange-500 w-[88px] shrink-0"
               >
                 {POWER_UNITS.map(u => <option key={u} value={u} className="bg-[#1a1d27]">{u}</option>)}
               </select>
@@ -748,7 +749,7 @@ export default function EarningsCalculator() {
                   {LEAGUE_IMAGES[selectedLeague as League] ? (
                     <img
                       src={LEAGUE_IMAGES[selectedLeague as League]}
-                      alt={selectedLeague}
+                      alt=""
                       className="h-6 w-6 object-contain shrink-0"
                       referrerPolicy="no-referrer"
                     />
@@ -1008,6 +1009,8 @@ export default function EarningsCalculator() {
       {/* ── Results (2nd Container) ── */}
       {isLoading ? (
         <div className="flex justify-center py-16"><Spinner size="lg" label="Loading block settings..." /></div>
+      ) : settingsError ? (
+        <ErrorState title="Could not load block settings" message={settingsError} onRetry={refetchSettings} />
       ) : !rewardRow ? (
         <Card><p className="text-slate-400 py-4">No block data found for {selectedLeague}.</p></Card>
       ) : (
@@ -1017,7 +1020,7 @@ export default function EarningsCalculator() {
               {LEAGUE_IMAGES[selectedLeague as League] ? (
                 <img
                   src={LEAGUE_IMAGES[selectedLeague as League]}
-                  alt={selectedLeague}
+                  alt=""
                   className="h-10 w-10 object-contain filter drop-shadow-[0_2px_5px_rgba(0,0,0,0.5)] shrink-0"
                   referrerPolicy="no-referrer"
                 />

@@ -8,6 +8,7 @@ import { Card }        from '../components/ui/Card'
 import { Button }      from '../components/ui/Button'
 import { Badge }       from '../components/ui/Badge'
 import { Spinner }     from '../components/ui/Spinner'
+import { ErrorState }  from '../components/ui/ErrorState'
 import { useMiners }   from '../hooks/useMiners'
 import { useRacks }    from '../hooks/useRacks'
 import { useSets }     from '../hooks/useSets'
@@ -380,8 +381,8 @@ function StatsSidebar({ placedRacks, racks, sets }: {
 
 // ── Main page ─────────────────────────────────
 export default function RoomSimulator() {
-  const { miners, loading: minersLoading } = useMiners()
-  const { racks,  loading: racksLoading  } = useRacks()
+  const { miners, loading: minersLoading, error: minersError, refetch: refetchMiners } = useMiners()
+  const { racks,  loading: racksLoading,  error: racksError,  refetch: refetchRacks  } = useRacks()
   const { sets                           } = useSets()
 
   const [placedRacks,     setPlacedRacks]     = useState<PlacedRack[]>([])
@@ -440,6 +441,16 @@ export default function RoomSimulator() {
 
   if (minersLoading || racksLoading) {
     return <div className="flex justify-center py-24"><Spinner size="xl" label="Loading simulator data..." /></div>
+  }
+
+  if (minersError || racksError) {
+    return (
+      <ErrorState
+        title="Could not load simulator data"
+        message={minersError ?? racksError}
+        onRetry={() => { refetchMiners(); refetchRacks() }}
+      />
+    )
   }
 
   return (
@@ -509,4 +520,4 @@ export default function RoomSimulator() {
       {showMinerPicker && <MinerPicker miners={miners} onSelect={placeMiner} onClose={() => { setShowMinerPicker(false); setPendingSlot(null) }} />}
     </div>
   )
-}
+}
