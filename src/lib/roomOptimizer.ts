@@ -126,6 +126,17 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
 // ── Inventory text (copied from the inventory page) ──────────
 
 const LABELS = /^(set|size:?|power|bonus|quantity:?|can'?t be sold|can be sold|miner details|sellable|not sellable)$/i
+const NOISE_WORDS = /^(open|close|buy|sell|use|merge|info|details|more|less|show|hide|all|select|cancel|ok|new|sale|x)$/i
+
+/** A miner name has letters and is not a lone number, counter, price or button word. */
+function isPlausibleName(line: string): boolean {
+  if (line.length < 2) return false
+  if (!/[a-z]/i.test(line)) return false                       // "1", "3", "4", "100%"
+  if (/^[x×]\s*\d+$/i.test(line)) return false                   // "x3"
+  if (/^[\d.,\s]+\s*(rlt|rst|%|gh\/s|th\/s|ph\/s|eh\/s|zh\/s)$/i.test(line)) return false
+  if (NOISE_WORDS.test(line)) return false
+  return true
+}
 
 export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseResult {
   const warnings: string[] = []
@@ -136,8 +147,10 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
   let cur: Draft | null = null
   let expect: 'size' | 'power' | 'bonus' | 'qty' | null = null
 
+  const hasStats = (d: Draft) => d.power != null || d.cells != null || d.bonus != null || d.qty != null
   const flush = () => {
     if (!cur) return
+    if (!hasStats(cur)) { cur = null; return } // stray text, not a miner
     let { power, bonus, cells } = cur
     let fromDatabase = false
     const db = dbMiners.find(d => normName(d.name) === normName(cur!.name))
@@ -189,9 +202,14 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
     if (LABELS.test(line)) continue
     if (/^(current miners in room|and from inventory|from inventory|inventory)\b/i.test(line)) continue
 
-    // Anything else is the name of the next miner
-    flush()
-    cur = { name: line }
+    // Page noise copied along with the miners: buttons ("open"), badges and
+    // counters ("1", "x3"), prices — never a miner name
+    if (!isPlausibleName(line)) continue
+
+    // A new name: finish the previous miner. If the previous "name" never got
+    // any stats, it was stray text, so just replace it.
+    if (cur && !hasStats(cur)) cur.name = line
+    else { flush(); cur = { name: line } }
   }
   flush()
 
