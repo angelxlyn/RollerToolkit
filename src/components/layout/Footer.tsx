@@ -252,9 +252,9 @@ export function Footer() {
           {/* Left */}
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
             <img
-              src="/icons/logo-face-96.png"
-              alt="RollerToolkit"
-              className="w-5 h-5 rounded-full"
+              src="/icons/logo-128.png"
+              alt="RollerCoin Toolkit"
+              className="w-7 h-7 object-contain"
               onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
             <span className="text-sm text-white font-medium">RollerToolkit</span>
