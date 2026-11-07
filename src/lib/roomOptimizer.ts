@@ -42,6 +42,7 @@ export interface RoomRack {
   rows: number           // shelves; each holds 2 cells
   bonus: number          // %
   fromDatabase?: boolean // bonus missing from the paste, taken from the rack database
+  imageId?: string       // rack model id, for the rack picture
 }
 
 export interface ParseResult {
@@ -105,6 +106,7 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
       rows: Math.max(1, Math.round((width * height) / 2)),
       bonus: db ? db.bonus : apiBonus,
       fromDatabase: !!db,
+      imageId: r.rack_id ? String(r.rack_id) : undefined,
     }
   })
 
@@ -156,6 +158,13 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
     let { power, bonus, cells } = cur
     let fromDatabase = false
     const db = dbMiners.find(d => normName(d.name) === normName(cur!.name))
+    // Rarity isn't in the inventory text: if the database knows this miner, pick the
+    // rarity whose power matches the pasted power (display only)
+    const levelFromDb = (p: number | undefined) => {
+      if (!db || p == null) return null
+      const i = RARITY_KEYS.findIndex(k => db[k]?.power != null && Math.abs((db[k].power as number) - p) <= Math.max(1, p * 1e-6))
+      return i >= 0 ? i : null
+    }
     if (power == null || cells == null || bonus == null) {
       if (db) {
         const r = RARITY_KEYS.find(k => db[k]?.power != null)
@@ -176,7 +185,7 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
           cells: cells === 1 ? 1 : 2,
           power,
           bonus: bonus ?? 0,
-          level: null,
+          level: levelFromDb(power),
           source: 'inventory',
           fromDatabase,
           imageId: db?.id,
