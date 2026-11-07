@@ -1,0 +1,44 @@
+// Client side of the public-profile lookup (/api/rc/user).
+
+export interface RcPowerData {
+  games: number          // Gh/s
+  miners: number         // Gh/s
+  bonus: number          // Gh/s
+  bonus_percent: number  // x100 (72000 = 720%)
+  current_power: number  // Gh/s
+  racks: number          // Gh/s
+  temp: number           // Gh/s
+  [k: string]: number
+}
+
+export interface RcUserLookup {
+  profileName: string
+  userId: string
+  fetchedAt: string
+  cached?: boolean
+  profile: {
+    name: string
+    leagueId: string | null
+    leagueTitle: string | null
+    leagueImage: string | null
+    registration: string | null
+  }
+  power: RcPowerData
+  room: { success: boolean; data: unknown }
+}
+
+const LS_LAST = 'roller_toolkit_rc_username'
+export const loadLastUsername = () => { try { return localStorage.getItem(LS_LAST) ?? '' } catch { return '' } }
+export const saveLastUsername = (v: string) => { try { localStorage.setItem(LS_LAST, v) } catch { /* storage unavailable */ } }
+
+export async function fetchRcUser(username: string): Promise<RcUserLookup> {
+  const res = await fetch(`/api/rc/user?username=${encodeURIComponent(username.trim())}`)
+  const text = await res.text()
+  let json: any = null
+  try { json = JSON.parse(text) } catch { /* not JSON */ }
+  if (!res.ok || !json) {
+    if (res.status === 404 && !json) throw new Error('The lookup service is not available here (it runs on the deployed site / vercel dev).')
+    throw new Error(json?.error ?? `Lookup failed (${res.status})`)
+  }
+  return json as RcUserLookup
+}

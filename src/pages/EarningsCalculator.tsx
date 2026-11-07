@@ -21,6 +21,8 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { ErrorState } from '../components/ui/ErrorState'
+import { UsernameFetch } from '../components/UsernameFetch'
+import type { RcUserLookup } from '../lib/rcProfile'
 import { useBlockSettings } from '../hooks/useBlockSettings'
 import { usePrices } from '../hooks/usePrices'
 import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League, LEAGUE_RANGES } from '../constants'
@@ -346,6 +348,18 @@ export default function EarningsCalculator() {
   // Ref to skip clearing paste when league is changed by a paste apply
   const skipPasteClearRef = React.useRef(false)
 
+  // Username lookup: set league + current power from the player's public profile
+  const applyProfile = (data: RcUserLookup) => {
+    const title = data.profile.leagueTitle?.toUpperCase()
+    if (title && (LEAGUES as readonly string[]).includes(title) && title !== selectedLeague) {
+      skipPasteClearRef.current = true // keep our power instead of the league's minimum
+      setSelectedLeague(title)
+    }
+    const { value, unit: u } = ghToDisplay(data.power.current_power)
+    setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
+    setUnit(u)
+  }
+
   const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number; blockTime?: number }>>>({})
 
   // Preferred API selection
@@ -583,6 +597,11 @@ export default function EarningsCalculator() {
 
       {/* ── First container (Consists ONLY of: League, Your Mining Power, and Network Power) ── */}
       <Card>
+        {/* Fetch league + power from a public RollerCoin profile */}
+        <div className="p-2 pb-4 mb-2 border-b border-slate-700/50">
+          <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Fetch from RollerCoin</label>
+          <UsernameFetch onLoaded={applyProfile} />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-2">
           {/* 1. League */}
           <div className="relative">
