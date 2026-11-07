@@ -100,8 +100,13 @@ export function parsePowerToGh(value: string): number {
 
 // RollerCoin image URLs
 export const RC = {
+    // imageId = the miner's RollerCoin `filename` (a few contain & ! ’ or non-Latin letters, so encode it)
     minerImage: (imageId: string) =>
-        `https://static.rollercoin.com/static/img/market/miners/${imageId}.gif`,
+        `https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.gif`,
+
+    // Some miners only have a static picture
+    minerImagePng: (imageId: string) =>
+        `https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.png`,
 
     rackImage: (id: string) =>
         `https://static.rollercoin.com/static/img/market/racks/${id}.png`,

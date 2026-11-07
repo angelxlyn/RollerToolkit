@@ -38,9 +38,10 @@ import { useSets } from '../../hooks/useSets'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { LEAGUE_IMAGES, League } from '../../constants'
 import { RC } from '../../lib/utils'
+import { RcCollectionImport } from './RcCollectionImport'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../../types'
 
-type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'blocks' | 'history' | 'deleted'
+type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'blocks' | 'history' | 'deleted' | 'rc-import'
 
 const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
@@ -2452,6 +2453,7 @@ export default function AdminDashboard() {
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
     { id: 'overview', label: 'Overview', icon: Database },
     { id: 'miners', label: 'Miners', icon: Zap },
+    { id: 'rc-import', label: 'RollerCoin Import', icon: Database },
     { id: 'racks', label: 'Racks', icon: Grid },
     { id: 'sets', label: 'Sets', icon: Layers },
     { id: 'blocks', label: 'Block Settings', icon: Settings },
@@ -2525,6 +2527,7 @@ export default function AdminDashboard() {
           {tab === 'blocks' && <BlockSettingsTab />}
           {tab === 'history' && <HistoryTab />}
           {tab === 'miners' && <MinersTab />}
+          {tab === 'rc-import' && <RcCollectionImport />}
           {tab === 'deleted' && <DeletedTab />}
           {tab === 'overview' && (
             <OverviewTab
