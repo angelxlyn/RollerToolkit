@@ -33,7 +33,7 @@ export interface OwnedMiner {
   source: MinerSource
   rackId?: string        // where it currently sits (room JSON only)
   fromDatabase?: boolean // a value missing from the paste was filled in from the miner database
-  imageId?: string       // RollerCoin miner id, for the miner picture
+  imageId?: string       // RollerCoin image name (= miner `filename`), for the miner picture
 }
 
 export interface RoomRack {
@@ -149,7 +149,7 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     level: Number.isFinite(Number(m.level)) ? Number(m.level) : null,
     source: 'room' as const,
     rackId: m.placement?.user_rack_id ? String(m.placement.user_rack_id) : undefined,
-    imageId: m.miner_id ? String(m.miner_id) : undefined,
+    imageId: m.filename ? String(m.filename) : undefined,
   }))
 
   return { miners, racks, warnings, ownedRooms: ownedRooms.length ? ownedRooms : undefined }
@@ -191,7 +191,7 @@ function parseInventoryJson(text: string): ParseResult | null {
     const bonusRaw = Number(it?.bonus_percent ?? it?.percent ?? it?.miner?.bonus_percent ?? 0)
     const qty = Math.max(1, Math.round(Number(it?.quantity ?? it?.count ?? it?.amount ?? 1)) || 1)
     const level = Number.isFinite(Number(it?.level)) ? Number(it.level) : null
-    const id = it?.miner_id ?? it?.miner?._id ?? it?._id
+    const id = it?.filename ?? it?.miner?.filename
     for (let i = 0; i < qty; i++) {
       miners.push({
         uid: nextUid(),

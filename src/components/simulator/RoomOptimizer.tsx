@@ -337,7 +337,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const dbIdByName = useMemo(() => new Map(dbMiners.map(d => [d.name.toLowerCase().replace(/[^a-z0-9]/g, ''), d.id])), [dbMiners])
   const imageFor = (m: OwnedMiner) => {
     const ids = [m.imageId, dbIdByName.get(m.name.toLowerCase().replace(/[^a-z0-9]/g, ''))].filter(Boolean) as string[]
-    return [...new Set(ids)].map(id => RC.minerImage(id))
+    return [...new Set(ids)].flatMap(id => [RC.minerImage(id), RC.minerImagePng(id)])
   }
 
   useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
