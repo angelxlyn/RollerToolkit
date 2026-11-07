@@ -58,13 +58,13 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       className="fixed left-0 top-0 h-full bg-[#1a1328] border-r border-slate-700/50 z-40 flex flex-col overflow-hidden transition-[width] duration-300 ease-in-out"
     >
       {/* Logo: fixed size and position, the brand name is revealed beside it */}
-      <div className="flex items-center gap-3 pl-[14px] h-16 border-b border-slate-700/50 shrink-0">
+      <div className="flex items-center gap-2.5 pl-2 h-16 border-b border-slate-700/50 shrink-0">
         <img
-          src="/icons/logo-face-96.png"
-          alt="RollerToolkit"
-          width={44}
-          height={44}
-          className="w-11 h-11 rounded-full shrink-0 ring-2 ring-purple-500/40 shadow-[0_0_14px_rgba(168,85,247,0.35)]"
+          src="/icons/logo-128.png"
+          alt="RollerCoin Toolkit"
+          width={56}
+          height={56}
+          className="w-14 h-14 object-contain shrink-0 drop-shadow-[0_0_8px_rgba(168,85,247,0.45)]"
           onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden' }}
         />
         <span className={cn('font-display font-bold text-white text-lg tracking-wide', labelClass)}>
