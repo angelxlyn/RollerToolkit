@@ -7,8 +7,7 @@ function rowToMiner(row: MinerRow): Miner {
     return {
         id: row.id,
         name: row.name,
-        image_id: row.image_id,
-        cells: row.cells,
+        cell: row.cell,
         description: row.description,
         tags: row.tags ?? [],
         sellable: row.sellable,
@@ -36,18 +35,43 @@ export function useMiners() {
     const fetch = useCallback(async () => {
         setLoading(true)
         setError(null)
-        const { data, error: err } = await supabase
-            .from('miners')
-            .select('*')
-            .is('deleted_at', null)
-            .order('name', { ascending: true })
+        try {
+            let allRows: MinerRow[] = []
+            let page = 0
+            const limit = 1000
+            let hasMore = true
 
-        if (err) {
-            setError(err.message)
-        } else {
-            setMiners((data as MinerRow[]).map(rowToMiner))
+            while (hasMore) {
+                const from = page * limit
+                const to = from + limit - 1
+                const { data, error: err } = await supabase
+                    .from('miners')
+                    .select('*')
+                    .is('deleted_at', null)
+                    .order('name', { ascending: true })
+                    .range(from, to)
+
+                if (err) {
+                    throw err
+                }
+
+                if (data && data.length > 0) {
+                    allRows = [...allRows, ...data as MinerRow[]]
+                    if (data.length < limit) {
+                        hasMore = false
+                    } else {
+                        page++
+                    }
+                } else {
+                    hasMore = false
+                }
+            }
+            setMiners(allRows.map(rowToMiner))
+        } catch (err: any) {
+            setError(err.message || String(err))
+        } finally {
+            setLoading(false)
         }
-        setLoading(false)
     }, [])
 
     useEffect(() => { fetch() }, [fetch])

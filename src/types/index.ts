@@ -46,8 +46,7 @@ export interface RarityData {
 export interface Miner {
     id: string
     name: string
-    image_id: string
-    cells: number
+    cell: number
     description: string
     tags: string[]
     sellable: boolean
@@ -71,8 +70,7 @@ export interface Miner {
 export interface MinerRow {
     id: string
     name: string
-    image_id: string
-    cells: number
+    cell: number
     description: string
     tags: string[]
     sellable: boolean
@@ -213,7 +211,7 @@ export interface CryptoPrices {
     usdt: number
 }
 
-export type PriceSource = 'binance' | 'coingecko' | 'coincap' | 'cached' | 'fallback'
+export type PriceSource = 'binance' | 'coingecko' | 'cached' | 'fallback'
 
 export interface PriceData {
     prices: CryptoPrices

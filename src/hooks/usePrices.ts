@@ -3,8 +3,6 @@ import type { PriceData, CryptoPrices, PriceSource } from '../types'
 import {
     BINANCE_SYMBOLS,
     COINGECKO_IDS,
-    COINCAP_IDS,
-    FALLBACK_PRICES,
     PRICE_CACHE_DURATION,
     LS_KEYS,
 } from '../constants'
@@ -67,38 +65,6 @@ async function fetchFromCoinGecko(): Promise<CryptoPrices> {
     }
 }
 
-// ── CoinCap ───────────────────────────────────
-async function fetchFromCoinCap(): Promise<CryptoPrices> {
-    const ids = Object.values(COINCAP_IDS).join(',')
-    const res = await fetch(
-        `https://api.coincap.io/v2/assets?ids=${ids}&limit=20`,
-        { signal: AbortSignal.timeout(8000) }
-    )
-    if (!res.ok) throw new Error('CoinCap failed')
-    const { data } = await res.json()
-
-    const map: Record<string, number> = {}
-    for (const item of data) {
-        map[item.id] = parseFloat(item.priceUsd ?? '0')
-    }
-
-    const get = (id: string) => map[id] ?? 0
-
-    return {
-        btc: get(COINCAP_IDS.btc),
-        ltc: get(COINCAP_IDS.ltc),
-        bnb: get(COINCAP_IDS.bnb),
-        pol: get(COINCAP_IDS.pol),
-        xrp: get(COINCAP_IDS.xrp),
-        doge: get(COINCAP_IDS.doge),
-        eth: get(COINCAP_IDS.eth),
-        trx: get(COINCAP_IDS.trx),
-        sol: get(COINCAP_IDS.sol),
-        algo: get(COINCAP_IDS.algo),
-        usdt: 1,
-    }
-}
-
 // ── Cache helpers ─────────────────────────────
 function loadCached(): PriceData | null {
     try {
@@ -124,7 +90,7 @@ export function usePrices() {
     const [error, setError] = useState<string | null>(null)
     const fetchingRef = useRef(false)
 
-    const fetchPrices = useCallback(async () => {
+    const fetchPrices = useCallback(async (ignoreCache = false) => {
         if (fetchingRef.current) return
         fetchingRef.current = true
         setLoading(true)
@@ -132,19 +98,30 @@ export function usePrices() {
 
         // Check cache first
         const cached = loadCached()
-        if (cached && Date.now() - cached.timestamp < PRICE_CACHE_DURATION) {
+        if (!ignoreCache && cached && Date.now() - cached.timestamp < PRICE_CACHE_DURATION) {
             setPriceData(cached)
             setLoading(false)
             fetchingRef.current = false
             return
         }
 
-        // Try APIs in order: Binance → CoinGecko → CoinCap → cached → hardcoded
+        // Try APIs in order: user preferred first, then others
+        let preferred = localStorage.getItem('roller_toolkit_preferred_api') as PriceSource | null
+        if (preferred === 'coincap' as any || preferred === 'auto' as any || !preferred) {
+            preferred = 'binance'
+        }
         const attempts: { name: PriceSource; fn: () => Promise<CryptoPrices> }[] = [
             { name: 'binance', fn: fetchFromBinance },
             { name: 'coingecko', fn: fetchFromCoinGecko },
-            { name: 'coincap', fn: fetchFromCoinCap },
         ]
+
+        if (preferred) {
+            const idx = attempts.findIndex(a => a.name === preferred)
+            if (idx > -1) {
+                const [item] = attempts.splice(idx, 1)
+                attempts.unshift(item)
+            }
+        }
 
         for (const attempt of attempts) {
             try {
@@ -174,15 +151,18 @@ export function usePrices() {
             return
         }
 
-        // Final fallback: hardcoded prices
+        // Final fallback: return zeros and alert player
+        const emptyPrices: CryptoPrices = {
+            btc: 0, ltc: 0, bnb: 0, pol: 0, xrp: 0, doge: 0, eth: 0, trx: 0, sol: 0, algo: 0, usdt: 1
+        }
         const fallback: PriceData = {
-            prices: FALLBACK_PRICES as CryptoPrices,
+            prices: emptyPrices,
             source: 'fallback',
             timestamp: Date.now(),
             isStale: true,
         }
         setPriceData(fallback)
-        setError('Using fallback prices — prices may be outdated')
+        setError('APIs unavailable — prices initialized to zero')
         setLoading(false)
         fetchingRef.current = false
     }, [])

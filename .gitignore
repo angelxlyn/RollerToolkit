@@ -42,3 +42,5 @@ Thumbs.db
 # Service account keys — NEVER commit
 *.json.key
 service-account*.json
+
+.vercel
