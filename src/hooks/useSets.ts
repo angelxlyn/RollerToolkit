@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { queryTimeout, friendlyError } from '../lib/query'
 import type { MinerSet } from '../types'
 
 export function useSets() {
@@ -10,18 +11,20 @@ export function useSets() {
     const fetch = useCallback(async () => {
         setLoading(true)
         setError(null)
-        const { data, error: err } = await supabase
-            .from('sets')
-            .select('*')
-            .is('deleted_at', null)
-            .order('name', { ascending: true })
-
-        if (err) {
-            setError(err.message)
-        } else {
-            setSets(data as MinerSet[])
+        try {
+            const { data, error: err } = await supabase
+                .from('sets')
+                .select('*')
+                .is('deleted_at', null)
+                .order('name', { ascending: true })
+                .abortSignal(queryTimeout())
+            if (err) throw err
+            setSets((data ?? []) as MinerSet[])
+        } catch (err) {
+            setError(friendlyError(err))
+        } finally {
+            setLoading(false)
         }
-        setLoading(false)
     }, [])
 
     useEffect(() => { fetch() }, [fetch])

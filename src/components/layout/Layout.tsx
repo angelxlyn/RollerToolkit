@@ -53,11 +53,11 @@ export function Layout() {
       {/* Main content */}
       <main
         className={cn(
-          'transition-all duration-250 pt-16 min-h-screen flex flex-col',
+          'transition-all duration-250 pt-16 pb-16 md:pb-0 min-h-screen flex flex-col',
           collapsed ? 'md:pl-[72px]' : 'md:pl-[240px]'
         )}
       >
-        <div className="p-6 max-w-[1600px] mx-auto w-full flex-1">
+        <div className="p-4 sm:p-6 max-w-[1600px] mx-auto w-full flex-1">
           <Outlet />
         </div>
         <Footer />
@@ -70,4 +70,4 @@ export function Layout() {
       <ToastContainer toasts={toast.toasts} onRemove={toast.removeToast} />
     </div>
   )
-}
+}

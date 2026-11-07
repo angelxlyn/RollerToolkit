@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
+import { queryTimeout, friendlyError } from '../lib/query'
 import type { Miner, MinerRow } from '../types'
 
 // Convert flat DB row to nested Miner shape
@@ -50,6 +51,7 @@ export function useMiners() {
                     .is('deleted_at', null)
                     .order('name', { ascending: true })
                     .range(from, to)
+                    .abortSignal(queryTimeout())
 
                 if (err) {
                     throw err
@@ -67,8 +69,8 @@ export function useMiners() {
                 }
             }
             setMiners(allRows.map(rowToMiner))
-        } catch (err: any) {
-            setError(err.message || String(err))
+        } catch (err) {
+            setError(friendlyError(err))
         } finally {
             setLoading(false)
         }
@@ -77,4 +79,4 @@ export function useMiners() {
     useEffect(() => { fetch() }, [fetch])
 
     return { miners, loading, error, refetch: fetch }
-}
+}
