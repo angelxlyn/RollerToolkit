@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -8,8 +8,7 @@ import {
   Monitor,
   Search,
   ChevronLeft,
-  ChevronRight,
-  Zap,
+  ChevronRight
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { NAV_ITEMS } from '../../constants'

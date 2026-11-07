@@ -1,13 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Wrench, TrendingDown, TrendingUp, RefreshCw,
-  Info, ChevronDown, ChevronUp, Clipboard,
-  Plus, Minus, ArrowRight, Sparkles, Check
+  Wrench,
+  RefreshCw,
+  Info,
+  Clipboard,
+  Plus,
+  Minus,
+  ArrowRight,
+  Sparkles
 } from 'lucide-react'
 import { Card }   from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { Badge }  from '../components/ui/Badge'
 import { supabase } from '../lib/supabase'
 import {
   LS_KEYS,
@@ -16,7 +20,6 @@ import {
   PART_LABELS,
   RARITY_LABELS,
   RARITY_COLORS,
-  RARITY_BGS,
   CONVERTERS,
   FORGE_DISCOUNTS,
   DEFAULT_PRICES

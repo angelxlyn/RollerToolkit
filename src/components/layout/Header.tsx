@@ -1,8 +1,6 @@
 import React from 'react'
 import { useLocation } from 'react-router-dom'
-import { Menu, Sun, Moon } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { Button } from '../ui/Button'
 import { NAV_ITEMS } from '../../constants'
 
 interface HeaderProps {

@@ -86,7 +86,7 @@ if (isBrowser) {
           delete tabs[tabId]
           localStorage.setItem('active_admin_tabs', JSON.stringify(tabs))
         }
-      } catch (e) {}
+      } catch { /* ignore */ }
     })
   } catch (e) {
     console.error('Heartbeat session tracking error:', e)

@@ -80,7 +80,7 @@ function SupportModal({ onClose }: { onClose: () => void }) {
       await navigator.clipboard.writeText(value)
       setCopiedId(id)
       setTimeout(() => setCopiedId(null), 2000)
-    } catch {}
+    } catch { /* clipboard unavailable */ }
   }
 
   return (

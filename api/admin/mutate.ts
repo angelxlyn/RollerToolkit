@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getAdminSupabaseClient } from '../sheets/supabaseClient'
+import { getAdminSupabaseClient } from '../sheets/supabaseClient.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method !== 'POST') {
@@ -24,11 +24,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: `Action '${action}' is not supported.` })
     }
 
+    // update/delete must target specific rows: a non-empty filter of plain values
+    if (action === 'update' || action === 'delete') {
+        const isPlainFilter =
+            eq && typeof eq === 'object' && !Array.isArray(eq) &&
+            Object.keys(eq).length > 0 &&
+            Object.values(eq).every(v => ['string', 'number', 'boolean'].includes(typeof v))
+        if (!isPlainFilter) {
+            return res.status(400).json({ error: `A non-empty eq filter of plain values is required for ${action}` })
+        }
+    }
+
     try {
         // getAdminSupabaseClient automatically handles auth validation and allowed_users whitelisting!
-        const { supabase, user } = await getAdminSupabaseClient(req)
+        const { supabase } = await getAdminSupabaseClient(req)
 
-        let query = supabase.from(table)
+        const query = supabase.from(table)
         let resultError: any = null
         let resultData: any = null
 

@@ -1,10 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Calculator, RefreshCw, ChevronDown, ChevronUp,
-  AlertTriangle, Wifi, WifiOff, Info, Edit3,
-  RotateCcw, TrendingUp, DollarSign, ClipboardPaste,
-  CheckCircle, X, History, Clock, Settings
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  AlertTriangle,
+  Wifi,
+  WifiOff,
+  Edit3,
+  TrendingUp,
+  DollarSign,
+  ClipboardPaste,
+  CheckCircle,
+  X,
+  History,
+  Clock,
+  Settings
 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
@@ -13,7 +24,7 @@ import { useBlockSettings } from '../hooks/useBlockSettings'
 import { usePrices } from '../hooks/usePrices'
 import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League } from '../constants'
 import { formatCrypto, formatUSD, RC } from '../lib/utils'
-import type { CurrencyKey, BlockRewardRow, BlockTimeRow } from '../types'
+import type { CurrencyKey } from '../types'
 
 // ── Types ─────────────────────────────────────
 type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s'
@@ -181,7 +192,7 @@ function loadHistory(): PasteHistoryEntry[] {
   try { return JSON.parse(localStorage.getItem(LS_PASTE_HISTORY) ?? '[]') } catch { return [] }
 }
 function saveHistory(e: PasteHistoryEntry[]) {
-  try { localStorage.setItem(LS_PASTE_HISTORY, JSON.stringify(e.slice(0, MAX_HISTORY))) } catch { }
+  try { localStorage.setItem(LS_PASTE_HISTORY, JSON.stringify(e.slice(0, MAX_HISTORY))) } catch { /* ignore malformed cache */ }
 }
 function formatTs(ts: number) {
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
-import { getAdminSupabaseClient } from './supabaseClient'
+import { getAdminSupabaseClient } from './supabaseClient.js'
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
