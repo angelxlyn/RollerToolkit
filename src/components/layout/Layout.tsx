@@ -53,7 +53,7 @@ export function Layout() {
       {/* Main content */}
       <main
         className={cn(
-          'transition-all duration-250 pt-16 pb-16 md:pb-0 min-h-screen flex flex-col',
+          'transition-[padding] duration-300 ease-in-out pt-16 pb-16 md:pb-0 min-h-screen flex flex-col',
           collapsed ? 'md:pl-[72px]' : 'md:pl-[240px]'
         )}
       >
