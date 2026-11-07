@@ -66,7 +66,7 @@ function MinerSlot({ miner, onPlace, onRemove }: {
     return (
       <button
         onClick={onPlace}
-        className="aspect-square rounded-lg border-2 border-dashed border-slate-700 hover:border-orange-500/50 hover:bg-orange-500/5 transition-all duration-200 flex items-center justify-center text-slate-600 hover:text-orange-400"
+        className="aspect-square rounded-lg border-2 border-dashed border-slate-700 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all duration-200 flex items-center justify-center text-slate-600 hover:text-purple-400"
       >
         <Plus className="h-4 w-4" />
       </button>
@@ -130,7 +130,7 @@ function RackCard({ placedRack, racks, sets, onAddMiner, onRemoveMiner, onRemove
           <h4 className="text-sm font-medium text-white truncate">{rack.name}</h4>
           <div className="flex items-center gap-2 flex-wrap mt-0.5">
             <span className="text-xs text-slate-400">{rack.slots} slots</span>
-            {rack.bonus > 0 && <span className="text-xs text-orange-400">+{rack.bonus}% rack bonus</span>}
+            {rack.bonus > 0 && <span className="text-xs text-purple-400">+{rack.bonus}% rack bonus</span>}
             {rackPower > 0 && <span className="text-xs text-slate-400">{formatHashrate(rackPower)}</span>}
             {setBonus && <span className="text-xs text-green-400 font-medium">Set Lv.{setBonus.level} ✓</span>}
           </div>
@@ -177,12 +177,12 @@ function MinerPicker({ miners, onSelect, onClose }: {
       <motion.div
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative w-full max-w-lg bg-[#1a1d27] border border-slate-700/50 rounded-2xl overflow-hidden shadow-2xl max-h-[80vh] flex flex-col"
+        className="relative w-full max-w-lg bg-[#1a1328] border border-slate-700/50 rounded-2xl overflow-hidden shadow-2xl max-h-[80vh] flex flex-col"
       >
         <div className="p-4 border-b border-slate-700/50 flex items-center gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search miners..." className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-4 py-2 focus:outline-none focus:border-orange-500" />
+            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search miners..." className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-4 py-2 focus:outline-none focus:border-purple-500" />
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
@@ -198,7 +198,7 @@ function MinerPicker({ miners, onSelect, onClose }: {
                     <div className="flex flex-wrap gap-1 mt-1">
                       {avail.map(r => (
                         <button key={r} onClick={() => onSelect(miner, r)}
-                          className="text-[10px] px-2 py-0.5 rounded border border-slate-600 text-slate-400 hover:border-orange-500 hover:text-orange-400 transition-all"
+                          className="text-[10px] px-2 py-0.5 rounded border border-slate-600 text-slate-400 hover:border-purple-500 hover:text-purple-400 transition-all"
                         >
                           {r.charAt(0).toUpperCase() + r.slice(1)}
                           {miner[r].power != null && ` · ${formatHashrate(miner[r].power!)}`}
@@ -231,12 +231,12 @@ function RackPicker({ racks, onSelect, onClose }: {
       <motion.div
         initial={{ opacity: 0, y: 40 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative w-full max-w-lg bg-[#1a1d27] border border-slate-700/50 rounded-2xl overflow-hidden shadow-2xl max-h-[80vh] flex flex-col"
+        className="relative w-full max-w-lg bg-[#1a1328] border border-slate-700/50 rounded-2xl overflow-hidden shadow-2xl max-h-[80vh] flex flex-col"
       >
         <div className="p-4 border-b border-slate-700/50 flex items-center gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search racks..." className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-4 py-2 focus:outline-none focus:border-orange-500" />
+            <input autoFocus type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search racks..." className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-4 py-2 focus:outline-none focus:border-purple-500" />
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
@@ -303,13 +303,13 @@ function StatsSidebar({ placedRacks, racks, sets }: {
       {/* Main stats */}
       <Card padding="sm">
         <div className="flex items-center gap-2 mb-3">
-          <BarChart3 className="h-4 w-4 text-orange-400" />
+          <BarChart3 className="h-4 w-4 text-purple-400" />
           <h3 className="font-display font-semibold text-white text-sm">Room Stats</h3>
         </div>
         <div className="space-y-3">
           <div>
             <p className="text-xs text-slate-400 mb-0.5">Total Power</p>
-            <p className="font-display font-bold text-2xl text-orange-400">{formatHashrate(totalPower)}</p>
+            <p className="font-display font-bold text-2xl text-purple-400">{formatHashrate(totalPower)}</p>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="bg-slate-800/50 rounded-lg p-2">
@@ -342,7 +342,7 @@ function StatsSidebar({ placedRacks, racks, sets }: {
             {rackBonuses.map((rb, i) => (
               <div key={i} className="flex items-center justify-between text-xs">
                 <span className="text-slate-300 truncate">{rb.name}</span>
-                <span className="text-orange-400 font-medium shrink-0 ml-2">+{rb.bonus}%</span>
+                <span className="text-purple-400 font-medium shrink-0 ml-2">+{rb.bonus}%</span>
               </div>
             ))}
           </div>

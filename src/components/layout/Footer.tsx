@@ -99,7 +99,7 @@ function SupportModal({ onClose }: { onClose: () => void }) {
         initial={{ opacity: 0, scale: 0.9, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        className="relative w-full max-w-md bg-[#1a1d27] border border-slate-700/50 rounded-3xl p-8 shadow-2xl overflow-hidden"
+        className="relative w-full max-w-md bg-[#1a1328] border border-slate-700/50 rounded-3xl p-8 shadow-2xl overflow-hidden"
       >
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-500/10 blur-3xl rounded-full" />
 
@@ -247,14 +247,14 @@ export function Footer() {
 
   return (
     <>
-      <footer className="py-4 px-6 border-t border-slate-800 bg-[#0f1117] mt-auto">
+      <footer className="py-4 px-6 border-t border-slate-800 bg-[#0f0b17] mt-auto">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           {/* Left */}
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
             <img
-              src="/icons/hamster.png"
+              src="/icons/hamster-devil.png"
               alt="RollerToolkit"
-              className="w-5 h-5 object-cover rounded"
+              className="w-5 h-5 object-contain [image-rendering:pixelated]"
               onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
             />
             <span className="text-sm text-white font-medium">RollerToolkit</span>

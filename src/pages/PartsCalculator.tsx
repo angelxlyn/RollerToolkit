@@ -377,7 +377,7 @@ export default function PartsCalculator() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
+            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
               <Wrench className="h-5 w-5" />
             </div>
             <div>
@@ -434,9 +434,9 @@ export default function PartsCalculator() {
           animate={{ opacity: 1, height: 'auto' }}
           className="p-5 rounded-2xl bg-slate-950/90 border border-slate-800/80 shadow-2xl relative overflow-hidden"
         >
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-blue-500/40" />
+          <div className="absolute top-0 left-0 right-0 h-[2px] bg-purple-500/40" />
           <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-1.5">
-            <Clipboard className="h-4 w-4 text-blue-400" />
+            <Clipboard className="h-4 w-4 text-purple-400" />
             Bulk Paste Import Space
           </h3>
           <p className="text-xs text-slate-400 mb-3">
@@ -446,11 +446,11 @@ export default function PartsCalculator() {
             value={pasteText}
             onChange={e => setPasteText(e.target.value)}
             placeholder={`Example Marketplace lines:\nUncommon Fan\nPrice: 0.1234 RLT\nQuantity: 15\nOr single line formats: Rare Wire 0.45 RLT`}
-            className="w-full bg-slate-900 border border-slate-700/60 rounded-xl text-sm text-slate-100 px-4 py-3 focus:outline-none focus:border-blue-500 resize-none h-32 placeholder:text-slate-600 font-mono"
+            className="w-full bg-slate-900 border border-slate-700/60 rounded-xl text-sm text-slate-100 px-4 py-3 focus:outline-none focus:border-purple-500 resize-none h-32 placeholder:text-slate-600 font-mono"
           />
           {pasteError && <p className="text-xs text-red-400 mt-1.5 font-medium">{pasteError}</p>}
           <div className="flex gap-2 mt-3.5">
-            <Button size="sm" onClick={handlePaste} className="bg-blue-600 hover:bg-blue-700 text-white">
+            <Button size="sm" onClick={handlePaste} className="bg-purple-600 hover:bg-purple-700 text-white">
               Parse & Update
             </Button>
             <Button size="sm" variant="ghost" onClick={() => { setShowPaste(false); setPasteText('') }} className="text-slate-400">
@@ -467,7 +467,7 @@ export default function PartsCalculator() {
         <div className="lg:col-span-5 space-y-6">
 
           {/* Unified Setup Card */}
-          <Card className="bg-[#0b0e14] border-slate-800/60 p-6 space-y-5 rounded-2xl shadow-xl">
+          <Card className="bg-[#0c0814] border-slate-800/60 p-6 space-y-5 rounded-2xl shadow-xl">
             
             {/* Part Type Category Selection */}
             <div className="space-y-2">
@@ -482,8 +482,8 @@ export default function PartsCalculator() {
                     onClick={() => setSelectedPart(part)}
                     className={`px-1.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider truncate border transition-all ${
                       selectedPart === part
-                        ? 'bg-blue-500/10 border-blue-500/40 text-blue-400 shadow-md'
-                        : 'bg-[#0e121a]/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                        ? 'bg-purple-500/10 border-purple-500/40 text-purple-400 shadow-md'
+                        : 'bg-[#0e0a19]/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                     }`}
                   >
                     {PART_LABELS[part]}
@@ -504,7 +504,7 @@ export default function PartsCalculator() {
                   </span>
                 )}
               </div>
-              <div className="flex bg-[#07090d] p-1 rounded-xl border border-slate-800">
+              <div className="flex bg-[#07050b] p-1 rounded-xl border border-slate-800">
                 {[1, 2, 3, 4, 5].map(lvl => {
                   const discountPct = FORGE_DISCOUNTS[lvl] * 100
                   return (
@@ -514,7 +514,7 @@ export default function PartsCalculator() {
                       onClick={() => handleForgeLevelChange(lvl)}
                       className={`flex-1 text-center py-2 text-xs font-bold rounded-lg transition-all ${
                         forgeLevel === lvl
-                          ? 'bg-blue-500 text-white shadow-md'
+                          ? 'bg-purple-500 text-white shadow-md'
                           : 'text-slate-400 hover:text-slate-200'
                       }`}
                     >
@@ -538,8 +538,8 @@ export default function PartsCalculator() {
                       key={rarity}
                       className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
                         isTarget
-                          ? 'bg-blue-900/10 border-blue-500/30'
-                          : 'bg-[#07090d] border-slate-800/80 hover:border-slate-800'
+                          ? 'bg-purple-900/10 border-purple-500/30'
+                          : 'bg-[#07050b] border-slate-800/80 hover:border-slate-800'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -559,7 +559,7 @@ export default function PartsCalculator() {
                           value={prices[selectedPart][rarity] || ''}
                           onChange={e => handlePriceChange(rarity, e.target.value)}
                           placeholder="0.00"
-                          className="w-full text-right bg-slate-950 border border-slate-800 focus:border-blue-500/70 focus:outline-none rounded-lg text-xs font-semibold text-white px-2 py-1.5 pr-8 font-mono"
+                          className="w-full text-right bg-slate-950 border border-slate-800 focus:border-purple-500/70 focus:outline-none rounded-lg text-xs font-semibold text-white px-2 py-1.5 pr-8 font-mono"
                         />
                         <span className="text-[9px] absolute right-2 text-slate-500 font-bold uppercase">RLT</span>
                       </div>
@@ -581,7 +581,7 @@ export default function PartsCalculator() {
                     <select
                       value={targetRarity}
                       onChange={e => handleTargetRarityChange(e.target.value as any)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white accent-slate-950 focus:outline-none focus:border-blue-500/70 font-semibold cursor-pointer"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white accent-slate-950 focus:outline-none focus:border-purple-500/70 font-semibold cursor-pointer"
                     >
                       <option value="uncommon">Uncommon</option>
                       <option value="rare">Rare</option>
@@ -633,7 +633,7 @@ export default function PartsCalculator() {
                 <div
                   key={p}
                   onClick={() => setSelectedPart(p)}
-                  className="p-3.5 bg-[#0b0e14]/50 border border-slate-800 rounded-xl flex items-center justify-between cursor-pointer hover:bg-[#0b0e14]/90 hover:border-slate-700 transition-all shadow-sm"
+                  className="p-3.5 bg-[#0c0814]/50 border border-slate-800 rounded-xl flex items-center justify-between cursor-pointer hover:bg-[#0c0814]/90 hover:border-slate-700 transition-all shadow-sm"
                 >
                   <div className="space-y-0.5">
                     <p className="text-xs font-bold text-white">{PART_LABELS[p]}</p>
@@ -683,7 +683,7 @@ export default function PartsCalculator() {
           ) : (
             <motion.div
               layoutId="optimization-alert"
-              className="p-4 rounded-2xl bg-blue-950/20 border border-blue-500/20 shadow-xl relative overflow-hidden"
+              className="p-4 rounded-2xl bg-purple-950/20 border border-purple-500/20 shadow-xl relative overflow-hidden"
             >
               <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-blue-500" />
               <div className="flex gap-3 items-start pl-1">
@@ -699,7 +699,7 @@ export default function PartsCalculator() {
           )}
 
           {/* Clean pathways list (No big blocky cards, just beautiful table lines) */}
-          <div className="bg-[#0b0e14] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-4">
+          <div className="bg-[#0c0814] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">Comparative Rarity Pathways</h3>
@@ -725,8 +725,8 @@ export default function PartsCalculator() {
                     }}
                     className={`p-3.5 rounded-xl border cursor-pointer select-none transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
                       isActive
-                        ? 'bg-blue-950/15 border-blue-500/40 shadow-inner ring-1 ring-blue-500/10'
-                        : 'bg-[#07090d]/60 border-slate-800 hover:border-slate-700/60 hover:bg-[#0e121a]/30'
+                        ? 'bg-purple-950/15 border-purple-500/40 shadow-inner ring-1 ring-purple-500/10'
+                        : 'bg-[#07050b]/60 border-slate-800 hover:border-slate-700/60 hover:bg-[#0e0a19]/30'
                     } ${isCheapest ? 'ring-1 ring-emerald-500/20' : ''}`}
                   >
                     {/* Left stats */}
@@ -792,7 +792,7 @@ export default function PartsCalculator() {
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -15 }}
-                className="bg-[#0b0e14] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-5 relative overflow-hidden"
+                className="bg-[#0c0814] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-5 relative overflow-hidden"
               >
                 <div className="absolute top-0 left-0 right-0 h-[2px] bg-emerald-500/30" />
                 <div className="flex items-center justify-between">
@@ -838,7 +838,7 @@ export default function PartsCalculator() {
                   {getRecipeSteps(selectedPart, activePathway).map((step, idx) => {
                     return (
                       <div key={idx} className="flex items-start gap-4 relative">
-                        <div className="w-8 h-8 rounded-full bg-blue-950/40 border border-blue-500/30 flex items-center justify-center shrink-0 z-10 text-blue-400 font-mono text-xs font-bold">
+                        <div className="w-8 h-8 rounded-full bg-purple-950/40 border border-purple-500/30 flex items-center justify-center shrink-0 z-10 text-purple-400 font-mono text-xs font-bold">
                           {idx + 1}
                         </div>
                         <div className="p-3 bg-slate-950/40 rounded-xl border border-slate-800/60 flex-1 space-y-2">

@@ -22,7 +22,7 @@ export function MobileNav() {
   const location = useLocation()
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#1a1d27]/95 backdrop-blur-md border-t border-slate-700/50">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#1a1328]/95 backdrop-blur-md border-t border-slate-700/50">
       <div className="flex items-center justify-around px-2 py-2 safe-area-bottom">
         {NAV_ITEMS.map(item => {
           const Icon     = ICONS[item.id]
@@ -35,7 +35,7 @@ export function MobileNav() {
               to={item.path}
               className={cn(
                 'flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[56px]',
-                isActive ? 'text-orange-400' : 'text-slate-500 hover:text-slate-300',
+                isActive ? 'text-purple-400' : 'text-slate-500 hover:text-slate-300',
               )}
             >
               <Icon className="h-5 w-5" />

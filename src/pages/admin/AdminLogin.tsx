@@ -56,13 +56,13 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0f1117] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#0f0b17] flex items-center justify-center p-4">
       {/* Background grid */}
       <div
         className="fixed inset-0 opacity-20 pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgba(249,115,22,0.08) 1px, transparent 1px),
-                            linear-gradient(90deg, rgba(249,115,22,0.08) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(rgba(168,85,247,0.08) 1px, transparent 1px),
+                            linear-gradient(90deg, rgba(168,85,247,0.08) 1px, transparent 1px)`,
           backgroundSize: '40px 40px',
         }}
       />
@@ -75,17 +75,17 @@ export default function AdminLogin() {
       >
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
-          <div className="h-14 w-14 rounded-2xl bg-orange-500/20 border border-orange-500/30 flex items-center justify-center mb-4">
-            <Zap className="h-7 w-7 text-orange-400" />
+          <div className="h-14 w-14 rounded-2xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center mb-4">
+            <Zap className="h-7 w-7 text-purple-400" />
           </div>
           <h1 className="font-display font-bold text-2xl text-white">
-            Roller<span className="text-orange-400">Toolkit</span>
+            Roller<span className="text-purple-400">Toolkit</span>
           </h1>
           <p className="text-slate-400 text-sm mt-1">Admin Access</p>
         </div>
 
         {/* Card */}
-        <div className="bg-[#1a1d27] border border-slate-700/50 rounded-2xl p-8 shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
+        <div className="bg-[#1a1328] border border-slate-700/50 rounded-2xl p-8 shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
           <div className="flex items-center gap-2 mb-6">
             <Lock className="h-4 w-4 text-slate-400" />
             <h2 className="font-display font-semibold text-white">Sign In</h2>
@@ -96,10 +96,10 @@ export default function AdminLogin() {
               <motion.div
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-orange-950/20 border border-orange-700/30 mb-2"
+                className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-purple-950/20 border border-purple-700/30 mb-2"
               >
-                <AlertCircle className="h-4 w-4 text-orange-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-orange-400 font-medium leading-relaxed">
+                <AlertCircle className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-purple-400 font-medium leading-relaxed">
                   Your session has ended automatically due to 3 hours of inactivity. For security, please sign in again.
                 </p>
               </motion.div>
@@ -116,7 +116,7 @@ export default function AdminLogin() {
                 placeholder="your@email.com"
                 required
                 autoComplete="email"
-                className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-600"
+                className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
               />
             </div>
 
@@ -132,7 +132,7 @@ export default function AdminLogin() {
                   placeholder="••••••••"
                   required
                   autoComplete="current-password"
-                  className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 pr-10 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-600"
+                  className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 pr-10 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
                 />
                 <button
                   type="button"

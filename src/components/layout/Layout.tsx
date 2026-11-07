@@ -36,7 +36,7 @@ export function Layout() {
   }, [darkMode])
 
   return (
-    <div className="min-h-screen bg-[#0f1117] text-white font-body">
+    <div className="min-h-screen bg-[#0f0b17] text-white font-body">
       {/* Sidebar — desktop only */}
       <div className="hidden md:block">
         <Sidebar
