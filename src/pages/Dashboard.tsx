@@ -28,12 +28,12 @@ const TOOLS = [
     icon: Calculator,
     label: 'Earnings Calculator',
     description: 'Simulate your crypto earnings per block, day, month, and year based on your mining power and league.',
-    color: 'text-orange-400',
-    bg: 'bg-orange-500/10',
-    border: 'border-orange-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(249,115,22,0.15)]',
+    color: 'text-purple-400',
+    bg: 'bg-purple-500/10',
+    border: 'border-purple-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
     badge: 'Most Used',
-    badgeColor: 'bg-orange-500/20 text-orange-400',
+    badgeColor: 'bg-purple-500/20 text-purple-400',
   },
   {
     id: 'parts',
@@ -145,7 +145,7 @@ function VideoModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative w-full max-w-3xl bg-[#1a1d27] rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl"
+        className="relative w-full max-w-3xl bg-[#1a1328] rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl"
       >
         <div className="flex items-center justify-between p-4 border-b border-slate-700/50">
           <h3 className="font-display font-semibold text-white truncate pr-4">{video.title}</h3>
@@ -284,7 +284,7 @@ function VideoCard({
 
   return (
     <motion.div whileHover={{ y: -2 }} className="group relative">
-      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-[#1a1d27] hover:border-red-500/40 transition-all duration-200 shadow-lg">
+      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-[#1a1328] hover:border-red-500/40 transition-all duration-200 shadow-lg">
         {isPlayingInline ? (
           <div className="relative aspect-video w-full bg-black">
             <iframe
@@ -435,23 +435,23 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1d27] via-[#1f2235] to-[#1a1d27] border border-slate-700/50 p-8 md:p-12"
+        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1328] via-[#201734] to-[#1a1328] border border-slate-700/50 p-8 md:p-12"
       >
         <div
           className="absolute inset-0 opacity-30"
           style={{
-            backgroundImage: `linear-gradient(rgba(249,115,22,0.08) 1px, transparent 1px),
-                              linear-gradient(90deg, rgba(249,115,22,0.08) 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(rgba(168,85,247,0.08) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(168,85,247,0.08) 1px, transparent 1px)`,
             backgroundSize: '40px 40px',
           }}
         />
-        <div className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-orange-500/10 blur-3xl" />
-        <div className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-orange-500/5 blur-3xl" />
+        <div className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
+        <div className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/5 blur-3xl" />
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div>
             <h1 className="font-display font-bold text-4xl md:text-5xl text-white mb-3 leading-tight">
-              Roller<span className="text-orange-400">Toolkit</span>
+              Roller<span className="text-purple-400">Toolkit</span>
             </h1>
             <p className="text-slate-400 text-lg max-w-xl leading-relaxed">
               Your all-in-one suite for optimizing your RollerCoin mining empire.
@@ -474,7 +474,7 @@ export default function Dashboard() {
           {/* Navigation Arrows */}
           <button
             onClick={prevTool}
-            className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1d27]/90 hover:bg-[#232735] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
+            className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
             aria-label="Previous tool"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -525,7 +525,7 @@ export default function Dashboard() {
 
           <button
             onClick={nextTool}
-            className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1d27]/90 hover:bg-[#232735] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
+            className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
             aria-label="Next tool"
           >
             <ChevronRight className="h-5 w-5" />
@@ -539,7 +539,7 @@ export default function Dashboard() {
               key={idx}
               onClick={() => setActiveToolIndex(idx)}
               className={`h-2 rounded-full transition-all duration-300 ${
-                activeToolIndex === idx ? 'w-6 bg-orange-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
+                activeToolIndex === idx ? 'w-6 bg-purple-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
               }`}
               aria-label={`Go to tool ${idx + 1}`}
             />
@@ -569,14 +569,14 @@ export default function Dashboard() {
             <Spinner size="lg" label="Loading videos..." />
           </div>
         ) : videosError ? (
-          <div className="text-center py-12 rounded-2xl bg-[#1a1d27]/30 border border-slate-800">
+          <div className="text-center py-12 rounded-2xl bg-[#1a1328]/30 border border-slate-800">
             <p className="text-slate-400 text-sm">Couldn't load video guides.</p>
-            <button onClick={refetchVideos} className="mt-2 text-sm font-medium text-orange-400 hover:text-orange-300">
+            <button onClick={refetchVideos} className="mt-2 text-sm font-medium text-purple-400 hover:text-purple-300">
               Try again
             </button>
           </div>
         ) : videos.length === 0 ? (
-          <div className="text-center py-12 text-slate-500 rounded-2xl bg-[#1a1d27]/30 border border-slate-800">
+          <div className="text-center py-12 text-slate-500 rounded-2xl bg-[#1a1328]/30 border border-slate-800">
             No video guides available
           </div>
         ) : (
@@ -588,7 +588,7 @@ export default function Dashboard() {
             {/* Left controller */}
             <button
               onClick={prevVideo}
-              className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1d27]/90 hover:bg-[#232735] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
+              className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
               aria-label="Previous video"
             >
               <ChevronLeft className="h-5 w-5" />
@@ -642,7 +642,7 @@ export default function Dashboard() {
             {/* Right controller */}
             <button
               onClick={nextVideo}
-              className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1d27]/90 hover:bg-[#232735] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
+              className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
               aria-label="Next video"
             >
               <ChevronRight className="h-5 w-5" />

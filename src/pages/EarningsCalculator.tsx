@@ -225,7 +225,7 @@ function CollapsibleSection({ title, icon, defaultOpen = false, children }: {
 }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="bg-[#1a1d27] border border-slate-700/50 rounded-2xl overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
+    <div className="bg-[#1a1328] border border-slate-700/50 rounded-2xl overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -270,7 +270,7 @@ function HistoryPanel({ history, onApply, onClose }: {
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="relative w-full max-w-2xl bg-[#1a1d27] border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80vh] flex flex-col"
+        className="relative w-full max-w-2xl bg-[#1a1328] border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80vh] flex flex-col"
       >
         <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -604,7 +604,7 @@ export default function EarningsCalculator() {
               type="button"
               id="leagueSelectorBtn"
               onClick={() => setLeagueDropdownOpen(!leagueDropdownOpen)}
-              className="w-full bg-[#0f1117] border border-slate-700 hover:border-slate-650 rounded-xl text-sm text-white px-3.5 py-1.5 flex items-center justify-between transition-colors focus:outline-none focus:border-orange-500"
+              className="w-full bg-[#0f0b17] border border-slate-700 hover:border-slate-650 rounded-xl text-sm text-white px-3.5 py-1.5 flex items-center justify-between transition-colors focus:outline-none focus:border-purple-500"
             >
               <div className="flex items-center gap-2.5">
                 {LEAGUE_IMAGES[selectedLeague as League] ? (
@@ -628,7 +628,7 @@ export default function EarningsCalculator() {
                   className="fixed inset-0 z-20"
                   onClick={() => setLeagueDropdownOpen(false)}
                 />
-                <div className="absolute left-0 right-0 mt-2 bg-[#161a24] border border-slate-700/80 rounded-xl shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-800/40 custom-scrollbar">
+                <div className="absolute left-0 right-0 mt-2 bg-[#171024] border border-slate-700/80 rounded-xl shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-800/40 custom-scrollbar">
                   {LEAGUES.map(l => {
                     const imgUrl = LEAGUE_IMAGES[l as League];
                     const isSelected = selectedLeague === l;
@@ -641,7 +641,7 @@ export default function EarningsCalculator() {
                           setLeagueDropdownOpen(false);
                         }}
                         className={`w-full text-left px-4 py-2 flex items-center gap-3 transition-colors ${isSelected
-                          ? 'bg-orange-500/10 text-orange-400 font-bold'
+                          ? 'bg-purple-500/10 text-purple-400 font-bold'
                           : 'text-slate-300 hover:bg-slate-800/40 hover:text-white'
                           }`}
                       >
@@ -656,7 +656,7 @@ export default function EarningsCalculator() {
                           <div className="h-9 w-9 rounded bg-slate-900 flex items-center justify-center text-[10px] text-slate-500 font-mono shrink-0">?</div>
                         )}
                         <span className="text-xs font-semibold tracking-wide">{l}</span>
-                        {isSelected && <span className="ml-auto text-[10px] font-bold text-orange-500 uppercase tracking-widest">Active</span>}
+                        {isSelected && <span className="ml-auto text-[10px] font-bold text-purple-500 uppercase tracking-widest">Active</span>}
                       </button>
                     );
                   })}
@@ -673,12 +673,12 @@ export default function EarningsCalculator() {
                 type="number" min="0" step="any" value={power}
                 onChange={e => setPower(e.target.value)}
                 placeholder="100"
-                className="flex-1 min-w-0 bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 placeholder:text-slate-500"
+                className="flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-500"
               />
               <select value={unit} onChange={e => setUnit(e.target.value as PowerUnit)}
-                className="bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-orange-500 w-[88px] shrink-0"
+                className="bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-purple-500 w-[88px] shrink-0"
               >
-                {POWER_UNITS.map(u => <option key={u} value={u} className="bg-[#1a1d27]">{u}</option>)}
+                {POWER_UNITS.map(u => <option key={u} value={u} className="bg-[#1a1328]">{u}</option>)}
               </select>
             </div>
           </div>
@@ -692,7 +692,7 @@ export default function EarningsCalculator() {
                   <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />
                   <span className="text-xs text-green-400 font-medium truncate">{pasteCount} currencies · {pasteLeague}</span>
                 </div>
-                <button onClick={() => setShowPaste(true)} title="Re-paste" className="text-slate-400 hover:text-orange-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
+                <button onClick={() => setShowPaste(true)} title="Re-paste" className="text-slate-400 hover:text-purple-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
                   <Edit3 className="h-4 w-4" />
                 </button>
                 <button onClick={handleClearPaste} title="Clear" className="text-slate-400 hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
@@ -734,7 +734,7 @@ export default function EarningsCalculator() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-[#1a1d27] border border-slate-700/50 rounded-2xl shadow-2xl"
+              className="relative w-full max-w-lg bg-[#1a1328] border border-slate-700/50 rounded-2xl shadow-2xl"
             >
               <div className="p-5 border-b border-slate-700/50 flex items-center justify-between">
                 <div>
@@ -754,13 +754,13 @@ export default function EarningsCalculator() {
                       referrerPolicy="no-referrer"
                     />
                   ) : null}
-                  <span className="text-xs font-semibold text-orange-400">{selectedLeague}</span>
+                  <span className="text-xs font-semibold text-purple-400">{selectedLeague}</span>
                 </div>
                 <textarea
                   value={pasteText}
                   onChange={e => { setPasteText(e.target.value); setPasteErrors([]) }}
                   placeholder={'RST\n1%\nPower\n4.475 Zh/s\n...\nPer block\n81 RST\nBlock time\n00:00:00\n...'}
-                  className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-xs text-white px-4 py-3 focus:outline-none focus:border-orange-500 resize-none h-52 placeholder:text-slate-600 font-mono"
+                  className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-xs text-white px-4 py-3 focus:outline-none focus:border-purple-500 resize-none h-52 placeholder:text-slate-600 font-mono"
                   autoFocus
                 />
                 {pasteErrors.length > 0 && (
@@ -800,7 +800,7 @@ export default function EarningsCalculator() {
             >
               <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
-                  <Settings className="h-5 w-5 text-orange-400" />
+                  <Settings className="h-5 w-5 text-purple-400" />
                   <h3 className="font-display font-semibold text-white font-sans">Calculator Options & Configurations</h3>
                 </div>
                 <button onClick={() => setShowSettings(false)} className="text-slate-400 hover:text-white">
@@ -823,7 +823,7 @@ export default function EarningsCalculator() {
                         key={api.key}
                         onClick={() => handlePreferredApiChange(api.key)}
                         className={`px-3 py-2 text-xs font-semibold border rounded-xl transition-all ${preferredApi === api.key
-                          ? 'bg-orange-500/15 border-orange-500/40 text-orange-400 font-bold'
+                          ? 'bg-purple-500/15 border-purple-500/40 text-purple-400 font-bold'
                           : 'bg-slate-800/40 border-slate-700 text-slate-300 hover:text-white'
                           }`}
                       >
@@ -842,7 +842,7 @@ export default function EarningsCalculator() {
                       type="checkbox"
                       checked={sortByUsd}
                       onChange={handleToggleSortByUsd}
-                      className="rounded border-slate-700 bg-[#0f1117] text-orange-400 focus:ring-0 h-4 w-4"
+                      className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
                     />
                     <span>Arrange currencies by highest USD earnings first</span>
                   </label>
@@ -866,7 +866,7 @@ export default function EarningsCalculator() {
                           type="checkbox"
                           checked={visibleCols.includes(col.key)}
                           onChange={() => toggleColumn(col.key)}
-                          className="rounded border-slate-700 bg-[#0f1117] text-orange-400 focus:ring-0 h-4 w-4"
+                          className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
                         />
                         {col.label}
                       </label>
@@ -887,7 +887,7 @@ export default function EarningsCalculator() {
                             setCustomPeriodValue(val)
                             localStorage.setItem('roller_toolkit_custom_period_val', String(val))
                           }}
-                          className="w-20 bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-orange-500"
+                          className="w-20 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
                         />
                         <select
                           value={customPeriodUnit}
@@ -896,12 +896,12 @@ export default function EarningsCalculator() {
                             setCustomPeriodUnit(unitVal)
                             localStorage.setItem('roller_toolkit_custom_period_unit', unitVal)
                           }}
-                          className="bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-orange-500"
+                          className="bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
                         >
-                          <option value="hours" className="bg-[#1a1d27]">Hour(s)</option>
-                          <option value="days" className="bg-[#1a1d27]">Day(s)</option>
-                          <option value="weeks" className="bg-[#1a1d27]">Week(s)</option>
-                          <option value="months" className="bg-[#1a1d27]">Month(s)</option>
+                          <option value="hours" className="bg-[#1a1328]">Hour(s)</option>
+                          <option value="days" className="bg-[#1a1328]">Day(s)</option>
+                          <option value="weeks" className="bg-[#1a1328]">Week(s)</option>
+                          <option value="months" className="bg-[#1a1328]">Month(s)</option>
                         </select>
                       </div>
                     </div>
@@ -922,7 +922,7 @@ export default function EarningsCalculator() {
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => toggleCurrency(cur)}
-                            className="rounded border-slate-700 bg-[#0f1117] text-orange-400 focus:ring-0 h-4 w-4"
+                            className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
                           />
                           <img src={RC.currencyIcon(cur)} alt="" className="h-4 w-4 shrink-0" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
                           <span>{cfg.symbol}</span>
@@ -967,7 +967,7 @@ export default function EarningsCalculator() {
                                   placeholder={String(rewardRow[currency] ?? '')}
                                   value={customReward ?? ''}
                                   onChange={e => handleOverrideChange(currency, 'reward', e.target.value)}
-                                  className="w-24 bg-[#0a0c10] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-orange-500"
+                                  className="w-24 bg-[#0a0710] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500"
                                 />
                               </div>
                               <div>
@@ -977,7 +977,7 @@ export default function EarningsCalculator() {
                                   placeholder={String(timeRow[currency] ?? '')}
                                   value={customBlockTime ?? ''}
                                   onChange={e => handleOverrideChange(currency, 'blockTime', e.target.value)}
-                                  className="w-24 bg-[#0a0c10] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-orange-500"
+                                  className="w-24 bg-[#0a0710] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500"
                                 />
                               </div>
                             </div>
@@ -1030,7 +1030,7 @@ export default function EarningsCalculator() {
                 <p className="text-xs text-slate-500 mt-0.5">
                   {power} {unit} mining power
                   {pasteApplied && <span className="text-green-400 ml-1">· Live network data applied ✓</span>}
-                  {overrideCount > 0 && <span className="text-orange-400 ml-1">· {overrideCount} custom override{overrideCount > 1 ? 's' : ''}</span>}
+                  {overrideCount > 0 && <span className="text-purple-400 ml-1">· {overrideCount} custom override{overrideCount > 1 ? 's' : ''}</span>}
                   {!pasteApplied && <span className="ml-1 text-slate-400">· Paste stats to calculate precise values</span>}
                 </p>
               </div>
@@ -1039,7 +1039,7 @@ export default function EarningsCalculator() {
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
             <div className="flex items-center gap-2.5 flex-wrap">
               {priceData && (
-                <div className="flex items-center gap-2 bg-[#0f1117] px-2.5 py-1.5 rounded-xl border border-slate-800">
+                <div className="flex items-center gap-2 bg-[#0f0b17] px-2.5 py-1.5 rounded-xl border border-slate-800">
                   <SourceBadge source={priceData.source} isStale={priceData.isStale} />
                   <Button variant="ghost" size="sm" onClick={() => fetchPrices(true)} loading={pricesLoading} icon={<RefreshCw className="h-3.5 w-3.5" />}>
                     Refresh
@@ -1051,7 +1051,7 @@ export default function EarningsCalculator() {
               <button
                 onClick={handleToggleSortByUsd}
                 className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold border rounded-xl transition-all shadow-md ${sortByUsd
-                  ? 'bg-orange-500/15 border-orange-500/40 text-orange-400 font-bold'
+                  ? 'bg-purple-500/15 border-purple-500/40 text-purple-400 font-bold'
                   : 'bg-slate-800/40 border-slate-700 text-slate-300 hover:text-white'
                   }`}
                 title="Arrange currencies by highest USD earnings first"
@@ -1068,7 +1068,7 @@ export default function EarningsCalculator() {
               >
                 <Settings className="h-4.5 w-4.5" />
                 {overrideCount > 0 && (
-                  <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-orange-500 text-white text-[9px] flex items-center justify-center font-bold font-mono">
+                  <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-purple-500 text-white text-[9px] flex items-center justify-center font-bold font-mono">
                     {overrideCount}
                   </span>
                 )}
@@ -1115,7 +1115,7 @@ export default function EarningsCalculator() {
 
                   return (
                     <tr key={row.currency}
-                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.hasOverride ? 'bg-orange-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
+                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
@@ -1124,7 +1124,7 @@ export default function EarningsCalculator() {
                             <p className="text-sm font-medium text-white">{cfg.symbol}</p>
                             <p className="text-xs text-slate-500">{cfg.label}</p>
                           </div>
-                          {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">Override</span>}
+                          {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Override</span>}
                           {cfg.inGame && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
                         </div>
                       </td>

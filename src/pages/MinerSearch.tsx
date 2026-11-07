@@ -45,7 +45,7 @@ function MinerCard({
         layout
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-[#1a1d27] border border-slate-700/50 rounded-xl hover:border-slate-600 transition-all duration-200"
+        className="bg-[#1a1328] border border-slate-700/50 rounded-xl hover:border-slate-600 transition-all duration-200"
       >
         <div className="flex items-center gap-4 p-4">
           {/* Image */}
@@ -82,7 +82,7 @@ function MinerCard({
             <div className="text-right shrink-0 hidden sm:block">
               <p className="text-sm font-mono text-white">{rarityData.power.toLocaleString()} Gh/s</p>
               {rarityData.bonus != null && rarityData.bonus > 0 && (
-                <p className="text-xs text-orange-400">+{rarityData.bonus}% bonus</p>
+                <p className="text-xs text-purple-400">+{rarityData.bonus}% bonus</p>
               )}
             </div>
           )}
@@ -94,7 +94,7 @@ function MinerCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={e => e.stopPropagation()}
-              className="text-slate-400 hover:text-orange-400 transition-colors shrink-0"
+              className="text-slate-400 hover:text-purple-400 transition-colors shrink-0"
             >
               <ExternalLink className="h-4 w-4" />
             </a>
@@ -134,7 +134,7 @@ function MinerCard({
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      className="bg-[#1a1d27] border border-slate-700/50 rounded-xl hover:border-slate-600 transition-all duration-200 flex flex-col"
+      className="bg-[#1a1328] border border-slate-700/50 rounded-xl hover:border-slate-600 transition-all duration-200 flex flex-col"
     >
       {/* Image area */}
       <div className="relative p-4 flex items-center justify-center h-32 bg-slate-800/30 rounded-t-xl border-b border-slate-700/50">
@@ -163,7 +163,7 @@ function MinerCard({
         <div>
           <h3 className="font-display font-semibold text-white text-sm truncate">{miner.name}</h3>
           {miner.set_id && (
-            <p className="text-xs text-orange-400 truncate">{miner.set_id}</p>
+            <p className="text-xs text-purple-400 truncate">{miner.set_id}</p>
           )}
         </div>
 
@@ -175,7 +175,7 @@ function MinerCard({
               onClick={() => setSelectedRarity(r)}
               className={`text-[10px] px-1.5 py-0.5 rounded border transition-all ${
                 selectedRarity === r
-                  ? 'bg-orange-500/20 border-orange-500/40 text-orange-400'
+                  ? 'bg-purple-500/20 border-purple-500/40 text-purple-400'
                   : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
               }`}
             >
@@ -194,7 +194,7 @@ function MinerCard({
         {rarityData.bonus != null && rarityData.bonus > 0 && (
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-400">Bonus</span>
-            <span className="text-xs font-mono text-orange-400">+{rarityData.bonus}%</span>
+            <span className="text-xs font-mono text-purple-400">+{rarityData.bonus}%</span>
           </div>
         )}
 
@@ -204,7 +204,7 @@ function MinerCard({
             href={RC.minerMarket(rarityData.market_id)}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs text-slate-400 hover:text-orange-400 transition-colors mt-auto"
+            className="flex items-center gap-1 text-xs text-slate-400 hover:text-purple-400 transition-colors mt-auto"
           >
             <ExternalLink className="h-3 w-3" />
             Marketplace
@@ -269,7 +269,7 @@ function RarityTable({
               <td className="py-1 text-right font-mono text-slate-300">
                 {data.power?.toLocaleString()}
               </td>
-              <td className="py-1 text-right font-mono text-orange-400">
+              <td className="py-1 text-right font-mono text-purple-400">
                 {data.bonus != null && data.bonus > 0 ? `+${data.bonus}%` : '—'}
               </td>
               <td className="py-1 text-right">
@@ -278,7 +278,7 @@ function RarityTable({
                     href={RC.minerMarket(data.market_id)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-slate-400 hover:text-orange-400"
+                    className="text-slate-400 hover:text-purple-400"
                   >
                     <ExternalLink className="h-3 w-3 inline" />
                   </a>
@@ -510,7 +510,7 @@ export default function MinerSearch() {
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search miners by name, description, or tags..."
-              className="w-full bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 placeholder:text-slate-500"
+              className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20 placeholder:text-slate-500"
             />
             {query && (
               <button
@@ -591,11 +591,11 @@ export default function MinerSearch() {
                   <select
                     value={filterSet}
                     onChange={e => setFilterSet(e.target.value)}
-                    className="bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-green-500"
+                    className="bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-green-500"
                   >
                     <option value="">All Sets</option>
                     {allSets.map(s => (
-                      <option key={s} value={s} className="bg-[#1a1d27]">{s}</option>
+                      <option key={s} value={s} className="bg-[#1a1328]">{s}</option>
                     ))}
                   </select>
                 </div>
@@ -665,7 +665,7 @@ export default function MinerSearch() {
             {filtered.map(miner => (
               <div
                 key={miner.id}
-                className={highlightId === miner.id ? 'ring-2 ring-orange-500 rounded-xl' : ''}
+                className={highlightId === miner.id ? 'ring-2 ring-purple-500 rounded-xl' : ''}
               >
                 <MinerCard miner={miner} view={view} />
               </div>

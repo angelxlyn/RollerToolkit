@@ -34,16 +34,16 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       animate={{ width: collapsed ? 72 : 240 }}
       transition={{ duration: 0.25, ease: 'easeInOut' }}
       className={cn(
-        "fixed left-0 top-0 h-full bg-[#1a1d27] border-r border-slate-700/50 z-40 flex flex-col",
+        "fixed left-0 top-0 h-full bg-[#1a1328] border-r border-slate-700/50 z-40 flex flex-col",
         collapsed ? "overflow-visible" : "overflow-hidden"
       )}
     >
       {/* Logo */}
       <div className="flex items-center gap-3 px-4 h-16 border-b border-slate-700/50 shrink-0">
         <img
-          src="/icons/hamster.png"
+          src="/icons/hamster-devil.png"
           alt="Logo"
-          className="w-11 h-11 md:w-12 md:h-12 object-contain shrink-0"
+          className="w-11 h-11 md:w-12 md:h-12 object-contain shrink-0 [image-rendering:pixelated]"
           onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
         />
         <AnimatePresence>
@@ -56,7 +56,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
               className="overflow-hidden"
             >
               <span className="font-display font-bold text-white text-lg tracking-wide whitespace-nowrap">
-                Roller<span className="text-orange-400">Toolkit</span>
+                Roller<span className="text-purple-400">Toolkit</span>
               </span>
             </motion.div>
           )}
@@ -78,11 +78,11 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 'flex items-center rounded-xl transition-all duration-200 group relative py-2.5',
                 collapsed ? 'justify-center w-10 h-10 mx-auto' : 'gap-3 px-3 w-auto',
                 isActive
-                  ? 'bg-orange-500/15 text-orange-400 border border-orange-500/20'
+                  ? 'bg-purple-500/15 text-purple-400 border border-purple-500/20'
                   : 'text-slate-400 hover:text-white hover:bg-slate-700/50 border border-transparent',
               )}
             >
-              <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-orange-400' : 'text-slate-400 group-hover:text-white')} />
+              <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-purple-400' : 'text-slate-400 group-hover:text-white')} />
 
               <AnimatePresence>
                 {!collapsed && (

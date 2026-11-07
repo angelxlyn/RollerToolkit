@@ -57,7 +57,7 @@ function OverviewTab({
   minerCount, rackCount, setCount,
 }: { minerCount: number; rackCount: number; setCount: number }) {
   const stats = [
-    { label: 'Miners', value: minerCount, icon: Zap, color: 'text-orange-400' },
+    { label: 'Miners', value: minerCount, icon: Zap, color: 'text-purple-400' },
     { label: 'Racks', value: rackCount, icon: Grid, color: 'text-blue-400' },
     { label: 'Sets', value: setCount, icon: Layers, color: 'text-purple-400' },
   ]
@@ -82,7 +82,7 @@ function OverviewTab({
 
       <div className="pt-6 border-t border-slate-800/60 space-y-4">
         <h3 className="text-lg font-display font-semibold text-white flex items-center gap-2">
-          <Link className="h-5 w-5 text-orange-400" />
+          <Link className="h-5 w-5 text-purple-400" />
           Google Sheets Synchronization
         </h3>
         <SheetsSyncTab />
@@ -181,7 +181,7 @@ function BlockSettingsTab() {
                 setEdits({}) // Clear edits on tab switch
               }}
               className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${tab === t
-                ? 'bg-orange-500/15 border-orange-500/30 text-orange-400 font-bold'
+                ? 'bg-purple-500/15 border-purple-500/30 text-purple-400 font-bold'
                 : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-slate-800/10'
                 }`}
             >
@@ -192,7 +192,7 @@ function BlockSettingsTab() {
 
         {modifiedCount > 0 && (
           <div className="flex items-center gap-3 pr-2 animate-fade-in">
-            <span className="text-xs text-orange-400 font-medium tracking-wide">
+            <span className="text-xs text-purple-400 font-medium tracking-wide">
               {modifiedCount} league{modifiedCount > 1 ? 's' : ''} modified
             </span>
             <Button
@@ -207,7 +207,7 @@ function BlockSettingsTab() {
               onClick={handleSaveAll}
               loading={savingAll}
               icon={<Save className="h-3.5 w-3.5" />}
-              className="bg-orange-500 text-white hover:bg-orange-600 shadow-lg shadow-orange-500/15 font-semibold text-xs py-1.5 px-3.5 rounded-xl transition-all"
+              className="bg-purple-500 text-white hover:bg-purple-600 shadow-lg shadow-purple-500/15 font-semibold text-xs py-1.5 px-3.5 rounded-xl transition-all"
             >
               Save
             </Button>
@@ -219,8 +219,8 @@ function BlockSettingsTab() {
         <div className="overflow-x-auto rounded-2xl">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-slate-700/50 bg-[#121622]/40 select-none">
-                <th className="py-3 px-4 text-slate-400 font-bold uppercase tracking-wider sticky left-0 bg-[#121622] border-r border-slate-700/50 z-10 w-24 text-center">
+              <tr className="border-b border-slate-700/50 bg-[#130d1f]/40 select-none">
+                <th className="py-3 px-4 text-slate-400 font-bold uppercase tracking-wider sticky left-0 bg-[#130d1f] border-r border-slate-700/50 z-10 w-24 text-center">
                   League
                 </th>
                 {availableCurrencies.map(c => {
@@ -251,8 +251,8 @@ function BlockSettingsTab() {
                 const leagueKey = row.league as League;
                 const imgUrl = LEAGUE_IMAGES[leagueKey];
                 return (
-                  <tr key={row.league} className={`border-b border-slate-700/20 transition-colors hover:bg-slate-800/15 ${hasEdits ? 'bg-orange-500/5 hover:bg-orange-500/8' : ''}`}>
-                    <td className="py-3 px-4 sticky left-0 bg-[#1a1d27] border-r border-slate-700/50 text-center">
+                  <tr key={row.league} className={`border-b border-slate-700/20 transition-colors hover:bg-slate-800/15 ${hasEdits ? 'bg-purple-500/5 hover:bg-purple-500/8' : ''}`}>
+                    <td className="py-3 px-4 sticky left-0 bg-[#1a1328] border-r border-slate-700/50 text-center">
                       <div className="flex items-center justify-center">
                         {imgUrl ? (
                           <img
@@ -279,7 +279,7 @@ function BlockSettingsTab() {
                                 step={getNumericStep(edit ?? base)}
                                 value={edit ?? String(base)}
                                 onChange={e => handleEdit(row.league, c, e.target.value)}
-                                className="w-28 bg-[#0a0c10] border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500/20 transition-colors"
+                                className="w-28 bg-[#0a0710] border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-colors"
                               />
                             </div>
                           ) : (
@@ -448,7 +448,7 @@ function SheetsSyncTab() {
                       value={editValue}
                       onChange={e => setEditValue(e.target.value)}
                       placeholder="Google Sheet ID"
-                      className="flex-1 bg-[#0f1117] border border-slate-700 rounded-xl text-sm text-white px-3 py-1.5 focus:outline-none focus:border-orange-500"
+                      className="flex-1 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-1.5 focus:outline-none focus:border-purple-500"
                     />
                     <Button size="sm" onClick={() => handleSaveSheetId(config)} icon={<Save className="h-3 w-3" />}>Save</Button>
                     <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}><X className="h-3 w-3" /></Button>
@@ -460,7 +460,7 @@ function SheetsSyncTab() {
                     </span>
                     <button
                       onClick={() => { setEditingId(config.id); setEditValue(config.sheet_id) }}
-                      className="text-slate-500 hover:text-orange-400 transition-colors"
+                      className="text-slate-500 hover:text-purple-400 transition-colors"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
@@ -697,7 +697,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 </label>
                 <input
                   type="text"
-                  className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 font-sans"
+                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
                   placeholder="RollerMiner S4"
                   value={minerForm.name}
                   onChange={e => {
@@ -722,7 +722,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 <input
                   type="text"
                   disabled={!minerForm.isNew}
-                  className={`w-full bg-[#0a0c10] border rounded-xl text-sm px-4 py-2.5 text-white focus:outline-none focus:border-orange-500 font-mono ${minerForm.isNew ? 'border-slate-700' : 'border-slate-800 opacity-60 text-slate-450 cursor-not-allowed'
+                  className={`w-full bg-[#0a0710] border rounded-xl text-sm px-4 py-2.5 text-white focus:outline-none focus:border-purple-500 font-mono ${minerForm.isNew ? 'border-slate-700' : 'border-slate-800 opacity-60 text-slate-450 cursor-not-allowed'
                     }`}
                   placeholder="rollerminer_s4"
                   value={minerForm.id}
@@ -741,7 +741,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               </label>
               <textarea
                 rows={2}
-                className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 font-sans resize-none"
+                className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans resize-none"
                 placeholder="Provide background context..."
                 value={minerForm.description ?? ""}
                 onChange={e => setMinerForm((prev: any) => prev ? { ...prev, description: e.target.value } : null)}
@@ -755,7 +755,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               </label>
               <input
                 type="text"
-                className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 font-sans"
+                className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
                 placeholder="e.g. event, exclusive, limited"
                 value={minerForm.tags ? minerForm.tags.join(', ') : ''}
                 onChange={e => {
@@ -772,7 +772,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Cell
                 </label>
                 <select
-                  className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.cell}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, cell: Number(e.target.value) } : null)}
                 >
@@ -787,7 +787,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Sellable
                 </label>
                 <select
-                  className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.sellable ? "yes" : "no"}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, sellable: e.target.value === "yes" } : null)}
                 >
@@ -802,7 +802,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Set
                 </label>
                 <select
-                  className="w-full bg-[#0a0c10] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.set_id ?? ''}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, set_id: e.target.value || null } : null)}
                 >
@@ -820,7 +820,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
             <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
               Preview
             </label>
-            <div className="h-28 w-28 bg-[#141923] border border-slate-700 rounded-2xl flex items-center justify-center p-2 relative overflow-hidden shadow-md">
+            <div className="h-28 w-28 bg-[#140e21] border border-slate-700 rounded-2xl flex items-center justify-center p-2 relative overflow-hidden shadow-md">
               {minerForm.id ? (
                 <img
                   key={minerForm.id}
@@ -847,7 +847,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
           </label>
 
           {/* Rarity Tabs */}
-          <div className="flex flex-wrap gap-1 bg-[#0a0c10] p-1 rounded-xl border border-slate-800 mb-4">
+          <div className="flex flex-wrap gap-1 bg-[#0a0710] p-1 rounded-xl border border-slate-800 mb-4">
             {raritiesList.map(r => {
               const isSelected = activeRarity === r
               const hasValues = minerForm.rarities[r]?.power != null || minerForm.rarities[r]?.bonus != null
@@ -872,7 +872,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 >
                   {r}
                   {hasValues && (
-                    <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-orange-500"></span>
+                    <span className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-purple-500"></span>
                   )}
                 </button>
               )
@@ -880,7 +880,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
           </div>
 
           {/* Selected Rarity Fields */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-800 bg-[#0a0c10]/40 rounded-xl p-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-800 bg-[#0a0710]/40 rounded-xl p-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1.5">
                 Power (Gh/s)
@@ -889,7 +889,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 type="number"
                 step="any"
                 placeholder={getS4Placeholder(activeRarity).power}
-                className="w-full bg-[#0a0c10] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 font-mono"
+                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
                 value={minerForm.rarities[activeRarity]?.power ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -912,7 +912,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 type="number"
                 step="any"
                 placeholder={getS4Placeholder(activeRarity).bonus}
-                className="w-full bg-[#0a0c10] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 font-mono"
+                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
                 value={minerForm.rarities[activeRarity]?.bonus ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -934,7 +934,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               <input
                 type="text"
                 placeholder={getS4Placeholder(activeRarity).market_id}
-                className="w-full bg-[#0a0c10] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-[#e28321] font-mono"
+                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-[#a855f7] font-mono"
                 value={minerForm.rarities[activeRarity]?.market_id ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : e.target.value
@@ -965,7 +965,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
             variant="primary"
             onClick={() => onSave(minerForm)}
             disabled={saving}
-            className="bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl text-xs"
+            className="bg-purple-500 hover:bg-purple-600 text-white font-semibold rounded-xl text-xs"
           >
             {saving ? (
               <RefreshCw className="h-4 w-4 animate-spin mr-1.5" />
@@ -1179,14 +1179,14 @@ function MinersTab() {
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search miners by name..."
-              className="w-full bg-[#0f1117] border border-slate-800 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-orange-500/50 focus:border-orange-500"
+              className="w-full bg-[#0f0b17] border border-slate-800 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
             />
           </div>
           <div className="w-full md:w-36 shrink-0">
             <select
               value={selectedCell}
               onChange={e => setSelectedCell(e.target.value)}
-              className="w-full bg-[#0f1117] border border-slate-800 rounded-xl text-sm text-slate-300 px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-orange-500/50 focus:border-orange-500"
+              className="w-full bg-[#0f0b17] border border-slate-800 rounded-xl text-sm text-slate-300 px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
             >
               <option value="">All Cells</option>
               <option value="1">1 Cell</option>
@@ -1201,7 +1201,7 @@ function MinersTab() {
               variant="primary"
               onClick={openAddMiner}
               icon={<Plus className="h-4 w-4" />}
-              className="bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-orange-500/10"
+              className="bg-purple-500 hover:bg-purple-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-purple-500/10"
             >
               Add Miner
             </Button>
@@ -1214,23 +1214,23 @@ function MinersTab() {
         <Card className="py-12 border-slate-800 bg-slate-900/10 text-center">
           <AlertTriangle className="h-8 w-8 text-slate-600 mx-auto mb-2" />
           <p className="text-slate-400 font-medium">No miners found matching your active filters.</p>
-          <button onClick={() => { setQuery(''); setSelectedCell(''); }} className="mt-2 text-xs font-semibold text-orange-400 hover:underline">Clear all filters</button>
+          <button onClick={() => { setQuery(''); setSelectedCell(''); }} className="mt-2 text-xs font-semibold text-purple-400 hover:underline">Clear all filters</button>
         </Card>
       ) : (
         <Card padding="none" className="border-slate-800 overflow-hidden shadow-2xl">
           <div className="overflow-y-auto max-h-[60vh]">
             <table className="w-full text-sm border-collapse">
-              <thead className="sticky top-0 bg-[#161921] z-20 border-b border-slate-800 shadow-sm">
-                <tr className="text-left text-xs text-slate-400 font-semibold uppercase tracking-wider bg-[#161921]">
-                  <th className="py-3.5 px-4 bg-[#161921] border-b border-slate-800">Miner</th>
-                  <th className="py-3.5 px-4 w-20 bg-[#161921] border-b border-slate-800">Cell</th>
-                  <th className="py-3.5 px-4 bg-[#161921] border-b border-slate-800">Set</th>
-                  <th className="py-3.5 px-4 bg-[#161921] border-b border-slate-800">Sellable</th>
-                  <th className="py-3.5 px-4 bg-[#161921] border-b border-slate-800">Rarity</th>
-                  <th className="py-3.5 px-4 w-24 text-right bg-[#161921] border-b border-slate-800">Actions</th>
+              <thead className="sticky top-0 bg-[#161020] z-20 border-b border-slate-800 shadow-sm">
+                <tr className="text-left text-xs text-slate-400 font-semibold uppercase tracking-wider bg-[#161020]">
+                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Miner</th>
+                  <th className="py-3.5 px-4 w-20 bg-[#161020] border-b border-slate-800">Cell</th>
+                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Set</th>
+                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Sellable</th>
+                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Rarity</th>
+                  <th className="py-3.5 px-4 w-24 text-right bg-[#161020] border-b border-slate-800">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/55 bg-[#0f1117]/10">
+              <tbody className="divide-y divide-slate-800/55 bg-[#0f0b17]/10">
                 {paginatedMiners.map(miner => {
                   const verifiedRarities = raritiesList.filter(r => (miner as any)[r]?.power != null)
                   return (
@@ -1306,7 +1306,7 @@ function MinersTab() {
                                       key={r}
                                       onClick={() => setSelectedRarities(prev => ({ ...prev, [miner.id]: r }))}
                                       className={`relative transition-all p-0 flex items-center justify-center ${isSelected
-                                        ? 'opacity-100 scale-110 -translate-y-0.5 filter drop-shadow-[0_0_2.5px_rgba(249,115,22,0.45)] z-10'
+                                        ? 'opacity-100 scale-110 -translate-y-0.5 filter drop-shadow-[0_0_2.5px_rgba(168,85,247,0.45)] z-10'
                                         : 'opacity-40 hover:opacity-80'
                                         }`}
                                       title={`${r.toUpperCase()} tier - click to view details`}
@@ -1339,7 +1339,7 @@ function MinersTab() {
                                 <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mt-0.5">
                                   <span className="text-slate-200">{power != null ? formatPowerTo3(power) : '—'}</span>
                                   <span className="text-slate-600 text-[10px] select-none">•</span>
-                                  <span className="text-orange-400">{bonus != null ? `+${bonus}%` : '—'}</span>
+                                  <span className="text-purple-400">{bonus != null ? `+${bonus}%` : '—'}</span>
                                 </div>
                               )}
                             </div>
@@ -1350,7 +1350,7 @@ function MinersTab() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => openEditMiner(miner)}
-                            className="p-1.5 rounded-lg text-slate-450 hover:text-orange-400 hover:bg-orange-500/10 transition-colors"
+                            className="p-1.5 rounded-lg text-slate-450 hover:text-purple-400 hover:bg-purple-500/10 transition-colors"
                             title="Edit Miner"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -1405,7 +1405,7 @@ function MinersTab() {
                           key={pageVal}
                           onClick={() => setCurrentPage(pageVal)}
                           className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === pageVal
-                            ? 'bg-orange-500 text-white'
+                            ? 'bg-purple-500 text-white'
                             : 'bg-slate-900/40 text-slate-400 hover:text-white border border-slate-800/85 hover:bg-slate-800/40'
                             }`}
                         >
@@ -1449,7 +1449,7 @@ function MinersTab() {
                               }
                               setEditingPageVal(null);
                             }}
-                            className="w-10 h-7 text-center rounded-lg bg-slate-950 border border-orange-500/80 text-xs text-white focus:outline-none focus:ring-1 focus:ring-orange-500 font-semibold font-mono"
+                            className="w-10 h-7 text-center rounded-lg bg-slate-950 border border-purple-500/80 text-xs text-white focus:outline-none focus:ring-1 focus:ring-purple-500 font-semibold font-mono"
                           />
                         );
                       }
@@ -1670,7 +1670,7 @@ function RacksTab() {
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search racks..."
-            className="w-full bg-[#0f1117] border border-slate-700/80 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-orange-500/50 focus:border-orange-500"
+            className="w-full bg-[#0f0b17] border border-slate-700/80 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
           />
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-between">
@@ -1681,7 +1681,7 @@ function RacksTab() {
             variant="primary"
             onClick={openAddRack}
             icon={<Plus className="h-4 w-4" />}
-            className="bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-orange-500/10"
+            className="bg-purple-500 hover:bg-purple-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-purple-500/10"
           >
             Add Rack
           </Button>
@@ -1691,7 +1691,7 @@ function RacksTab() {
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-y-auto max-h-[60vh]">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-[#1a1d27]">
+            <thead className="sticky top-0 bg-[#1a1328]">
               <tr className="border-b border-slate-700/50">
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Name</th>
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase border-l border-slate-800/50">Slots</th>
@@ -1715,7 +1715,7 @@ function RacksTab() {
                     </div>
                   </td>
                   <td className="py-2.5 px-4 text-slate-400 border-l border-slate-800/50">{rack.slots}</td>
-                  <td className="py-2.5 px-4 text-orange-400 border-l border-slate-800/20">{rack.bonus > 0 ? `+${rack.bonus}%` : '—'}</td>
+                  <td className="py-2.5 px-4 text-purple-400 border-l border-slate-800/20">{rack.bonus > 0 ? `+${rack.bonus}%` : '—'}</td>
                   <td className="py-2.5 px-4 text-slate-300 border-l border-slate-800/20">
                     {rack.set_id
                       ? (sets.find(s => s.id === rack.set_id)?.name || rack.set_id)
@@ -1725,7 +1725,7 @@ function RacksTab() {
                   <td className="py-2.5 px-4 text-right">
                     <button
                       onClick={() => openEditRack(rack)}
-                      className="text-slate-500 hover:text-orange-400 transition-colors mr-3"
+                      className="text-slate-500 hover:text-purple-400 transition-colors mr-3"
                     >
                       <Edit3 className="h-4 w-4" />
                     </button>
@@ -1765,7 +1765,7 @@ function RacksTab() {
                     <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Rack Name</label>
                     <input
                       type="text"
-                      className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                      className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                       placeholder="Regular Rack 8"
                       value={rackForm.name}
                       onChange={e => {
@@ -1782,7 +1782,7 @@ function RacksTab() {
                     <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Rack ID</label>
                     <input
                       type="text"
-                      className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm px-4 py-2.5 font-mono text-white focus:outline-none focus:border-orange-500"
+                      className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm px-4 py-2.5 font-mono text-white focus:outline-none focus:border-purple-500"
                       placeholder="5a4e4aca032ecc8ffe42ed81"
                       value={rackForm.id}
                       onChange={e => {
@@ -1803,7 +1803,7 @@ function RacksTab() {
                   <div>
                     <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Slots</label>
                     <select
-                      className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                      className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                       value={rackForm.slots}
                       onChange={e => setRackForm(prev => prev ? { ...prev, slots: Number(e.target.value) } : null)}
                     >
@@ -1817,7 +1817,7 @@ function RacksTab() {
                     <input
                       type="number"
                       step="any"
-                      className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                      className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                       value={rackForm.bonus}
                       onChange={e => setRackForm(prev => prev ? { ...prev, bonus: parseFloat(e.target.value) || 0 } : null)}
                     />
@@ -1826,7 +1826,7 @@ function RacksTab() {
               </div>
 
               {/* Image Preview Panel on the right */}
-              <div className="flex items-center justify-center shrink-0 w-full md:w-28 bg-[#0a0c10] border border-slate-700/80 rounded-xl overflow-hidden relative p-1">
+              <div className="flex items-center justify-center shrink-0 w-full md:w-28 bg-[#0a0710] border border-slate-700/80 rounded-xl overflow-hidden relative p-1">
                 {rackForm.id ? (
                   <>
                     <img
@@ -1845,12 +1845,12 @@ function RacksTab() {
                         if (sibling) sibling.classList.add('hidden');
                       }}
                     />
-                    <div className="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs uppercase font-mono p-1 text-center font-semibold bg-[#0a0c10]/95 z-20">
+                    <div className="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs uppercase font-mono p-1 text-center font-semibold bg-[#0a0710]/95 z-20">
                       <span>No Image</span>
                     </div>
                   </>
                 ) : (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs uppercase font-mono p-1 text-center font-semibold bg-[#0a0c10]/95">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-500 text-xs uppercase font-mono p-1 text-center font-semibold bg-[#0a0710]/95">
                     <span>No ID</span>
                   </div>
                 )}
@@ -1860,7 +1860,7 @@ function RacksTab() {
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Set Association</label>
               <select
-                className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500 animate-none"
+                className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 animate-none"
                 value={rackForm.set_id ?? ''}
                 onChange={e => setRackForm(prev => prev ? { ...prev, set_id: e.target.value || null } : null)}
               >
@@ -1883,7 +1883,7 @@ function RacksTab() {
                 variant="primary"
                 onClick={handleSaveRack}
                 disabled={saving !== null}
-                className="bg-orange-500 hover:bg-orange-600 text-white"
+                className="bg-purple-500 hover:bg-purple-600 text-white"
               >
                 {saving !== null ? (
                   <RefreshCw className="h-4 w-4 animate-spin mr-1" />
@@ -2078,7 +2078,7 @@ function SetsTab() {
             value={query}
             onChange={e => setQuery(e.target.value)}
             placeholder="Search sets..."
-            className="w-full bg-[#0f1117] border border-slate-700/80 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-orange-500/50 focus:border-orange-500"
+            className="w-full bg-[#0f0b17] border border-slate-700/80 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
           />
         </div>
         <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-between">
@@ -2089,7 +2089,7 @@ function SetsTab() {
             variant="primary"
             onClick={openAddSet}
             icon={<Plus className="h-4 w-4" />}
-            className="bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-orange-500/10"
+            className="bg-purple-500 hover:bg-purple-600 text-white font-semibold rounded-xl text-xs px-4 py-2.5 flex items-center gap-1 shadow-md shadow-purple-500/10"
           >
             Add Set
           </Button>
@@ -2099,7 +2099,7 @@ function SetsTab() {
       <Card padding="none" className="overflow-hidden">
         <div className="overflow-y-auto max-h-[60vh]">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-[#1a1d27]">
+            <thead className="sticky top-0 bg-[#1a1328]">
               <tr className="border-b border-slate-700/50">
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Set Name</th>
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase border-l border-slate-800/50">Level 1</th>
@@ -2135,7 +2135,7 @@ function SetsTab() {
                             </div>
                           ) : null}
                           {item.l1_bonus ? (
-                            <div className="text-xs text-orange-400 font-medium font-mono">
+                            <div className="text-xs text-purple-400 font-medium font-mono">
                               +{item.l1_bonus}%
                             </div>
                           ) : null}
@@ -2158,7 +2158,7 @@ function SetsTab() {
                             </div>
                           ) : null}
                           {item.l2_bonus ? (
-                            <div className="text-xs text-orange-400 font-medium font-mono">
+                            <div className="text-xs text-purple-400 font-medium font-mono">
                               +{item.l2_bonus}%
                             </div>
                           ) : null}
@@ -2181,7 +2181,7 @@ function SetsTab() {
                             </div>
                           ) : null}
                           {item.l3_bonus ? (
-                            <div className="text-xs text-orange-400 font-medium font-mono">
+                            <div className="text-xs text-purple-400 font-medium font-mono">
                               +{item.l3_bonus}%
                             </div>
                           ) : null}
@@ -2204,7 +2204,7 @@ function SetsTab() {
                             </div>
                           ) : null}
                           {item.l4_bonus ? (
-                            <div className="text-xs text-orange-400 font-medium font-mono">
+                            <div className="text-xs text-purple-400 font-medium font-mono">
                               +{item.l4_bonus}%
                             </div>
                           ) : null}
@@ -2215,7 +2215,7 @@ function SetsTab() {
                     <td className="py-2.5 px-4 text-right whitespace-nowrap">
                       <button
                         onClick={() => openEditSet(item)}
-                        className="text-slate-500 hover:text-orange-400 transition-colors mr-3"
+                        className="text-slate-500 hover:text-purple-400 transition-colors mr-3"
                       >
                         <Edit3 className="h-4 w-4" />
                       </button>
@@ -2252,7 +2252,7 @@ function SetsTab() {
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Set Name</label>
                 <input
                   type="text"
-                  className="w-full bg-[#0a0c10] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-orange-500"
+                  className="w-full bg-[#0a0710] border border-slate-700/80 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   placeholder="Season 1: Retro"
                   value={setForm.name}
                   onChange={e => {
@@ -2281,7 +2281,7 @@ function SetsTab() {
                 <input
                   type="text"
                   disabled={true}
-                  className="w-full bg-[#0a0c10] border border-slate-800 opacity-60 text-slate-400 rounded-xl text-sm px-4 py-2.5 font-mono cursor-not-allowed"
+                  className="w-full bg-[#0a0710] border border-slate-800 opacity-60 text-slate-400 rounded-xl text-sm px-4 py-2.5 font-mono cursor-not-allowed"
                   placeholder="season1_retro"
                   value={setForm.id}
                 />
@@ -2297,13 +2297,13 @@ function SetsTab() {
 
                 return (
                   <div key={lvl} className="border border-slate-700/50 bg-slate-800/10 rounded-xl p-3 space-y-2.5">
-                    <h4 className="text-xs font-bold text-orange-400 uppercase tracking-wide">Level {lvl} Configuration</h4>
+                    <h4 className="text-xs font-bold text-purple-400 uppercase tracking-wide">Level {lvl} Configuration</h4>
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-1">Miners Count</label>
                         <input
                           type="number"
-                          className="w-full bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
+                          className="w-full bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
                           value={setForm[minersKey] ?? ''}
                           onChange={e => {
                             const val = e.target.value === '' ? null : parseInt(e.target.value)
@@ -2315,7 +2315,7 @@ function SetsTab() {
                         <label className="block text-[10px] text-slate-400 mb-1">Power (Gh/s)</label>
                         <input
                           type="number"
-                          className="w-full bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
+                          className="w-full bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
                           value={setForm[powerKey] ?? ''}
                           onChange={e => {
                             const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -2328,7 +2328,7 @@ function SetsTab() {
                         <input
                           type="number"
                           step="any"
-                          className="w-full bg-[#0f1117] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
+                          className="w-full bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5 focus:outline-none"
                           value={setForm[bonusKey] ?? ''}
                           onChange={e => {
                             const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -2354,7 +2354,7 @@ function SetsTab() {
                 variant="primary"
                 onClick={handleSaveSet}
                 disabled={saving !== null}
-                className="bg-orange-500 hover:bg-orange-600 text-white"
+                className="bg-purple-500 hover:bg-purple-600 text-white"
               >
                 {saving !== null ? (
                   <RefreshCw className="h-4 w-4 animate-spin mr-1" />
@@ -2404,7 +2404,7 @@ function DeletedTab() {
       <Card padding="none">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-[#1a1d27]">
+            <thead className="bg-[#1a1328]">
               <tr className="border-b border-slate-700/50">
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Name</th>
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Deleted At</th>
@@ -2465,15 +2465,15 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0f1117]">
+    <div className="min-h-screen bg-[#0f0b17]">
       {/* Top bar */}
-      <header className="sticky top-0 z-40 bg-[#1a1d27]/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-40 bg-[#1a1328]/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-orange-500/20 border border-orange-500/30 flex items-center justify-center">
-            <Zap className="h-4 w-4 text-orange-400" />
+          <div className="h-8 w-8 rounded-lg bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
+            <Zap className="h-4 w-4 text-purple-400" />
           </div>
           <span className="font-display font-bold text-white">
-            Roller<span className="text-orange-400">Toolkit</span>
+            Roller<span className="text-purple-400">Toolkit</span>
             <span className="text-slate-400 font-normal text-sm ml-2">Admin</span>
           </span>
         </div>
@@ -2505,7 +2505,7 @@ export default function AdminDashboard() {
               key={t.id}
               onClick={() => setTab(t.id)}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition-all ${tab === t.id
-                ? 'bg-orange-500/15 border-orange-500/30 text-orange-400'
+                ? 'bg-purple-500/15 border-purple-500/30 text-purple-400'
                 : 'bg-transparent border-slate-700 text-slate-400 hover:text-white hover:border-slate-600'
                 }`}
             >

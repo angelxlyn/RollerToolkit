@@ -3,40 +3,13 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/icons/hamster.png" />
-  <script>
-    // Ensure browser tab favicon does not stretch vertically or look too small
-    (function() {
-      const img = new Image();
-      img.src = '/icons/hamster.png';
-      img.onload = function() {
-        const size = Math.min(img.width, img.height);
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          // Centered square crop to maximize the hamster and fill the tab space
-          const sx = (img.width - size) / 2;
-          const sy = (img.height - size) / 2;
-          ctx.drawImage(img, sx, sy, size, size, 0, 0, size, size);
-          try {
-            const link = document.querySelector("link[rel~='icon']") || document.createElement('link');
-            link.rel = 'icon';
-            link.type = 'image/png';
-            link.href = canvas.toDataURL('image/png');
-            if (!link.parentNode) {
-              document.head.appendChild(link);
-            }
-          } catch(e) {}
-        }
-      };
-    })();
-  </script>
+  <link rel="icon" type="image/svg+xml" href="/icons/hamster-devil.svg" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/hamster-devil-96.png" />
+  <link rel="apple-touch-icon" href="/icons/hamster-devil.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
     content="RollerCoin Toolkit — Earnings calculator, parts crafting, room simulator, and miner database for RollerCoin players." />
-  <meta name="theme-color" content="#f97316" />
+  <meta name="theme-color" content="#a855f7" />
 
   <!-- Google Fonts: Rajdhani (display) + DM Sans (body) + JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />

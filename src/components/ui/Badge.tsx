@@ -19,7 +19,7 @@ export function Badge({
     warning: 'bg-amber-900/50 text-amber-400 border-amber-700/50',
     danger:  'bg-red-900/50 text-red-400 border-red-700/50',
     info:    'bg-blue-900/50 text-blue-400 border-blue-700/50',
-    orange:  'bg-orange-900/50 text-orange-400 border-orange-700/50',
+    orange:  'bg-purple-900/50 text-purple-400 border-purple-700/50',
   }
 
   const sizes = {
