@@ -43,12 +43,25 @@ export interface RoomRack {
   bonus: number          // %
   fromDatabase?: boolean // bonus missing from the paste, taken from the rack database
   imageId?: string       // rack model id, for the rack picture
+  room?: number          // 1-based room number the rack sits in
+  assumed?: boolean      // placeholder rack filling an empty slot (not owned)
 }
 
 export interface ParseResult {
   miners: OwnedMiner[]
   racks: RoomRack[]
   warnings: string[]
+  /** Room numbers (1-based) the player owns, when the room data says so */
+  ownedRooms?: number[]
+}
+
+/** How many racks each room can hold (room 1 = 8x3 grid, rooms 2-4 = 12x3). */
+export const ROOM_RACK_SLOTS: Record<number, number> = { 1: 12, 2: 18, 3: 18, 4: 18 }
+export const ROOM_NUMBERS = [1, 2, 3, 4]
+
+/** A Regular Rack 8 used to fill an empty rack slot. */
+export function placeholderRack(room: number, slot: number): RoomRack {
+  return { id: `room${room}_slot${slot}`, name: 'Regular Rack 8', rows: 4, bonus: 0, room, assumed: true }
 }
 
 let uidCounter = 0
@@ -91,6 +104,19 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     throw new Error('This JSON has no "miners" or "racks" list.')
   }
 
+  // Room ids -> room number (room level 0 = Room 1)
+  const roomList: any[] = [...(data.rooms ?? []), ...(data.rooms_available ?? [])]
+  const roomNumberById = new Map<string, number>()
+  for (const r of roomList) {
+    const level = Number(r?.room_info?.level)
+    if (r?._id && Number.isFinite(level)) roomNumberById.set(String(r._id), level + 1)
+  }
+  const ownedRooms = [...new Set(
+    (data.rooms_available ?? data.rooms ?? [])
+      .map((r: any) => Number(r?.room_info?.level) + 1)
+      .filter((n: number) => ROOM_NUMBERS.includes(n)),
+  )].sort() as number[]
+
   const racks: RoomRack[] = (data.racks ?? []).map((r: any) => {
     const width = Number(r.rack_info?.width) || 2
     const height = Number(r.rack_info?.height) || 4
@@ -107,6 +133,8 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
       bonus: db ? db.bonus : apiBonus,
       fromDatabase: !!db,
       imageId: r.rack_id ? String(r.rack_id) : undefined,
+      room: roomNumberById.get(String(r.placement?.user_room_id))
+        ?? (Number.isFinite(Number(r.placement?.room_level)) ? Number(r.placement.room_level) + 1 : 1),
     }
   })
 
@@ -124,7 +152,7 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     imageId: m.miner_id ? String(m.miner_id) : undefined,
   }))
 
-  return { miners, racks, warnings }
+  return { miners, racks, warnings, ownedRooms: ownedRooms.length ? ownedRooms : undefined }
 }
 
 // ── Inventory text (copied from the inventory page) ──────────
