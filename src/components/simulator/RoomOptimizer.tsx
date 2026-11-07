@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine,
-  AlertTriangle, Info, Plus, Trash2, Zap, Trophy,
+  AlertTriangle, Info, Plus, Trash2, Zap, Trophy, Target,
 } from 'lucide-react'
 import { Card }   from '../ui/Card'
 import { Button } from '../ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, optimizeLayout,
-  diffLayouts, collectionBonus, formatHashrate, LEVEL_NAMES,
-  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine,
+  diffLayouts, formatHashrate, LEVEL_NAMES,
+  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult,
 } from '../../lib/roomOptimizer'
+import { LEAGUE_RANGES, leagueMaxGh, leagueForPower } from '../../constants'
+import { Spinner } from '../ui/Spinner'
 import type { Miner, Rack } from '../../types'
 
 const LS_ROOM = 'roller_toolkit_optimizer_room'
 const LS_INV  = 'roller_toolkit_optimizer_inventory'
 const LS_RACKS = 'roller_toolkit_optimizer_manual_racks'
+const LS_LEAGUE = 'roller_toolkit_optimizer_league'
+
+/** '' = stay in the current league, 'none' = no limit, otherwise a league name */
+type LeagueChoice = string
 
 const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
@@ -69,7 +75,7 @@ function RackView({ layout, currentIds }: { layout: RackLayout; currentIds: Set<
             {rack.rows * 2} cells{rack.bonus > 0 && <span className="text-purple-400"> · +{rack.bonus}% rack bonus</span>}
           </p>
         </div>
-        <p className="text-sm font-mono text-purple-300 shrink-0">{formatHashrate(layout.boostedPower)}</p>
+        <p className="text-sm font-mono text-purple-300 shrink-0">{formatHashrate(layout.rawPower)}</p>
       </div>
       <div className="space-y-1.5">
         {rows.map((row, i) => (
@@ -97,7 +103,7 @@ function MoveList({ title, icon, lines, tone }: { title: string; icon: ReactNode
         <ul className="space-y-1">
           {lines.map(l => (
             <li key={`${l.name}-${l.power}`} className="flex items-center justify-between gap-2 text-xs rounded-lg bg-slate-800/40 px-2.5 py-1.5">
-              <span className="text-white truncate"><b className="font-mono">{l.count}×</b> {l.name} <span className="text-slate-500">({l.cells} cell{l.cells > 1 ? 's' : ''})</span></span>
+              <span className="text-white truncate"><b className="font-mono">{l.count}×</b> {l.name} <span className="text-slate-500">({l.cells} cell{l.cells > 1 ? 's' : ''}{l.bonus > 0 ? ` · ${l.bonus}% BP` : ''})</span></span>
               <span className="font-mono text-slate-300 shrink-0">{formatHashrate(l.power)}</span>
             </li>
           ))}
@@ -162,6 +168,7 @@ function ManualRacks({ racks, dbRacks, onChange }: { racks: RoomRack[]; dbRacks:
 export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRacks: Rack[] }) {
   const [roomText, setRoomText] = useState(() => load(LS_ROOM))
   const [invText,  setInvText]  = useState(() => load(LS_INV))
+  const [league,   setLeague]   = useState<LeagueChoice>(() => load(LS_LEAGUE))
   const [manualRacks, setManualRacks] = useState<RoomRack[]>(() => {
     try { return JSON.parse(load(LS_RACKS) || '[]') } catch { return [] }
   })
@@ -169,9 +176,11 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
   useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
   useEffect(() => { save(LS_INV, invText) }, [invText])
+  useEffect(() => { save(LS_LEAGUE, league) }, [league])
   useEffect(() => { save(LS_RACKS, JSON.stringify(manualRacks)) }, [manualRacks])
 
-  const result = useMemo(() => {
+  // 1. Parse (cheap, main thread)
+  const input = useMemo(() => {
     if (!submitted) return null
     const warnings: string[] = []
     let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[] }
@@ -191,25 +200,55 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     if (racks.length === 0) return { error: 'No racks yet: paste your room data, or add your racks below.', needsRacks: true }
     const all = [...room.miners, ...inventory]
     if (all.length === 0) return { error: 'No miners found. Paste your room data and/or inventory miners.' }
-
     const current = currentLayout(racks, room.miners)
-    const best = optimizeLayout(racks, all)
     return {
-      racks, all, current, best, warnings,
-      moves: diffLayouts(current, best),
-      collection: collectionBonus(all),
+      racks, all, current, warnings,
       usesRoomRacks: room.racks.length > 0,
       dbFilled: inventory.filter(m => m.fromDatabase).length,
-      currentIds: new Set(current.placed.map(m => m.uid)),
-      totalShelves: racks.reduce((s, r) => s + r.rows, 0),
     }
   }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks])
 
-  const ok = result && !('error' in result) ? result : null
-  const gain = ok ? ok.best.boostedPower - ok.current.boostedPower : 0
-  const gainPct = ok && ok.current.boostedPower > 0 ? (gain / ok.current.boostedPower) * 100 : null
-  const hasRackBonus = ok?.racks.some(r => r.bonus > 0)
-  const showManualRacks = !roomText.trim() || (result && 'needsRacks' in result)
+  const parsed = input && !('error' in input) ? input : null
+  const currentLeague = parsed && parsed.current.totalPower > 0 ? leagueForPower(parsed.current.totalPower) : null
+  const targetLeague = league === 'none' ? null : (league || currentLeague)
+  const capGh = targetLeague ? leagueMaxGh(targetLeague) : Infinity
+
+  // 2. Optimize (can be heavy: runs in a worker)
+  const [best, setBest] = useState<OptimizeResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!parsed) { setBest(null); return }
+    let cancelled = false
+    setBusy(true)
+    const job = { id: Date.now(), racks: parsed.racks, miners: parsed.all, capGh }
+    let worker: Worker | null = null
+    const done = (r: OptimizeResult) => { if (!cancelled) { setBest(r); setBusy(false) } }
+    try {
+      worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = (e) => { if (e.data.result) done(e.data.result); else { setBusy(false) } }
+      worker.onerror = () => { done(optimizeLayout(job.racks, job.miners, job.capGh)) }
+      worker.postMessage(job)
+    } catch {
+      // Workers unavailable: compute on the main thread
+      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh)), 0)
+    }
+    return () => { cancelled = true; worker?.terminate() }
+  }, [parsed, capGh])
+
+  const view = useMemo(() => {
+    if (!parsed || !best) return null
+    return {
+      moves: diffLayouts(parsed.current, best),
+      currentIds: new Set(parsed.current.placed.map(m => m.uid)),
+      totalCells: parsed.racks.reduce((s, r) => s + r.rows * 2, 0),
+    }
+  }, [parsed, best])
+
+  const ok = parsed && best && view ? { ...parsed, best, ...view } : null
+  const gain = ok ? ok.best.rawPower - ok.current.rawPower : 0
+  const gainPct = ok && ok.current.rawPower > 0 ? (gain / ok.current.rawPower) * 100 : null
+  const showManualRacks = !roomText.trim() || (input && 'needsRacks' in input)
+  const capPct = ok && Number.isFinite(capGh) ? Math.min(100, (ok.best.totalPower / capGh) * 100) : null
 
   return (
     <div className="space-y-6">
@@ -220,8 +259,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           <h3 className="font-display font-semibold text-lg text-white">Paste your miners</h3>
         </div>
         <p className="text-sm text-slate-400 mb-4">
-          Paste your room data and/or the miners from your inventory. The optimizer fills your racks with the highest raw power.
-          Miners without a power value are looked up in the miner database.
+          The optimizer picks the miners that give the most raw power while keeping BP as low as possible,
+          so your total power stays inside your target league. Miners without a power value are looked up in the miner database.
         </p>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <label className="block">
@@ -250,11 +289,30 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           <div className="mt-4 p-4 rounded-xl border border-slate-700/60 bg-slate-900/30">
             <p className="text-sm font-semibold text-slate-300 mb-1">Your racks</p>
             <p className="text-xs text-slate-500 mb-3">Without room data, add the racks you own so the optimizer knows how much space you have.</p>
-            <ManualRacks racks={manualRacks} dbRacks={dbRacks} onChange={r => { setManualRacks(r); }} />
+            <ManualRacks racks={manualRacks} dbRacks={dbRacks} onChange={setManualRacks} />
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2 mt-4">
+        <div className="flex flex-wrap items-end gap-3 mt-4">
+          <label className="block">
+            <span className="text-xs font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
+            <select
+              value={league}
+              onChange={e => setLeague(e.target.value)}
+              className="mt-1 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-2 focus:outline-none focus:border-purple-500 min-w-[15rem]"
+            >
+              <option value="">Stay in my current league{currentLeague ? ` (${currentLeague})` : ''}</option>
+              {LEAGUE_RANGES.map((l, i) => {
+                const next = LEAGUE_RANGES[i + 1]
+                return (
+                  <option key={l.name} value={l.name}>
+                    {l.name} · max {next ? formatHashrate(next.minGh - 1) : 'no limit'}
+                  </option>
+                )
+              })}
+              <option value="none">No limit (highest raw power)</option>
+            </select>
+          </label>
           <Button onClick={() => setSubmitted(true)} icon={<Sparkles className="h-4 w-4" />} disabled={!roomText.trim() && !invText.trim()}>
             Find best layout
           </Button>
@@ -264,51 +322,83 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
         </div>
       </Card>
 
-      {result && 'error' in result && (
+      {input && 'error' in input && (
         <Card className="border-amber-500/30">
-          <p className="text-sm text-amber-300 flex items-start gap-2"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />{result.error}</p>
+          <p className="text-sm text-amber-300 flex items-start gap-2"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />{input.error}</p>
         </Card>
       )}
 
-      {ok && (
+      {parsed && busy && (
+        <div className="flex justify-center py-10"><Spinner size="lg" label="Calculating the best layout…" /></div>
+      )}
+
+      {ok && !busy && (
         <>
           {/* 2. Summary */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <Stat
-              label={ok.usesRoomRacks ? 'Current raw power' : 'Placed now'}
-              value={formatHashrate(ok.current.boostedPower)}
-              sub={`${ok.current.placed.length} miners on racks`}
+              label="Raw power"
+              value={formatHashrate(ok.best.rawPower)}
+              sub={`now ${formatHashrate(ok.current.rawPower)}`}
+              accent
             />
             <Stat
-              label="Best raw power" accent
-              value={formatHashrate(ok.best.boostedPower)}
-              sub={`${ok.best.placed.length} miners · ${ok.totalShelves * 2} cells`}
+              label="Raw power gain"
+              value={gain > 0 ? `+${formatHashrate(gain)}` : gain < 0 ? `−${formatHashrate(-gain)}` : 'No change'}
+              sub={gainPct != null && gain !== 0 ? `${gain > 0 ? '+' : ''}${gainPct.toFixed(1)}%` : undefined}
             />
             <Stat
-              label="Gain"
-              value={gain > 0 ? `+${formatHashrate(gain)}` : 'Already optimal'}
-              sub={gain > 0 && gainPct != null ? `+${gainPct.toFixed(1)}%` : undefined}
+              label="BP (placed miners)"
+              value={`${ok.best.bpPercent.toFixed(2)}%`}
+              sub={`now ${ok.current.bpPercent.toFixed(2)}%`}
             />
             <Stat
-              label="Collection bonus"
-              value={`+${ok.collection.toFixed(2)}%`}
-              sub="unique miners · applies anywhere"
+              label="Total power"
+              value={formatHashrate(ok.best.totalPower)}
+              sub={leagueForPower(ok.best.totalPower)}
             />
           </div>
 
-          {(hasRackBonus || ok.warnings.length > 0 || ok.dbFilled > 0) && (
-            <div className="space-y-1.5 text-xs">
-              {hasRackBonus && (
-                <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />Power figures include each rack's own bonus on the miners placed in it.</p>
-              )}
-              {ok.dbFilled > 0 && (
-                <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{ok.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
-              )}
-              {ok.warnings.map((w, i) => (
-                <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
-              ))}
-            </div>
+          {/* League headroom */}
+          {targetLeague && capPct != null && (
+            <Card padding="sm">
+              <div className="flex items-center justify-between gap-3 text-xs mb-2 flex-wrap">
+                <span className="text-slate-300 font-semibold">Target: {targetLeague}</span>
+                <span className="text-slate-400 font-mono">{formatHashrate(ok.best.totalPower)} / {formatHashrate(capGh)}</span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                <div className="h-full rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-400" style={{ width: `${capPct}%` }} />
+              </div>
+              <p className="text-xs text-slate-500 mt-2">
+                {formatHashrate(Math.max(0, capGh - ok.best.totalPower))} left before {LEAGUE_RANGES[LEAGUE_RANGES.findIndex(l => l.name === targetLeague) + 1]?.name ?? 'the next league'}
+              </p>
+            </Card>
           )}
+
+          <div className="space-y-1.5 text-xs">
+            <p className="text-slate-400 flex items-start gap-1.5">
+              <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
+              Total = raw × (1 + BP%) + rack bonus. BP counts each miner+rarity once and only from placed miners; a rack's % applies only to the raw power of miners on that rack.
+            </p>
+            {ok.best.heldBackForBp.length > 0 && targetLeague && (
+              <p className="text-slate-300 flex items-start gap-1.5">
+                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-fuchsia-400" />
+                Kept in inventory to stay in {targetLeague}: {ok.best.heldBackForBp.join(', ')}
+              </p>
+            )}
+            {ok.best.freeCells > 0 && (
+              <p className="text-slate-400 flex items-start gap-1.5">
+                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
+                {ok.best.freeCells} cell{ok.best.freeCells > 1 ? 's' : ''} left empty{Number.isFinite(capGh) ? ' — filling them would pass the league limit or no miner fits' : ''}.
+              </p>
+            )}
+            {ok.dbFilled > 0 && (
+              <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{ok.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
+            )}
+            {ok.warnings.map((w, i) => (
+              <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
+            ))}
+          </div>
 
           {/* 3. Moves */}
           <Card>
@@ -317,7 +407,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
               <h3 className="font-display font-semibold text-lg text-white">What to change</h3>
             </div>
             {ok.moves.place.length === 0 && ok.moves.remove.length === 0 ? (
-              <p className="text-sm text-slate-400">Your room is already arranged for maximum raw power.</p>
+              <p className="text-sm text-slate-400">Your room is already the best layout for this target.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <MoveList title="Put on racks" tone="in" icon={<ArrowDownToLine className="h-4 w-4 text-purple-400" />} lines={ok.moves.place} />
@@ -343,12 +433,12 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
               <p className="text-sm font-semibold text-slate-300 mb-2">Stays in inventory ({ok.best.unplaced.length})</p>
               <div className="flex flex-wrap gap-1.5">
                 {Object.entries(
-                  ok.best.unplaced.reduce<Record<string, { n: number; p: number }>>((acc, m) => {
-                    const k = m.name; acc[k] = { n: (acc[k]?.n ?? 0) + 1, p: m.power }; return acc
+                  ok.best.unplaced.reduce<Record<string, { n: number; p: number; b: number }>>((acc, m) => {
+                    const k = `${m.name}|${m.power}`; acc[k] = { n: (acc[k]?.n ?? 0) + 1, p: m.power, b: m.bonus }; return acc
                   }, {}),
-                ).sort((a, b) => b[1].p - a[1].p).map(([name, { n, p }]) => (
-                  <span key={name} className="text-xs rounded-md bg-slate-800/60 border border-slate-700/60 px-2 py-1 text-slate-300">
-                    {n}× {name} <span className="text-slate-500 font-mono">{formatHashrate(p)}</span>
+                ).sort((a, b) => b[1].p - a[1].p).map(([k, { n, p, b }]) => (
+                  <span key={k} className="text-xs rounded-md bg-slate-800/60 border border-slate-700/60 px-2 py-1 text-slate-300">
+                    {n}× {k.split('|')[0]} <span className="text-slate-500 font-mono">{formatHashrate(p)}{b > 0 ? ` · ${b}%` : ''}</span>
                   </span>
                 ))}
               </div>

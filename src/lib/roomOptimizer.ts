@@ -108,7 +108,8 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
 
   const miners: OwnedMiner[] = (data.miners ?? []).map((m: any) => ({
     uid: nextUid(),
-    key: `${m.miner_id ?? normName(m.name)}:${m.level ?? 0}`,
+    // same identity as inventory miners: model name + power (rarities differ in power)
+    key: `${normName(m.name ?? '')}:${Math.round(Number(m.power) || 0)}`,
     name: m.name ?? 'Unknown miner',
     cells: Number(m.width) === 1 ? 1 : 2,
     power: Number(m.power) || 0,
@@ -198,50 +199,74 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 }
 
 // ── Optimizer ────────────────────────────────────────────────
-
-/** One rack shelf: either one 2-cell miner, or up to two 1-cell miners. */
-interface Unit { miners: OwnedMiner[]; power: number }
+//
+// Power rules (current RollerCoin):
+//  - Raw power  = sum of power of miners placed on racks.
+//  - Rack bonus = rack % x raw power of the miners on THAT rack (miner BP not included).
+//  - BP %       = sum of bonus % over UNIQUE placed miners: duplicates of the same
+//                 miner+rarity count once, a different rarity counts again,
+//                 inventory miners do not count.
+//  - Total      = raw x (1 + BP%) + rack bonus power
+//  - A league's maximum is the next league's minimum minus 1 Gh/s.
 
 export interface RackLayout {
   rack: RoomRack
   rows: OwnedMiner[][]   // rows[i] = miners on that shelf (0, 1 or 2)
   rawPower: number
-  boostedPower: number   // raw x (1 + rack bonus)
+  rackBonusPower: number // rack % x raw on this rack
 }
 
 export interface Layout {
   racks: RackLayout[]
   rawPower: number
-  boostedPower: number
+  rackBonusPower: number
+  bpPercent: number
+  bpPower: number
+  totalPower: number
   placed: OwnedMiner[]
   unplaced: OwnedMiner[]
+}
+
+/** BP % of a set of placed miners: each miner+rarity counted once. */
+export function bpPercent(placed: OwnedMiner[]): number {
+  const seen = new Map<string, number>()
+  for (const m of placed) if (!seen.has(m.key)) seen.set(m.key, m.bonus)
+  return [...seen.values()].reduce((s, b) => s + b, 0)
+}
+
+function emptyRows(rack: RoomRack): OwnedMiner[][] {
+  return Array.from({ length: rack.rows }, () => [])
 }
 
 function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>, all: OwnedMiner[]): Layout {
   const placedIds = new Set<string>()
   const out: RackLayout[] = racks.map(rack => {
-    const rows = rowsByRack.get(rack.id) ?? Array.from({ length: rack.rows }, () => [])
+    const rows = rowsByRack.get(rack.id) ?? emptyRows(rack)
     const raw = rows.flat().reduce((s, m) => s + m.power, 0)
     rows.flat().forEach(m => placedIds.add(m.uid))
-    return { rack, rows, rawPower: raw, boostedPower: raw * (1 + rack.bonus / 100) }
+    return { rack, rows, rawPower: raw, rackBonusPower: raw * (rack.bonus / 100) }
   })
+  const placed = all.filter(m => placedIds.has(m.uid))
+  const rawPower = out.reduce((s, r) => s + r.rawPower, 0)
+  const rackBonusPower = out.reduce((s, r) => s + r.rackBonusPower, 0)
+  const bp = bpPercent(placed)
+  const bpPower = rawPower * (bp / 100)
   return {
-    racks: out,
-    rawPower: out.reduce((s, r) => s + r.rawPower, 0),
-    boostedPower: out.reduce((s, r) => s + r.boostedPower, 0),
-    placed: all.filter(m => placedIds.has(m.uid)),
+    racks: out, rawPower, rackBonusPower, bpPercent: bp, bpPower,
+    totalPower: rawPower + bpPower + rackBonusPower,
+    placed,
     unplaced: all.filter(m => !placedIds.has(m.uid)),
   }
 }
+
 
 /** The room as it is now (from the room JSON placements). */
 export function currentLayout(racks: RoomRack[], miners: OwnedMiner[]): Layout {
   const rowsByRack = new Map<string, OwnedMiner[][]>()
   for (const rack of racks) {
-    const rows: OwnedMiner[][] = Array.from({ length: rack.rows }, () => [])
-    const here = miners.filter(m => m.rackId === rack.id)
+    const rows = emptyRows(rack)
     let i = 0
-    for (const m of here) {
+    for (const m of miners.filter(x => x.rackId === rack.id)) {
       while (i < rows.length && rows[i].reduce((s, x) => s + x.cells, 0) + m.cells > 2) i++
       if (i < rows.length) rows[i].push(m)
     }
@@ -250,64 +275,339 @@ export function currentLayout(racks: RoomRack[], miners: OwnedMiner[]): Layout {
   return buildLayout(racks, rowsByRack, miners)
 }
 
-/**
- * Best layout for raw power (+ rack bonuses).
- *
- * Every shelf holds 2 cells, so the choice per shelf is "one 2-cell miner" vs
- * "the best pair of 1-cell miners". Pairing the 1-cell miners in descending
- * order and taking the strongest shelf-units first is optimal; then the
- * strongest units go to the shelves with the highest rack bonus.
- */
-export function optimizeLayout(racks: RoomRack[], miners: OwnedMiner[]): Layout {
-  const twoCell = miners.filter(m => m.cells >= 2).sort((a, b) => b.power - a.power)
-  const oneCell = miners.filter(m => m.cells < 2).sort((a, b) => b.power - a.power)
+/** Strongest power first; on equal power prefer the lower bonus (keeps BP low). */
+const strongest = (a: OwnedMiner, b: OwnedMiner) => b.power - a.power || a.bonus - b.bonus
 
-  const units: Unit[] = twoCell.map(m => ({ miners: [m], power: m.power }))
+/**
+ * Highest raw power that fits the racks, ignoring league limits.
+ * Each 2-cell shelf takes either one 2-cell miner or the best pair of 1-cell
+ * miners; the strongest shelves go to the highest-bonus racks.
+ */
+function maxRawLayout(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[]): Layout {
+  const twoCell = pool.filter(m => m.cells >= 2).sort(strongest)
+  const oneCell = pool.filter(m => m.cells < 2).sort(strongest)
+  const units: { miners: OwnedMiner[]; power: number }[] = twoCell.map(m => ({ miners: [m], power: m.power }))
   for (let i = 0; i < oneCell.length; i += 2) {
     const pair = oneCell.slice(i, i + 2)
     units.push({ miners: pair, power: pair.reduce((s, m) => s + m.power, 0) })
   }
   units.sort((a, b) => b.power - a.power)
 
-  // Every shelf in the room, best rack bonus first
   const shelves = racks
     .flatMap(rack => Array.from({ length: rack.rows }, (_, row) => ({ rack, row })))
     .sort((a, b) => b.rack.bonus - a.rack.bonus)
-
-  const rowsByRack = new Map<string, OwnedMiner[][]>(
-    racks.map(r => [r.id, Array.from({ length: r.rows }, () => [] as OwnedMiner[])]),
-  )
-  shelves.forEach((s, i) => {
-    const u = units[i]
-    if (u) rowsByRack.get(s.rack.id)![s.row] = u.miners
-  })
-
-  // Keep each rack's strongest shelves at the top for readability
-  for (const rows of rowsByRack.values()) {
-    rows.sort((a, b) => b.reduce((s, m) => s + m.power, 0) - a.reduce((s, m) => s + m.power, 0))
-  }
-  return buildLayout(racks, rowsByRack, miners)
+  const rowsByRack = new Map(racks.map(r => [r.id, emptyRows(r)]))
+  shelves.forEach((s, i) => { if (units[i]) rowsByRack.get(s.rack.id)![s.row] = units[i].miners })
+  return buildLayout(racks, rowsByRack, all)
 }
 
-/** Sum of bonus % over unique miner models (duplicates count once). */
-export function collectionBonus(miners: OwnedMiner[]): number {
-  const seen = new Map<string, number>()
+/**
+ * Fill racks strongest-first, skipping any miner that would push total power
+ * over the cap. Duplicates of models already placed add no BP, so they slot in
+ * naturally. Under a cap the LOWEST-bonus racks fill first: rack % counts
+ * toward league power too, so keeping it low leaves more room for raw power.
+ */
+function capFill(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[], cap: number): Layout {
+  const shelves = racks
+    .flatMap(rack => Array.from({ length: rack.rows }, (_, row) => ({ rack, row, used: 0 })))
+    .sort((a, b) => a.rack.bonus - b.rack.bonus)
+  const rowsByRack = new Map(racks.map(r => [r.id, emptyRows(r)]))
+  const keys = new Set<string>()
+  let raw = 0, bp = 0, rackPow = 0, free = shelves.length * 2
+
+  for (const m of [...pool].sort(strongest)) {
+    if (free === 0) break
+    const shelf = m.cells >= 2
+      ? shelves.find(s => s.used === 0)
+      : shelves.find(s => s.used === 1) ?? shelves.find(s => s.used === 0)
+    if (!shelf) continue
+    const nBp = bp + (keys.has(m.key) ? 0 : m.bonus)
+    const nRaw = raw + m.power
+    const nRack = rackPow + m.power * (shelf.rack.bonus / 100)
+    if (nRaw * (1 + nBp / 100) + nRack > cap) continue
+    raw = nRaw; bp = nBp; rackPow = nRack; keys.add(m.key)
+    const cells = Math.min(2, m.cells)
+    shelf.used += cells; free -= cells
+    rowsByRack.get(shelf.rack.id)![shelf.row].push(m)
+  }
+  return buildLayout(racks, rowsByRack, all)
+}
+
+// ── Local search on miner counts (capped mode) ───────────────
+
+interface Model { key: string; cells: number; power: number; bonus: number; copies: OwnedMiner[] }
+
+function groupModels(miners: OwnedMiner[]): Model[] {
+  const map = new Map<string, Model>()
   for (const m of miners) {
-    const id = `${normName(m.name)}:${m.level ?? Math.round(m.power)}`
-    if (!seen.has(id)) seen.set(id, m.bonus)
+    const k = `${m.key}|${Math.min(2, m.cells)}`
+    const g = map.get(k) ?? { key: m.key, cells: Math.min(2, m.cells), power: m.power, bonus: m.bonus, copies: [] }
+    g.copies.push(m)
+    map.set(k, g)
   }
-  return [...seen.values()].reduce((s, b) => s + b, 0)
+  // room copies first, so the result moves as few miners as possible
+  for (const g of map.values()) g.copies.sort((a, b) => (a.source === 'room' ? 0 : 1) - (b.source === 'room' ? 0 : 1))
+  return [...map.values()]
 }
 
-export interface MoveLine { name: string; power: number; cells: number; count: number }
+/** Shelves sorted for a capped layout: lowest rack bonus first. */
+function cappedShelves(racks: RoomRack[]) {
+  return racks
+    .flatMap(rack => Array.from({ length: rack.rows }, (_, row) => ({ rack, row })))
+    .sort((a, b) => a.rack.bonus - b.rack.bonus)
+}
+
+/** Turn counts into shelf units (2-cell miners, or 1-cell miners paired strongest-first). */
+function unitsFor(models: Model[], counts: number[]) {
+  const two: { miners: OwnedMiner[]; power: number }[] = []
+  const one: OwnedMiner[] = []
+  models.forEach((m, i) => {
+    for (let c = 0; c < counts[i]; c++) {
+      const copy = m.copies[c]
+      if (m.cells >= 2) two.push({ miners: [copy], power: m.power })
+      else one.push(copy)
+    }
+  })
+  one.sort((a, b) => b.power - a.power)
+  for (let i = 0; i < one.length; i += 2) {
+    const pair = one.slice(i, i + 2)
+    two.push({ miners: pair, power: pair.reduce((s, x) => s + x.power, 0) })
+  }
+  // strongest units on the lowest-bonus shelves keeps rack bonus (and league power) down
+  return two.sort((a, b) => b.power - a.power)
+}
+
+function evaluate(models: Model[], counts: number[], shelfBonus: number[]) {
+  let raw = 0, bp = 0, ones = 0, units = 0
+  models.forEach((m, i) => {
+    const n = counts[i]
+    if (!n) return
+    raw += n * m.power
+    bp += m.bonus
+    if (m.cells >= 2) units += n; else ones += n
+  })
+  units += Math.ceil(ones / 2)
+  if (units > shelfBonus.length) return null
+  // rack bonus with strongest units on the lowest-bonus shelves
+  const unitPowers: number[] = []
+  models.forEach((m, i) => { if (m.cells >= 2) for (let c = 0; c < counts[i]; c++) unitPowers.push(m.power) })
+  const onePowers: number[] = []
+  models.forEach((m, i) => { if (m.cells < 2) for (let c = 0; c < counts[i]; c++) onePowers.push(m.power) })
+  onePowers.sort((a, b) => b - a)
+  for (let i = 0; i < onePowers.length; i += 2) unitPowers.push(onePowers[i] + (onePowers[i + 1] ?? 0))
+  unitPowers.sort((a, b) => b - a)
+  let rackPow = 0
+  unitPowers.forEach((p, i) => { rackPow += p * (shelfBonus[i] / 100) })
+  return { raw, total: raw * (1 + bp / 100) + rackPow }
+}
+
+/**
+ * Improve a capped selection with small exchanges until nothing helps:
+ * add one, swap one for one, take one off for two, take two off for one.
+ */
+function improveCapped(racks: RoomRack[], miners: OwnedMiner[], start: OwnedMiner[], cap: number): OwnedMiner[] {
+  const models = groupModels(miners)
+  const shelfBonus = cappedShelves(racks).map(s => s.rack.bonus)
+  const index = new Map(models.map((m, i) => [`${m.key}|${m.cells}`, i]))
+  const counts = models.map(() => 0)
+  for (const m of start) counts[index.get(`${m.key}|${Math.min(2, m.cells)}`)!]++
+  let cur = evaluate(models, counts, shelfBonus)!
+  const LIMIT = 40 // candidate models considered per move, strongest first
+
+  for (let iter = 0; iter < 500; iter++) {
+    const addable = models.map((_, i) => i).filter(i => counts[i] < models[i].copies.length)
+      .sort((a, b) => models[b].power - models[a].power).slice(0, LIMIT)
+    const removable = models.map((_, i) => i).filter(i => counts[i] > 0)
+      .sort((a, b) => models[a].power - models[b].power).slice(0, LIMIT)
+
+    let best: { counts: number[]; raw: number; total: number } | null = null
+    const consider = (next: number[]) => {
+      const e = evaluate(models, next, shelfBonus)
+      if (!e || e.total > cap) return
+      const ref = best ?? { raw: cur.raw, total: cur.total }
+      if (e.raw > ref.raw + 1e-6 || (Math.abs(e.raw - ref.raw) <= 1e-6 && e.total < ref.total - 1e-6)) {
+        best = { counts: next, raw: e.raw, total: e.total }
+      }
+    }
+    const tweak = (rem: number[], add: number[]) => {
+      const next = [...counts]
+      for (const r of rem) { if (next[r] <= 0) return; next[r]-- }
+      for (const a of add) { if (next[a] >= models[a].copies.length) return; next[a]++ }
+      consider(next)
+    }
+
+    for (const a of addable) tweak([], [a])
+    for (const r of removable) {
+      for (const a of addable) if (a !== r) tweak([r], [a])
+      for (let i = 0; i < addable.length; i++) for (let j = i; j < addable.length; j++) {
+        if (addable[i] !== r && addable[j] !== r) tweak([r], [addable[i], addable[j]])
+      }
+    }
+    for (let i = 0; i < removable.length; i++) for (let j = i; j < removable.length; j++) {
+      for (const a of addable) if (a !== removable[i] && a !== removable[j]) tweak([removable[i], removable[j]], [a])
+    }
+    // several copies of one miner for several copies of another (e.g. 3 off, 2 on)
+    const MULTI = 4
+    for (const r of removable) for (const a of addable) {
+      if (a === r) continue
+      for (let k = 1; k <= MULTI; k++) for (let j = 1; j <= MULTI; j++) {
+        if (k === 1 && j <= 2) continue // already covered above
+        tweak(Array(k).fill(r), Array(j).fill(a))
+      }
+    }
+    if (!best) break
+    const b = best as { counts: number[]; raw: number; total: number }
+    counts.splice(0, counts.length, ...b.counts)
+    cur = { raw: b.raw, total: b.total }
+  }
+
+  const chosen: OwnedMiner[] = []
+  models.forEach((m, i) => { for (let c = 0; c < counts[i]; c++) chosen.push(m.copies[c]) })
+  return chosen
+}
+
+/**
+ * Exact search over how many copies of each miner to place, with pruning.
+ * Returns null when the inventory is too varied to finish within the node budget,
+ * in which case the heuristic result is used instead.
+ */
+function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floorRaw: number, nodeBudget = 3_000_000): OwnedMiner[] | null {
+  const models = groupModels(miners).sort((a, b) => b.power - a.power)
+  const shelfBonus = cappedShelves(racks).map(s => s.rack.bonus)
+  const shelves = shelfBonus.length
+  const uniformBonus = shelfBonus.every(b => b === shelfBonus[0])
+  // suffix sums for an optimistic bound on remaining raw power
+  const suffix = new Array(models.length + 1).fill(0)
+  for (let i = models.length - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + models[i].power * models[i].copies.length
+
+  const counts = models.map(() => 0)
+  let bestRaw = floorRaw, bestCounts: number[] | null = null, nodes = 0, aborted = false
+
+  const leaf = (raw: number, bp: number) => {
+    const total = uniformBonus
+      ? raw * (1 + bp / 100) + raw * (shelfBonus[0] ?? 0) / 100
+      : evaluate(models, counts, shelfBonus)?.total ?? Infinity
+    if (total <= cap && raw > bestRaw + 1e-6) { bestRaw = raw; bestCounts = [...counts] }
+  }
+
+  const dfs = (i: number, raw: number, bp: number, units2: number, ones: number) => {
+    if (aborted) return
+    if (++nodes > nodeBudget) { aborted = true; return }
+    if (raw + suffix[i] <= bestRaw + 1e-6) return            // cannot beat the best
+    if (i === models.length) { leaf(raw, bp); return }
+    const m = models[i]
+    const max = m.copies.length
+    // try more copies first: strong miners first finds good solutions early
+    for (let c = max; c >= 0; c--) {
+      const nRaw = raw + c * m.power
+      const nBp = bp + (c > 0 ? m.bonus : 0)
+      const nUnits2 = units2 + (m.cells >= 2 ? c : 0)
+      const nOnes = ones + (m.cells < 2 ? c : 0)
+      if (nUnits2 + Math.ceil(nOnes / 2) > shelves) continue
+      if (nRaw * (1 + nBp / 100) > cap) continue               // rack bonus only adds to this
+      counts[i] = c
+      dfs(i + 1, nRaw, nBp, nUnits2, nOnes)
+      counts[i] = 0
+      if (aborted) return
+    }
+  }
+  dfs(0, 0, 0, 0, 0)
+  if (aborted) return null
+  if (!bestCounts) return []
+  const chosen: OwnedMiner[] = []
+  const bc = bestCounts as number[]
+  models.forEach((m, i) => { for (let c = 0; c < bc[i]; c++) chosen.push(m.copies[c]) })
+  return chosen
+}
+
+/** Lay out a chosen set of miners for a capped league (strongest on lowest-bonus racks). */
+function layoutCapped(racks: RoomRack[], chosen: OwnedMiner[], all: OwnedMiner[]): Layout {
+  const models = groupModels(chosen)
+  const counts = models.map(m => m.copies.length)
+  const units = unitsFor(models, counts)
+  const shelves = cappedShelves(racks)
+  const rowsByRack = new Map(racks.map(r => [r.id, emptyRows(r)]))
+  shelves.forEach((s, i) => { if (units[i]) rowsByRack.get(s.rack.id)![s.row] = units[i].miners })
+  return buildLayout(racks, rowsByRack, all)
+}
+
+/** More raw power wins; on a tie, lower total (i.e. lower BP) wins. */
+const better = (a: Layout, b: Layout) =>
+  a.rawPower > b.rawPower + 1e-6 || (Math.abs(a.rawPower - b.rawPower) <= 1e-6 && a.totalPower < b.totalPower)
+
+export interface OptimizeResult extends Layout {
+  /** Models with BP that were kept off the racks to stay inside the league. */
+  heldBackForBp: string[]
+  /** Cells left empty because nothing else fits under the cap. */
+  freeCells: number
+  capGh: number
+}
+
+/**
+ * Best layout for a target league (capGh = league max, Infinity for no limit).
+ *
+ * Without a cap this is simply the highest raw power that fits.
+ * With a cap it searches which BP-carrying miner models to leave out: each
+ * round tries leaving out every remaining BP model, keeps the step that gives
+ * the most raw power under the cap, and remembers the best layout seen in any
+ * round. Raw power is maximised first, then BP is kept as low as possible.
+ */
+export function optimizeLayout(racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity): OptimizeResult {
+  const finish = (l: Layout): OptimizeResult => {
+    for (const r of l.racks) {
+      r.rows.sort((a, b) => b.reduce((s, m) => s + m.power, 0) - a.reduce((s, m) => s + m.power, 0))
+    }
+    const placedKeys = new Set(l.placed.map(m => m.key))
+    const held = new Map<string, string>()
+    for (const m of l.unplaced) if (m.bonus > 0 && !placedKeys.has(m.key)) held.set(m.key, m.name)
+    const usedCells = l.placed.reduce((s, m) => s + Math.min(2, m.cells), 0)
+    const totalCells = racks.reduce((s, r) => s + r.rows * 2, 0)
+    return { ...l, heldBackForBp: [...held.values()], freeCells: totalCells - usedCells, capGh }
+  }
+
+  const unlimited = maxRawLayout(racks, miners, miners)
+  if (!Number.isFinite(capGh) || unlimited.totalPower <= capGh) return finish(unlimited)
+
+  const bpKeys = [...new Set(miners.filter(m => m.bonus > 0).map(m => m.key))]
+  const excluded = new Set<string>()
+  let best = capFill(racks, miners, miners, capGh)
+
+  for (let round = 0; round < bpKeys.length; round++) {
+    let stepKey: string | null = null
+    let stepLayout: Layout | null = null
+    for (const key of bpKeys) {
+      if (excluded.has(key)) continue
+      const pool = miners.filter(m => m.key !== key && !excluded.has(m.key))
+      const next = capFill(racks, pool, miners, capGh)
+      if (!stepLayout || better(next, stepLayout)) { stepLayout = next; stepKey = key }
+    }
+    if (!stepKey || !stepLayout) break
+    excluded.add(stepKey)
+    if (better(stepLayout, best)) best = stepLayout
+  }
+
+  // Polish with small exchanges (e.g. one strong miner off, two smaller on)
+  const improved = layoutCapped(racks, improveCapped(racks, miners, best.placed, capGh), miners)
+  if (improved.totalPower <= capGh && better(improved, best)) best = improved
+
+  // Exact search when the inventory is small enough; it starts from the best found so far
+  const exact = exactCapped(racks, miners, capGh, best.rawPower)
+  if (exact && exact.length) {
+    const ex = layoutCapped(racks, exact, miners)
+    if (ex.totalPower <= capGh && better(ex, best)) best = ex
+  }
+  return finish(best)
+}
+
+export interface MoveLine { name: string; power: number; cells: number; bonus: number; count: number }
 
 /** What to take off racks and what to put on, grouped by miner. */
 export function diffLayouts(current: Layout, best: Layout): { remove: MoveLine[]; place: MoveLine[] } {
   const group = (list: OwnedMiner[]) => {
     const map = new Map<string, MoveLine>()
     for (const m of list) {
-      const k = `${m.name}|${Math.round(m.power)}|${m.cells}`
-      const e = map.get(k) ?? { name: m.name, power: m.power, cells: m.cells, count: 0 }
+      const k = `${m.key}|${m.cells}`
+      const e = map.get(k) ?? { name: m.name, power: m.power, cells: m.cells, bonus: m.bonus, count: 0 }
       e.count++
       map.set(k, e)
     }
@@ -327,12 +627,4 @@ export function diffLayouts(current: Layout, best: Layout): { remove: MoveLine[]
   }
   const byPower = (a: MoveLine, b: MoveLine) => b.power - a.power
   return { remove: remove.sort(byPower), place: place.sort(byPower) }
-}
-
-/**
- * The room JSON lists the miners on racks and the inventory page lists the
- * miners that are NOT placed, so everything the player owns is room + inventory.
- */
-export function mergePools(room: OwnedMiner[], inventory: OwnedMiner[]): OwnedMiner[] {
-  return [...room, ...inventory]
 }

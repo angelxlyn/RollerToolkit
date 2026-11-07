@@ -193,3 +193,46 @@ export const DEFAULT_PRICES: PartPrices = {
   wire: { ...ZERO_PRICES },
   hashboard: { ...ZERO_PRICES },
 }
+
+// ============================================
+// League power ranges (min Gh/s). A league's real maximum is the next
+// league's minimum minus 1 Gh/s (Bronze I tops out at 24,999,999 Gh/s).
+// ============================================
+export const LEAGUE_RANGES: { name: string; minGh: number }[] = [
+  { name: 'Bronze I',     minGh: 0 },
+  { name: 'Bronze II',    minGh: 25e6 },     // 25 Ph/s
+  { name: 'Bronze III',   minGh: 50e6 },
+  { name: 'Silver I',     minGh: 100e6 },
+  { name: 'Silver II',    minGh: 150e6 },
+  { name: 'Silver III',   minGh: 250e6 },
+  { name: 'Gold I',       minGh: 650e6 },
+  { name: 'Gold II',      minGh: 1.5e9 },    // 1.5 Eh/s
+  { name: 'Gold III',     minGh: 3.5e9 },
+  { name: 'Platinum I',   minGh: 16e9 },
+  { name: 'Platinum II',  minGh: 50e9 },
+  { name: 'Platinum III', minGh: 100e9 },
+  { name: 'Diamond I',    minGh: 200e9 },
+  { name: 'Diamond II',   minGh: 375e9 },
+  { name: 'Diamond III',  minGh: 650e9 },
+  { name: 'Titan I',      minGh: 1.15e12 },  // 1.15 Zh/s
+  { name: 'Titan II',     minGh: 2.16e12 },
+  { name: 'Titan III',    minGh: 4e12 },
+  { name: 'Emerald I',    minGh: 13e12 },
+  { name: 'Emerald II',   minGh: 25e12 },
+  { name: 'Emerald III',  minGh: 70e12 },
+  { name: 'Legend',       minGh: 1e15 },     // 1 Yh/s
+]
+
+/** Highest power (Gh/s) a player can have and still be in this league; Infinity for the top league. */
+export function leagueMaxGh(name: string): number {
+  const i = LEAGUE_RANGES.findIndex(l => l.name.toLowerCase() === name.toLowerCase())
+  if (i < 0 || i === LEAGUE_RANGES.length - 1) return Infinity
+  return LEAGUE_RANGES[i + 1].minGh - 1
+}
+
+/** League a given total power falls into. */
+export function leagueForPower(gh: number): string {
+  let found = LEAGUE_RANGES[0].name
+  for (const l of LEAGUE_RANGES) if (gh >= l.minGh) found = l.name
+  return found
+}
