@@ -25,7 +25,7 @@ export function Header({ collapsed }: HeaderProps) {
       className={cn(
         'fixed top-0 right-0 h-16 bg-[#1a1328]/80 backdrop-blur-md',
         'border-b border-slate-700/50 z-30 flex items-center px-6 gap-4',
-        'transition-all duration-250 left-0',
+        'transition-[left] duration-300 ease-in-out left-0',
         collapsed ? 'md:left-[72px]' : 'md:left-[240px]'
       )}
     >
