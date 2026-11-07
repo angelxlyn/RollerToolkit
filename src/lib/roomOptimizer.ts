@@ -32,7 +32,7 @@ export interface OwnedMiner {
   level: number | null   // 0 = common … null when unknown (inventory text)
   source: MinerSource
   rackId?: string        // where it currently sits (room JSON only)
-  fromDatabase?: boolean // power filled in from the miner database
+  fromDatabase?: boolean // a value missing from the paste was filled in from the miner database
   imageId?: string       // RollerCoin miner id, for the miner picture
 }
 
@@ -41,7 +41,7 @@ export interface RoomRack {
   name: string
   rows: number           // shelves; each holds 2 cells
   bonus: number          // %
-  fromDatabase?: boolean // bonus taken from the rack database
+  fromDatabase?: boolean // bonus missing from the paste, taken from the rack database
 }
 
 export interface ParseResult {
@@ -93,9 +93,11 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
   const racks: RoomRack[] = (data.racks ?? []).map((r: any) => {
     const width = Number(r.rack_info?.width) || 2
     const height = Number(r.rack_info?.height) || 4
-    const db = dbRacks.find(d => normName(d.name) === normName(r.name ?? ''))
+    // Pasted data wins; the rack database only fills a bonus the paste doesn't have.
     // The API stores percentages x100 (e.g. 200 = 2%), like miners' bonus_percent
-    const apiBonus = (Number(r.bonus) || 0) / 100
+    const hasBonus = r.bonus != null && r.bonus !== '' && Number.isFinite(Number(r.bonus))
+    const apiBonus = hasBonus ? Number(r.bonus) / 100 : 0
+    const db = hasBonus ? undefined : dbRacks.find(d => normName(d.name) === normName(r.name ?? ''))
     if (width !== 2) warnings.push(`${r.name}: racks ${width} cells wide are treated as 2-wide`)
     return {
       id: String(r._id),

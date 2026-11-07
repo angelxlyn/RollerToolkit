@@ -38,7 +38,7 @@ function Stat({ label, value, sub, accent }: { label: string; value: string; sub
   )
 }
 
-function MinerChip({ m, isNew }: { m: OwnedMiner; isNew: boolean }) {
+function MinerChip({ m, isNew, bpCounted }: { m: OwnedMiner; isNew: boolean; bpCounted: boolean }) {
   const [imgOk, setImgOk] = useState(!!m.imageId)
   return (
     <div
@@ -47,7 +47,7 @@ function MinerChip({ m, isNew }: { m: OwnedMiner; isNew: boolean }) {
         m.cells >= 2 ? 'col-span-2' : 'col-span-1',
         isNew ? 'bg-purple-500/10 border-purple-500/40' : 'bg-slate-800/60 border-slate-700/60',
       )}
-      title={`${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% bonus · ${m.cells} cell${m.cells > 1 ? 's' : ''}`}
+      title={`${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% BP${m.bonus > 0 && !bpCounted ? ' (duplicate: BP already counted)' : ''} · ${m.cells} cell${m.cells > 1 ? 's' : ''}`}
     >
       {imgOk && m.imageId && (
         <img src={RC.minerImage(m.imageId)} alt="" className="h-6 w-10 object-contain shrink-0" onError={() => setImgOk(false)} />
@@ -57,14 +57,20 @@ function MinerChip({ m, isNew }: { m: OwnedMiner; isNew: boolean }) {
           {m.name}
           {m.level != null && m.level > 0 && <span className="text-slate-400 font-normal"> · {LEVEL_NAMES[m.level] ?? `Lv.${m.level + 1}`}</span>}
         </p>
-        <p className="text-[10px] text-slate-400 font-mono">{formatHashrate(m.power)}</p>
+        <p className="text-[10px] text-slate-400 font-mono truncate">
+          {formatHashrate(m.power)}
+          <span className="text-slate-600"> · </span>
+          {m.bonus > 0 && !bpCounted
+            ? <span className="text-slate-500" >{m.bonus}% BP <span className="font-sans">(dup)</span></span>
+            : <span className={m.bonus > 0 ? 'text-fuchsia-300' : 'text-slate-500'}>{m.bonus}% BP</span>}
+        </p>
       </div>
       {isNew && <span className="text-[9px] font-bold uppercase text-purple-300 shrink-0">new</span>}
     </div>
   )
 }
 
-function RackView({ layout, currentIds }: { layout: RackLayout; currentIds: Set<string> }) {
+function RackView({ layout, currentIds, bpCountedIds }: { layout: RackLayout; currentIds: Set<string>; bpCountedIds: Set<string> }) {
   const { rack, rows } = layout
   return (
     <Card padding="sm">
@@ -81,7 +87,7 @@ function RackView({ layout, currentIds }: { layout: RackLayout; currentIds: Set<
         {rows.map((row, i) => (
           <div key={i} className="grid grid-cols-2 gap-1.5">
             {row.length === 0 && <div className="col-span-2 h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
-            {row.map(m => <MinerChip key={m.uid} m={m} isNew={!currentIds.has(m.uid)} />)}
+            {row.map(m => <MinerChip key={m.uid} m={m} isNew={!currentIds.has(m.uid)} bpCounted={bpCountedIds.has(m.uid)} />)}
             {row.length === 1 && row[0].cells < 2 && <div className="h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
           </div>
         ))}
@@ -240,6 +246,14 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     return {
       moves: diffLayouts(parsed.current, best),
       currentIds: new Set(parsed.current.placed.map(m => m.uid)),
+      // the first placed copy of each miner+rarity carries its BP; later copies are duplicates
+      bpCountedIds: (() => {
+        const seen = new Set<string>(); const ids = new Set<string>()
+        for (const r of best.racks) for (const row of r.rows) for (const m of row) {
+          if (!seen.has(m.key)) { seen.add(m.key); ids.add(m.uid) }
+        }
+        return ids
+      })(),
       totalCells: parsed.racks.reduce((s, r) => s + r.rows * 2, 0),
     }
   }, [parsed, best])
@@ -421,10 +435,10 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             <div className="flex items-center gap-2 mb-3">
               <Zap className="h-4 w-4 text-purple-400" />
               <h3 className="font-display font-semibold text-white">Best layout</h3>
-              <span className="text-xs text-slate-500">· <span className="text-purple-300">new</span> = moved in from inventory</span>
+              <span className="text-xs text-slate-500">· <span className="text-purple-300">new</span> = moved in from inventory · <span className="text-slate-400">(dup)</span> = duplicate, its BP is only counted once</span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-              {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} />)}
+              {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} />)}
             </div>
           </div>
 
