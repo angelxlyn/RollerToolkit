@@ -116,10 +116,13 @@ export const RC = {
         `https://rollercoin.com/static/img/storage/rarity_icons/level_${level}.png`,
 
     legacyIcon: () =>
-        `https://productionassets.rollercoin.com/main-app/e44e9e16cfa3cbd3d810a2b103c0b942/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`,
+        `https://productionassets.rollercoin.com/main-app/c44c5a724873d7f236a0d5193ee5c4aa/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`,
 
-    currencyIcon: (symbol: string) =>
-        `https://rollercoin.com/static/img/wallet/${symbol.toLowerCase()}.svg`,
+    currencyIcon: (symbol: string) => {
+        const s = symbol.toLowerCase();
+        const iconName = s === 'pol' ? 'matic' : s;
+        return `https://rollercoin.com/static/img/wallet/${iconName}.svg`;
+    },
 
     partImage: (id: string) =>
         `https://static.rollercoin.com/static/img/storage/mutation_components/${id}.png`,

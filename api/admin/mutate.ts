@@ -1,0 +1,79 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { getAdminSupabaseClient } from '../sheets/supabaseClient'
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+    if (req.method !== 'POST') {
+        return res.status(405).json({ error: 'Method not allowed' })
+    }
+
+    const { action, table, data, eq } = req.body
+
+    if (!action || !table) {
+        return res.status(400).json({ error: 'action and table are required' })
+    }
+
+    // Restrict to allowed tables as a security measure
+    const allowedTables = ['miners', 'racks', 'sets', 'block_rewards', 'block_times', 'change_history', 'sheets_config']
+    if (!allowedTables.includes(table)) {
+        return res.status(403).json({ error: `Table '${table}' is not supported for administration.` })
+    }
+
+    // Restrict to allowed actions
+    const allowedActions = ['insert', 'update', 'delete', 'upsert']
+    if (!allowedActions.includes(action)) {
+        return res.status(400).json({ error: `Action '${action}' is not supported.` })
+    }
+
+    try {
+        // getAdminSupabaseClient automatically handles auth validation and allowed_users whitelisting!
+        const { supabase, user } = await getAdminSupabaseClient(req)
+
+        let query = supabase.from(table)
+        let resultError: any = null
+        let resultData: any = null
+
+        if (action === 'insert') {
+            const { data: resData, error } = await query.insert(data).select()
+            resultError = error
+            resultData = resData
+        } else if (action === 'update') {
+            if (!eq || typeof eq !== 'object') {
+                return res.status(400).json({ error: 'eq object filter is required for update' })
+            }
+            let updateQuery = query.update(data)
+            for (const [key, val] of Object.entries(eq)) {
+                updateQuery = updateQuery.eq(key, val)
+            }
+            const { data: resData, error } = await updateQuery.select()
+            resultError = error
+            resultData = resData
+        } else if (action === 'upsert') {
+            const { data: resData, error } = await query.upsert(data, eq ? { onConflict: eq.onConflict } : undefined).select()
+            resultError = error
+            resultData = resData
+        } else if (action === 'delete') {
+            if (!eq || typeof eq !== 'object') {
+                return res.status(400).json({ error: 'eq object filter is required for delete' })
+            }
+            let deleteQuery = query.delete()
+            for (const [key, val] of Object.entries(eq)) {
+                deleteQuery = deleteQuery.eq(key, val)
+            }
+            const { data: resData, error } = await deleteQuery.select()
+            resultError = error
+            resultData = resData
+        }
+
+        if (resultError) {
+            console.error(`Database mutation error (${action} on ${table}):`, resultError)
+            return res.status(400).json({ error: resultError.message || 'Database error occurred' })
+        }
+
+        return res.status(200).json({ success: true, data: resultData })
+    } catch (err: any) {
+        console.error(`Mutation endpoint failed:`, err)
+        return res.status(err.message?.includes('Unauthorized') ? 401 : 500).json({
+            error: err.message || 'Internal server error'
+        })
+    }
+}
