@@ -19,6 +19,7 @@ const LS_ROOM = 'roller_toolkit_optimizer_room'
 const LS_INV  = 'roller_toolkit_optimizer_inventory'
 const LS_RACKS = 'roller_toolkit_optimizer_manual_racks'
 const LS_LEAGUE = 'roller_toolkit_optimizer_league'
+const LS_VIEW = 'roller_toolkit_optimizer_view'
 
 /** '' = stay in the current league, 'none' = no limit, otherwise a league name */
 type LeagueChoice = string
@@ -93,6 +94,109 @@ function RackView({ layout, currentIds, bpCountedIds }: { layout: RackLayout; cu
         ))}
       </div>
     </Card>
+  )
+}
+
+// ── Room-style rack view (like the in-game room) ──
+
+const LEVEL_BADGE = [
+  null, // common: no badge
+  { label: 'II',  cls: 'bg-[#4ade80] text-[#0b3d1d]' },
+  { label: 'III', cls: 'bg-[#22d3ee] text-[#06363f]' },
+  { label: 'IV',  cls: 'bg-[#e879f9] text-[#4a0b52]' },
+  { label: 'V',   cls: 'bg-[#facc15] text-[#4a3a05]' },
+  { label: 'VI',  cls: 'bg-[#f87171] text-[#4c0d0d]' },
+  { label: 'VII', cls: 'bg-[#fda4af] text-[#4c0d1a]' },
+]
+
+/** Tries each picture URL in turn, then falls back to a name tile. */
+function MinerPicture({ urls, name }: { urls: string[]; name: string }) {
+  const [i, setI] = useState(0)
+  if (i >= urls.length) {
+    return (
+      <div className="w-full h-full flex items-center justify-center rounded bg-slate-700/40 border border-slate-600/50">
+        <span className="text-[9px] leading-tight text-slate-300 text-center px-1 line-clamp-2">{name}</span>
+      </div>
+    )
+  }
+  return (
+    <img
+      src={urls[i]}
+      alt={name}
+      loading="lazy"
+      draggable={false}
+      onError={() => setI(n => n + 1)}
+      className="max-w-full max-h-full object-contain [image-rendering:pixelated] drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]"
+    />
+  )
+}
+
+function RoomMiner({ m, isNew, bpCounted, imageUrls }: { m: OwnedMiner; isNew: boolean; bpCounted: boolean; imageUrls: string[] }) {
+  const badge = m.level != null ? LEVEL_BADGE[m.level] : null
+  return (
+    <div
+      className={cn(
+        'group relative h-full flex items-end justify-center',
+        m.cells >= 2 ? 'col-span-2' : 'col-span-1',
+      )}
+      tabIndex={0}
+    >
+      <div className={cn('relative w-full h-full flex items-end justify-center px-0.5 pb-[3px]', isNew && 'rounded-md bg-purple-500/15 ring-1 ring-purple-400/60')}>
+        <MinerPicture urls={imageUrls} name={m.name} />
+        {badge && (
+          <span className={cn('absolute top-0 left-0 px-1 rounded-[3px] text-[8px] font-bold leading-[12px] shadow', badge.cls)}>{badge.label}</span>
+        )}
+      </div>
+      {/* Hover / focus details */}
+      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 z-30 hidden group-hover:block group-focus:block w-max max-w-[220px] rounded-lg border border-slate-600 bg-[#120c1d] px-2.5 py-1.5 shadow-xl">
+        <p className="text-xs font-semibold text-white">
+          {m.name}{m.level != null && m.level > 0 && <span className="font-normal text-slate-400"> · {LEVEL_NAMES[m.level]}</span>}
+        </p>
+        <p className="text-[11px] font-mono text-slate-300">{formatHashrate(m.power)}</p>
+        <p className="text-[11px] text-slate-400">
+          {m.bonus > 0 ? (bpCounted ? <span className="text-fuchsia-300">{m.bonus}% BP</span> : <>{m.bonus}% BP · duplicate, not counted again</>) : '0% BP'}
+          {' · '}{m.cells} cell{m.cells > 1 ? 's' : ''}
+        </p>
+        {isNew && <p className="text-[11px] text-purple-300 font-medium">Moved in from inventory</p>}
+      </div>
+    </div>
+  )
+}
+
+function RoomRackView({ layout, currentIds, bpCountedIds, imageFor }: {
+  layout: RackLayout
+  currentIds: Set<string>
+  bpCountedIds: Set<string>
+  imageFor: (m: OwnedMiner) => string[]
+}) {
+  const { rack, rows } = layout
+  return (
+    <div className="w-[150px] shrink-0" title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}`}>
+      {/* the rack: two metal posts with a shelf under every row */}
+      <div className="relative px-[7px] pt-1 pb-[6px]">
+        <div className="absolute left-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-300 via-slate-400 to-slate-600 shadow-[1px_0_2px_rgba(0,0,0,0.5)]" />
+        <div className="absolute right-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-500 via-slate-400 to-slate-300 shadow-[-1px_0_2px_rgba(0,0,0,0.5)]" />
+        {rack.bonus > 0 && (
+          <span className="absolute -top-2 right-1 z-10 px-1 rounded bg-purple-500 text-[8px] font-bold text-white leading-[12px]">+{rack.bonus}%</span>
+        )}
+        {rows.map((row, i) => (
+          <div key={i} className="relative">
+            <div className="grid grid-cols-2 gap-[3px] h-[50px]">
+              {row.map(m => (
+                <RoomMiner key={m.uid} m={m} isNew={!currentIds.has(m.uid)} bpCounted={bpCountedIds.has(m.uid)} imageUrls={imageFor(m)} />
+              ))}
+              {row.length === 0 && <div className="col-span-2" />}
+            </div>
+            {/* shelf */}
+            <div className="h-[5px] -mx-[7px] rounded-[1px] bg-gradient-to-b from-slate-400 to-slate-600 shadow-[0_2px_3px_rgba(0,0,0,0.55)]" />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 text-center">
+        <p className="text-[11px] font-mono text-purple-300 leading-tight">{formatHashrate(layout.rawPower)}</p>
+        <p className="text-[10px] text-slate-500 leading-tight truncate">{rack.name}</p>
+      </div>
+    </div>
   )
 }
 
@@ -179,6 +283,15 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try { return JSON.parse(load(LS_RACKS) || '[]') } catch { return [] }
   })
   const [submitted, setSubmitted] = useState(() => !!(load(LS_ROOM) || load(LS_INV)))
+  const [viewMode, setViewMode] = useState<'room' | 'list'>(() => (load(LS_VIEW) === 'list' ? 'list' : 'room'))
+  useEffect(() => { save(LS_VIEW, viewMode) }, [viewMode])
+
+  // Miner pictures: the pasted miner id first, then the database match by name
+  const dbIdByName = useMemo(() => new Map(dbMiners.map(d => [d.name.toLowerCase().replace(/[^a-z0-9]/g, ''), d.id])), [dbMiners])
+  const imageFor = (m: OwnedMiner) => {
+    const ids = [m.imageId, dbIdByName.get(m.name.toLowerCase().replace(/[^a-z0-9]/g, ''))].filter(Boolean) as string[]
+    return [...new Set(ids)].map(id => RC.minerImage(id))
+  }
 
   useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
   useEffect(() => { save(LS_INV, invText) }, [invText])
@@ -432,14 +545,42 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
           {/* 4. Layout */}
           <div>
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
               <Zap className="h-4 w-4 text-purple-400" />
               <h3 className="font-display font-semibold text-white">Best layout</h3>
-              <span className="text-xs text-slate-500">· <span className="text-purple-300">new</span> = moved in from inventory · <span className="text-slate-400">(dup)</span> = duplicate, its BP is only counted once</span>
+              <div className="ml-auto inline-flex p-0.5 rounded-lg bg-slate-900/60 border border-slate-700/60 text-xs" role="tablist" aria-label="Layout view">
+                {(['room', 'list'] as const).map(v => (
+                  <button
+                    key={v}
+                    role="tab"
+                    aria-selected={viewMode === v}
+                    onClick={() => setViewMode(v)}
+                    className={cn('px-3 py-1 rounded-md font-medium transition-colors', viewMode === v ? 'bg-purple-500/20 text-purple-300' : 'text-slate-400 hover:text-white')}
+                  >
+                    {v === 'room' ? 'Room view' : 'List view'}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-              {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} />)}
-            </div>
+            {viewMode === 'room' ? (
+              <Card padding="sm" className="overflow-x-auto">
+                <p className="text-xs text-slate-500 mb-4">
+                  Hover a miner for details · <span className="text-purple-300">purple glow</span> = moved in from inventory · badge = rarity
+                </p>
+                <div className="flex flex-wrap gap-x-5 gap-y-6 pt-2">
+                  {ok.best.racks.map(r => (
+                    <RoomRackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} imageFor={imageFor} />
+                  ))}
+                </div>
+              </Card>
+            ) : (
+              <>
+                <p className="text-xs text-slate-500 mb-3"><span className="text-purple-300">new</span> = moved in from inventory · <span className="text-slate-400">(dup)</span> = duplicate, its BP is only counted once</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                  {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} />)}
+                </div>
+              </>
+            )}
           </div>
 
           {ok.best.unplaced.length > 0 && (
