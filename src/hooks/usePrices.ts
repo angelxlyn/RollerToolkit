@@ -80,7 +80,7 @@ function loadCached(): PriceData | null {
 function saveCache(data: PriceData) {
     try {
         localStorage.setItem(LS_KEYS.PRICE_CACHE, JSON.stringify(data))
-    } catch { }
+    } catch { /* storage full or unavailable */ }
 }
 
 // ── Hook ──────────────────────────────────────

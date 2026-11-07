@@ -1,15 +1,23 @@
 import React, { useState, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Search, Upload, X, ExternalLink, ChevronDown,
-  ChevronUp, Loader2, Sparkles, Filter, Grid, List,
+  Search,
+  Upload,
+  X,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  Filter,
+  Grid,
+  List
 } from 'lucide-react'
 import { Card }       from '../components/ui/Card'
 import { Button }     from '../components/ui/Button'
 import { Badge, RarityBadge } from '../components/ui/Badge'
 import { Spinner }    from '../components/ui/Spinner'
 import { useMiners }  from '../hooks/useMiners'
-import { RC, RARITIES } from '../lib/utils'
+import { RC } from '../lib/utils'
 import type { Miner } from '../types'
 
 const RARITY_KEYS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'] as const
@@ -318,13 +326,14 @@ function AIIdentifyPanel({
     setError(null)
 
     try {
-      const base64 = image.split(',')[1]
+      const [header, base64] = image.split(',')
+      const mimeType = header.match(/^data:(.*?);/)?.[1] ?? 'image/jpeg'
       const minerList = miners.map(m => m.name).join(', ')
 
       const res = await fetch('/api/ai/identify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: base64, minerList }),
+        body: JSON.stringify({ image: base64, minerList, mimeType }),
       })
 
       const text = await res.text()
@@ -667,4 +676,4 @@ export default function MinerSearch() {
       </div>
     </div>
   )
-}
+}

@@ -1,35 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
 
-export function getSupabaseClient(req: any) {
-  const url = process.env.VITE_SUPABASE_URL
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY
-
-  if (!url) {
-    throw new Error('VITE_SUPABASE_URL is not configured')
-  }
-
-  // Try to use Authorization token if present (authenticated Admin session token from browser)
-  const authHeader = req.headers.authorization || req.headers.Authorization
-  const token = typeof authHeader === 'string' ? authHeader.split(' ')[1] : undefined
-
-  if (token) {
-    return createClient(url, anonKey!, {
-      global: {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      },
-      auth: { persistSession: false }
-    })
-  }
-
-  // Fallback to service role key or anon key
-  return createClient(url, serviceKey || anonKey!, {
-    auth: { persistSession: false }
-  })
-}
-
 export async function getAdminSupabaseClient(req: any) {
   const url = process.env.VITE_SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY

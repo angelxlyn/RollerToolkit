@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   Monitor, Plus, Trash2, BarChart3,
   RefreshCw, Search, X, Zap,

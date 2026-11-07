@@ -1,3 +1,5 @@
+import type { PartType, PartRarity, PartPrices } from '../types'
+
 // ============================================
 // RollerCoin Toolkit — App Constants
 // ============================================
@@ -127,3 +129,67 @@ export const PAGE_SIZE = 20
 
 // Admin path (hidden from public nav)
 export const ADMIN_ROUTE = '/admin'
+// ============================================
+// Parts & Crafting
+// ============================================
+
+export const PART_TYPES: PartType[] = ['fan', 'wire', 'hashboard']
+
+export const RARITIES: PartRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary']
+
+export const PART_LABELS: Record<PartType, string> = {
+  fan: 'Fans',
+  wire: 'Wires',
+  hashboard: 'Hashboards',
+}
+
+export const RARITY_LABELS: Record<PartRarity, string> = {
+  common: 'Common',
+  uncommon: 'Uncommon',
+  rare: 'Rare',
+  epic: 'Epic',
+  legendary: 'Legendary',
+}
+
+export const RARITY_COLORS: Record<PartRarity, string> = {
+  common: 'text-slate-400',
+  uncommon: 'text-emerald-400',
+  rare: 'text-blue-400',
+  epic: 'text-purple-400',
+  legendary: 'text-amber-400',
+}
+
+export interface PartConverter {
+  requiredParts: number
+  mergeFee: number
+}
+
+const STANDARD_CONVERTER: Record<Exclude<PartRarity, 'common'>, PartConverter> = {
+  uncommon: { requiredParts: 50, mergeFee: 0.005 },
+  rare: { requiredParts: 20, mergeFee: 0.015 },
+  epic: { requiredParts: 10, mergeFee: 0.035 },
+  legendary: { requiredParts: 5, mergeFee: 0.15 },
+}
+
+export const CONVERTERS: Record<PartType, Record<Exclude<PartRarity, 'common'>, PartConverter>> = {
+  fan: STANDARD_CONVERTER,
+  wire: STANDARD_CONVERTER,
+  hashboard: STANDARD_CONVERTER,
+}
+
+// Forge level → discount on parts & merge fees
+export const FORGE_DISCOUNTS: Record<number, number> = {
+  1: 0,
+  2: 0.05,
+  3: 0.1,
+  4: 0.15,
+  5: 0.2,
+}
+
+const ZERO_PRICES: Record<PartRarity, number> = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 }
+
+export const DEFAULT_PRICES: PartPrices = {
+  fan: { ...ZERO_PRICES },
+  wire: { ...ZERO_PRICES },
+  hashboard: { ...ZERO_PRICES },
+}

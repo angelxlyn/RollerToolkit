@@ -2,12 +2,26 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  Database, LogOut, Users, Layers, Grid,
-  Settings, History, RefreshCw, Plus, Trash2,
-  Edit3, Save, X, ChevronDown, ChevronUp,
-  AlertTriangle, CheckCircle, Zap, Link,
-  Search, Tag, Check, Image as ImageIcon, HelpCircle,
-  ChevronLeft, ChevronRight
+  Database,
+  LogOut,
+  Layers,
+  Grid,
+  Settings,
+  History,
+  RefreshCw,
+  Plus,
+  Trash2,
+  Edit3,
+  Save,
+  X,
+  AlertTriangle,
+  CheckCircle,
+  Zap,
+  Link,
+  Search,
+  Image as ImageIcon,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { supabase } from '../../lib/supabase'
@@ -22,8 +36,8 @@ import { useMiners } from '../../hooks/useMiners'
 import { useRacks } from '../../hooks/useRacks'
 import { useSets } from '../../hooks/useSets'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
-import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League } from '../../constants'
-import { RC, formatPower } from '../../lib/utils'
+import { LEAGUE_IMAGES, League } from '../../constants'
+import { RC } from '../../lib/utils'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../../types'
 
 type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'blocks' | 'history' | 'deleted'

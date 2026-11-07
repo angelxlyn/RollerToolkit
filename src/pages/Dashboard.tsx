@@ -11,12 +11,10 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Maximize2,
-  Minimize2,
+  Minimize2
 } from 'lucide-react'
 import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { useVideos } from '../hooks/useVideos'
 import { cn } from '../lib/utils'
