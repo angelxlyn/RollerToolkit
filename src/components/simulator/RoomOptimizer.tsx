@@ -9,8 +9,10 @@ import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, optimizeLayout,
   diffLayouts, formatHashrate, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, placeholderRack,
-  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult,
+  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower,
 } from '../../lib/roomOptimizer'
+import { UsernameFetch } from '../UsernameFetch'
+import type { RcUserLookup } from '../../lib/rcProfile'
 import { LEAGUE_RANGES, leagueMaxGh, leagueForPower } from '../../constants'
 import { Spinner } from '../ui/Spinner'
 import type { Miner, Rack } from '../../types'
@@ -22,6 +24,8 @@ const LS_LEAGUE = 'roller_toolkit_optimizer_league'
 const LS_VIEW = 'roller_toolkit_optimizer_view'
 const LS_ROOMS = 'roller_toolkit_optimizer_rooms'
 const LS_FILL = 'roller_toolkit_optimizer_fill_racks'
+const LS_EXTRA = 'roller_toolkit_optimizer_extra_power'
+const LS_PROFILE_LEAGUE = 'roller_toolkit_optimizer_profile_league'
 
 /** '' = stay in the current league, 'none' = no limit, otherwise a league name */
 type LeagueChoice = string
@@ -295,6 +299,25 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try { const v = JSON.parse(load(LS_ROOMS) || 'null'); return Array.isArray(v) ? v : null } catch { return null }
   })
   const [fillEmpty, setFillEmpty] = useState(() => load(LS_FILL) !== 'false')
+  // Games + temporary power from a username fetch (null when the room was pasted by hand)
+  const [extra, setExtra] = useState<ExtraPower | null>(() => {
+    try { const v = JSON.parse(load(LS_EXTRA) || 'null'); return v && typeof v.games === 'number' ? v : null } catch { return null }
+  })
+  useEffect(() => { save(LS_EXTRA, extra ? JSON.stringify(extra) : '') }, [extra])
+  // League RollerCoin itself reports for a fetched profile (it can lag the live power)
+  const [profileLeague, setProfileLeague] = useState<string | null>(() => load(LS_PROFILE_LEAGUE) || null)
+  useEffect(() => { save(LS_PROFILE_LEAGUE, profileLeague ?? '') }, [profileLeague])
+
+  const applyProfile = (data: RcUserLookup) => {
+    setRoomText(JSON.stringify(data.room))
+    setExtra({ games: Number(data.power.games) || 0, flat: Number(data.power.temp) || 0 })
+    const title = data.profile.leagueTitle
+    setProfileLeague(title && LEAGUE_RANGES.some(l => l.name.toLowerCase() === title.toLowerCase())
+      ? LEAGUE_RANGES.find(l => l.name.toLowerCase() === title.toLowerCase())!.name
+      : null)
+    setActiveRooms(null) // use the rooms this player owns
+    setSubmitted(true)
+  }
   useEffect(() => { save(LS_ROOMS, activeRooms ? JSON.stringify(activeRooms) : '') }, [activeRooms])
   useEffect(() => { save(LS_FILL, String(fillEmpty)) }, [fillEmpty])
 
@@ -358,17 +381,20 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     if (racks.length === 0) return { error: 'No racks in the selected rooms: paste your room data, add racks below, or turn on "fill empty rack slots".', needsRacks: true }
     const all = [...room.miners, ...inventory]
     if (all.length === 0) return { error: 'No miners found. Paste your room data and/or inventory miners.' }
-    const current = currentLayout(room.racks.length ? room.racks : owned, room.miners)
+    const current = currentLayout(room.racks.length ? room.racks : owned, room.miners, extra ?? undefined)
     return {
       racks, all, current, warnings, rooms, ownedRooms,
       ownedUsed, assumedRacks: racks.length - ownedUsed,
       usesRoomRacks: room.racks.length > 0,
       dbFilled: inventory.filter(m => m.fromDatabase).length,
     }
-  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks, activeRooms, fillEmpty, ownedFromPaste])
+  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks, activeRooms, fillEmpty, ownedFromPaste, extra])
 
   const parsed = input && !('error' in input) ? input : null
-  const currentLeague = parsed && parsed.current.totalPower > 0 ? leagueForPower(parsed.current.totalPower) : null
+  // Prefer the league RollerCoin reports for a fetched profile; otherwise derive it from power
+  const currentLeague = (extra && profileLeague)
+    ? profileLeague
+    : parsed && parsed.current.totalPower > 0 ? leagueForPower(parsed.current.totalPower) : null
   const targetLeague = league === 'none' ? null : (league || currentLeague)
   const capGh = targetLeague ? leagueMaxGh(targetLeague) : Infinity
 
@@ -379,20 +405,20 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     if (!parsed) { setBest(null); return }
     let cancelled = false
     setBusy(true)
-    const job = { id: Date.now(), racks: parsed.racks, miners: parsed.all, capGh }
+    const job = { id: Date.now(), racks: parsed.racks, miners: parsed.all, capGh, extra: extra ?? undefined }
     let worker: Worker | null = null
     const done = (r: OptimizeResult) => { if (!cancelled) { setBest(r); setBusy(false) } }
     try {
       worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e) => { if (e.data.result) done(e.data.result); else { setBusy(false) } }
-      worker.onerror = () => { done(optimizeLayout(job.racks, job.miners, job.capGh)) }
+      worker.onerror = () => { done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)) }
       worker.postMessage(job)
     } catch {
       // Workers unavailable: compute on the main thread
-      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh)), 0)
+      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)), 0)
     }
     return () => { cancelled = true; worker?.terminate() }
-  }, [parsed, capGh])
+  }, [parsed, capGh, extra])
 
   const view = useMemo(() => {
     if (!parsed || !best) return null
@@ -429,12 +455,18 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           The optimizer picks the miners that give the most raw power while keeping BP as low as possible,
           so your total power stays inside your target league. Miners without a power value are looked up in the miner database.
         </p>
+        <div className="mb-4 p-4 rounded-xl border border-purple-500/25 bg-purple-500/5">
+          <p className="text-sm font-semibold text-slate-200 mb-2">Fetch your room by RollerCoin name</p>
+          <UsernameFetch onLoaded={applyProfile} />
+        </div>
+        <p className="text-xs text-slate-500 mb-3">…or paste the room data yourself. Your inventory isn't public, so paste it below either way.</p>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <label className="block">
             <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
             <textarea
               value={roomText}
-              onChange={e => { setRoomText(e.target.value); setSubmitted(false) }}
+              onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null); setSubmitted(false) }}
               placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
               spellCheck={false}
               className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
@@ -524,7 +556,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             Find best layout
           </Button>
           {(roomText || invText) && (
-            <Button variant="ghost" onClick={() => { setRoomText(''); setInvText(''); setSubmitted(false) }}>Clear</Button>
+            <Button variant="ghost" onClick={() => { setRoomText(''); setInvText(''); setExtra(null); setProfileLeague(null); setSubmitted(false) }}>Clear</Button>
           )}
         </div>
       </Card>
@@ -562,7 +594,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             <Stat
               label="Total power"
               value={formatHashrate(ok.best.totalPower)}
-              sub={leagueForPower(ok.best.totalPower)}
+              sub={ok.best.totalPower === ok.current.totalPower && currentLeague ? currentLeague : leagueForPower(ok.best.totalPower)}
             />
           </div>
 
@@ -585,7 +617,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           <div className="space-y-1.5 text-xs">
             <p className="text-slate-400 flex items-start gap-1.5">
               <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-              Total = raw × (1 + BP%) + rack bonus. BP counts each miner+rarity once and only from placed miners; a rack's % applies only to the raw power of miners on that rack.
+              Total = (raw + games) × (1 + BP%) + rack bonus{extra ? ' + temporary power' : ''}. BP counts each miner+rarity once and only from placed miners; a rack's % applies only to the raw power of miners on that rack.
+              {extra ? ` Games ${formatHashrate(extra.games)} and temporary ${formatHashrate(extra.flat)} power come from the fetched profile.` : ' Games power is 0 unless the room was fetched by name.'}
             </p>
             {ok.best.heldBackForBp.length > 0 && targetLeague && (
               <p className="text-slate-300 flex items-start gap-1.5">

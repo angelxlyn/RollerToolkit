@@ -257,13 +257,22 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 
 // ── Optimizer ────────────────────────────────────────────────
 //
+// Power that isn't from placed miners, known when the profile is fetched by username:
+//  games: power from playing games — BP boosts it too (confirmed against RollerCoin's
+//         own numbers: bonus = (miners + games) x BP%)
+//  flat:  temporary / other power added as-is
+export interface ExtraPower { games: number; flat: number }
+let EXTRA: ExtraPower = { games: 0, flat: 0 }
+const totalOf = (raw: number, bp: number, rack: number) =>
+  (raw + EXTRA.games) * (1 + bp / 100) + rack + EXTRA.flat
+//
 // Power rules (current RollerCoin):
 //  - Raw power  = sum of power of miners placed on racks.
 //  - Rack bonus = rack % x raw power of the miners on THAT rack (miner BP not included).
 //  - BP %       = sum of bonus % over UNIQUE placed miners: duplicates of the same
 //                 miner+rarity count once, a different rarity counts again,
 //                 inventory miners do not count.
-//  - Total      = raw x (1 + BP%) + rack bonus power
+//  - Total      = (raw + games) x (1 + BP%) + rack bonus power + temporary power
 //  - A league's maximum is the next league's minimum minus 1 Gh/s.
 
 export interface RackLayout {
@@ -307,10 +316,10 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
   const rawPower = out.reduce((s, r) => s + r.rawPower, 0)
   const rackBonusPower = out.reduce((s, r) => s + r.rackBonusPower, 0)
   const bp = bpPercent(placed)
-  const bpPower = rawPower * (bp / 100)
+  const bpPower = (rawPower + EXTRA.games) * (bp / 100)
   return {
     racks: out, rawPower, rackBonusPower, bpPercent: bp, bpPower,
-    totalPower: rawPower + bpPower + rackBonusPower,
+    totalPower: totalOf(rawPower, bp, rackBonusPower),
     placed,
     unplaced: all.filter(m => !placedIds.has(m.uid)),
   }
@@ -318,7 +327,8 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
 
 
 /** The room as it is now (from the room JSON placements). */
-export function currentLayout(racks: RoomRack[], miners: OwnedMiner[]): Layout {
+export function currentLayout(racks: RoomRack[], miners: OwnedMiner[], extra: ExtraPower = { games: 0, flat: 0 }): Layout {
+  EXTRA = extra
   const rowsByRack = new Map<string, OwnedMiner[][]>()
   for (const rack of racks) {
     const rows = emptyRows(rack)
@@ -381,7 +391,7 @@ function capFill(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[], cap: 
     const nBp = bp + (keys.has(m.key) ? 0 : m.bonus)
     const nRaw = raw + m.power
     const nRack = rackPow + m.power * (shelf.rack.bonus / 100)
-    if (nRaw * (1 + nBp / 100) + nRack > cap) continue
+    if (totalOf(nRaw, nBp, nRack) > cap) continue
     raw = nRaw; bp = nBp; rackPow = nRack; keys.add(m.key)
     const cells = Math.min(2, m.cells)
     shelf.used += cells; free -= cells
@@ -455,7 +465,7 @@ function evaluate(models: Model[], counts: number[], shelfBonus: number[]) {
   unitPowers.sort((a, b) => b - a)
   let rackPow = 0
   unitPowers.forEach((p, i) => { rackPow += p * (shelfBonus[i] / 100) })
-  return { raw, total: raw * (1 + bp / 100) + rackPow }
+  return { raw, total: totalOf(raw, bp, rackPow) }
 }
 
 /**
@@ -542,7 +552,7 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
 
   const leaf = (raw: number, bp: number) => {
     const total = uniformBonus
-      ? raw * (1 + bp / 100) + raw * (shelfBonus[0] ?? 0) / 100
+      ? totalOf(raw, bp, raw * (shelfBonus[0] ?? 0) / 100)
       : evaluate(models, counts, shelfBonus)?.total ?? Infinity
     if (total <= cap && raw > bestRaw + 1e-6) { bestRaw = raw; bestCounts = [...counts] }
   }
@@ -561,7 +571,7 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
       const nUnits2 = units2 + (m.cells >= 2 ? c : 0)
       const nOnes = ones + (m.cells < 2 ? c : 0)
       if (nUnits2 + Math.ceil(nOnes / 2) > shelves) continue
-      if (nRaw * (1 + nBp / 100) > cap) continue               // rack bonus only adds to this
+      if (totalOf(nRaw, nBp, 0) > cap) continue                // rack bonus only adds to this
       counts[i] = c
       dfs(i + 1, nRaw, nBp, nUnits2, nOnes)
       counts[i] = 0
@@ -609,7 +619,11 @@ export interface OptimizeResult extends Layout {
  * the most raw power under the cap, and remembers the best layout seen in any
  * round. Raw power is maximised first, then BP is kept as low as possible.
  */
-export function optimizeLayout(racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity): OptimizeResult {
+export function optimizeLayout(
+  racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity,
+  extra: ExtraPower = { games: 0, flat: 0 },
+): OptimizeResult {
+  EXTRA = extra
   const finish = (l: Layout): OptimizeResult => {
     for (const r of l.racks) {
       r.rows.sort((a, b) => b.reduce((s, m) => s + m.power, 0) - a.reduce((s, m) => s + m.power, 0))
