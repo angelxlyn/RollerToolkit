@@ -1,0 +1,361 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine,
+  AlertTriangle, Info, Plus, Trash2, Zap, Trophy,
+} from 'lucide-react'
+import { Card }   from '../ui/Card'
+import { Button } from '../ui/Button'
+import { cn, RC } from '../../lib/utils'
+import {
+  parseRoomJson, parseInventoryText, currentLayout, optimizeLayout,
+  diffLayouts, collectionBonus, formatHashrate, LEVEL_NAMES,
+  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine,
+} from '../../lib/roomOptimizer'
+import type { Miner, Rack } from '../../types'
+
+const LS_ROOM = 'roller_toolkit_optimizer_room'
+const LS_INV  = 'roller_toolkit_optimizer_inventory'
+const LS_RACKS = 'roller_toolkit_optimizer_manual_racks'
+
+const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
+const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
+
+// ── Small pieces ──────────────────────────────
+
+function Stat({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
+  return (
+    <div className={cn('rounded-xl p-3 border', accent ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-800/40 border-slate-700/50')}>
+      <p className="text-[11px] uppercase tracking-wide text-slate-400">{label}</p>
+      <p className={cn('font-display font-bold text-xl mt-0.5', accent ? 'text-purple-300' : 'text-white')}>{value}</p>
+      {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
+    </div>
+  )
+}
+
+function MinerChip({ m, isNew }: { m: OwnedMiner; isNew: boolean }) {
+  const [imgOk, setImgOk] = useState(!!m.imageId)
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-2 rounded-lg px-2 py-1.5 border min-w-0',
+        m.cells >= 2 ? 'col-span-2' : 'col-span-1',
+        isNew ? 'bg-purple-500/10 border-purple-500/40' : 'bg-slate-800/60 border-slate-700/60',
+      )}
+      title={`${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% bonus · ${m.cells} cell${m.cells > 1 ? 's' : ''}`}
+    >
+      {imgOk && m.imageId && (
+        <img src={RC.minerImage(m.imageId)} alt="" className="h-6 w-10 object-contain shrink-0" onError={() => setImgOk(false)} />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-white truncate">
+          {m.name}
+          {m.level != null && m.level > 0 && <span className="text-slate-400 font-normal"> · {LEVEL_NAMES[m.level] ?? `Lv.${m.level + 1}`}</span>}
+        </p>
+        <p className="text-[10px] text-slate-400 font-mono">{formatHashrate(m.power)}</p>
+      </div>
+      {isNew && <span className="text-[9px] font-bold uppercase text-purple-300 shrink-0">new</span>}
+    </div>
+  )
+}
+
+function RackView({ layout, currentIds }: { layout: RackLayout; currentIds: Set<string> }) {
+  const { rack, rows } = layout
+  return (
+    <Card padding="sm">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-white truncate">{rack.name}</p>
+          <p className="text-xs text-slate-400">
+            {rack.rows * 2} cells{rack.bonus > 0 && <span className="text-purple-400"> · +{rack.bonus}% rack bonus</span>}
+          </p>
+        </div>
+        <p className="text-sm font-mono text-purple-300 shrink-0">{formatHashrate(layout.boostedPower)}</p>
+      </div>
+      <div className="space-y-1.5">
+        {rows.map((row, i) => (
+          <div key={i} className="grid grid-cols-2 gap-1.5">
+            {row.length === 0 && <div className="col-span-2 h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
+            {row.map(m => <MinerChip key={m.uid} m={m} isNew={!currentIds.has(m.uid)} />)}
+            {row.length === 1 && row[0].cells < 2 && <div className="h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
+function MoveList({ title, icon, lines, tone }: { title: string; icon: ReactNode; lines: MoveLine[]; tone: 'in' | 'out' }) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        {icon}
+        <h4 className={cn('text-sm font-semibold', tone === 'in' ? 'text-purple-300' : 'text-slate-300')}>{title}</h4>
+      </div>
+      {lines.length === 0 ? (
+        <p className="text-xs text-slate-500">Nothing</p>
+      ) : (
+        <ul className="space-y-1">
+          {lines.map(l => (
+            <li key={`${l.name}-${l.power}`} className="flex items-center justify-between gap-2 text-xs rounded-lg bg-slate-800/40 px-2.5 py-1.5">
+              <span className="text-white truncate"><b className="font-mono">{l.count}×</b> {l.name} <span className="text-slate-500">({l.cells} cell{l.cells > 1 ? 's' : ''})</span></span>
+              <span className="font-mono text-slate-300 shrink-0">{formatHashrate(l.power)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// ── Manual racks (when no room data is pasted) ─
+
+function ManualRacks({ racks, dbRacks, onChange }: { racks: RoomRack[]; dbRacks: Rack[]; onChange: (r: RoomRack[]) => void }) {
+  const [pick, setPick] = useState('')
+  const add = () => {
+    const db = dbRacks.find(r => r.id === pick)
+    const base = db
+      ? { name: db.name, rows: Math.max(1, Math.round(db.slots / 2)), bonus: db.bonus, fromDatabase: true }
+      : { name: 'Rack (8 cells)', rows: 4, bonus: 0 }
+    onChange([...racks, { id: `manual_${Date.now()}`, ...base }])
+  }
+  return (
+    <div className="space-y-2">
+      {racks.map((r, i) => (
+        <div key={r.id} className="flex items-center gap-2 text-xs">
+          <span className="flex-1 truncate text-white">{r.name}</span>
+          <label className="flex items-center gap-1 text-slate-400">
+            cells
+            <select
+              value={r.rows * 2}
+              onChange={e => onChange(racks.map((x, j) => j === i ? { ...x, rows: +e.target.value / 2 } : x))}
+              className="bg-[#0f0b17] border border-slate-700 rounded-md px-1 py-0.5 text-white"
+            >
+              {[4, 6, 8, 10, 12].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-1 text-slate-400">
+            bonus %
+            <input
+              type="number" min={0} step="any" value={r.bonus}
+              onChange={e => onChange(racks.map((x, j) => j === i ? { ...x, bonus: Math.max(0, +e.target.value || 0) } : x))}
+              className="w-16 bg-[#0f0b17] border border-slate-700 rounded-md px-1.5 py-0.5 text-white"
+            />
+          </label>
+          <button onClick={() => onChange(racks.filter((_, j) => j !== i))} className="text-slate-500 hover:text-red-400" aria-label="Remove rack">
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+      <div className="flex gap-2">
+        <select value={pick} onChange={e => setPick(e.target.value)} className="flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5">
+          <option value="">Custom rack (8 cells, 0%)</option>
+          {dbRacks.map(r => <option key={r.id} value={r.id}>{r.name} · {r.slots} cells{r.bonus ? ` · +${r.bonus}%` : ''}</option>)}
+        </select>
+        <Button size="sm" variant="outline" onClick={add} icon={<Plus className="h-3.5 w-3.5" />}>Add rack</Button>
+      </div>
+    </div>
+  )
+}
+
+// ── Main ──────────────────────────────────────
+
+export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRacks: Rack[] }) {
+  const [roomText, setRoomText] = useState(() => load(LS_ROOM))
+  const [invText,  setInvText]  = useState(() => load(LS_INV))
+  const [manualRacks, setManualRacks] = useState<RoomRack[]>(() => {
+    try { return JSON.parse(load(LS_RACKS) || '[]') } catch { return [] }
+  })
+  const [submitted, setSubmitted] = useState(() => !!(load(LS_ROOM) || load(LS_INV)))
+
+  useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
+  useEffect(() => { save(LS_INV, invText) }, [invText])
+  useEffect(() => { save(LS_RACKS, JSON.stringify(manualRacks)) }, [manualRacks])
+
+  const result = useMemo(() => {
+    if (!submitted) return null
+    const warnings: string[] = []
+    let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[] }
+    let inventory: OwnedMiner[] = []
+    try {
+      if (roomText.trim()) {
+        const r = parseRoomJson(roomText, dbRacks)
+        room = r; warnings.push(...r.warnings)
+      }
+    } catch (e: any) { return { error: `Room data: ${e.message}` } }
+    if (invText.trim()) {
+      const r = parseInventoryText(invText, dbMiners)
+      inventory = r.miners; warnings.push(...r.warnings)
+      if (r.miners.length === 0) warnings.push('No miners were recognised in the inventory text.')
+    }
+    const racks = room.racks.length ? room.racks : manualRacks
+    if (racks.length === 0) return { error: 'No racks yet: paste your room data, or add your racks below.', needsRacks: true }
+    const all = [...room.miners, ...inventory]
+    if (all.length === 0) return { error: 'No miners found. Paste your room data and/or inventory miners.' }
+
+    const current = currentLayout(racks, room.miners)
+    const best = optimizeLayout(racks, all)
+    return {
+      racks, all, current, best, warnings,
+      moves: diffLayouts(current, best),
+      collection: collectionBonus(all),
+      usesRoomRacks: room.racks.length > 0,
+      dbFilled: inventory.filter(m => m.fromDatabase).length,
+      currentIds: new Set(current.placed.map(m => m.uid)),
+      totalShelves: racks.reduce((s, r) => s + r.rows, 0),
+    }
+  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks])
+
+  const ok = result && !('error' in result) ? result : null
+  const gain = ok ? ok.best.boostedPower - ok.current.boostedPower : 0
+  const gainPct = ok && ok.current.boostedPower > 0 ? (gain / ok.current.boostedPower) * 100 : null
+  const hasRackBonus = ok?.racks.some(r => r.bonus > 0)
+  const showManualRacks = !roomText.trim() || (result && 'needsRacks' in result)
+
+  return (
+    <div className="space-y-6">
+      {/* 1. Paste */}
+      <Card>
+        <div className="flex items-center gap-2 mb-1">
+          <ClipboardPaste className="h-5 w-5 text-purple-400" />
+          <h3 className="font-display font-semibold text-lg text-white">Paste your miners</h3>
+        </div>
+        <p className="text-sm text-slate-400 mb-4">
+          Paste your room data and/or the miners from your inventory. The optimizer fills your racks with the highest raw power.
+          Miners without a power value are looked up in the miner database.
+        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
+            <textarea
+              value={roomText}
+              onChange={e => { setRoomText(e.target.value); setSubmitted(false) }}
+              placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
+              spellCheck={false}
+              className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+            />
+          </label>
+          <label className="block">
+            <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(copied from the inventory page)</span></span>
+            <textarea
+              value={invText}
+              onChange={e => { setInvText(e.target.value); setSubmitted(false) }}
+              placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
+              spellCheck={false}
+              className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+            />
+          </label>
+        </div>
+
+        {showManualRacks && (
+          <div className="mt-4 p-4 rounded-xl border border-slate-700/60 bg-slate-900/30">
+            <p className="text-sm font-semibold text-slate-300 mb-1">Your racks</p>
+            <p className="text-xs text-slate-500 mb-3">Without room data, add the racks you own so the optimizer knows how much space you have.</p>
+            <ManualRacks racks={manualRacks} dbRacks={dbRacks} onChange={r => { setManualRacks(r); }} />
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2 mt-4">
+          <Button onClick={() => setSubmitted(true)} icon={<Sparkles className="h-4 w-4" />} disabled={!roomText.trim() && !invText.trim()}>
+            Find best layout
+          </Button>
+          {(roomText || invText) && (
+            <Button variant="ghost" onClick={() => { setRoomText(''); setInvText(''); setSubmitted(false) }}>Clear</Button>
+          )}
+        </div>
+      </Card>
+
+      {result && 'error' in result && (
+        <Card className="border-amber-500/30">
+          <p className="text-sm text-amber-300 flex items-start gap-2"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />{result.error}</p>
+        </Card>
+      )}
+
+      {ok && (
+        <>
+          {/* 2. Summary */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Stat
+              label={ok.usesRoomRacks ? 'Current raw power' : 'Placed now'}
+              value={formatHashrate(ok.current.boostedPower)}
+              sub={`${ok.current.placed.length} miners on racks`}
+            />
+            <Stat
+              label="Best raw power" accent
+              value={formatHashrate(ok.best.boostedPower)}
+              sub={`${ok.best.placed.length} miners · ${ok.totalShelves * 2} cells`}
+            />
+            <Stat
+              label="Gain"
+              value={gain > 0 ? `+${formatHashrate(gain)}` : 'Already optimal'}
+              sub={gain > 0 && gainPct != null ? `+${gainPct.toFixed(1)}%` : undefined}
+            />
+            <Stat
+              label="Collection bonus"
+              value={`+${ok.collection.toFixed(2)}%`}
+              sub="unique miners · applies anywhere"
+            />
+          </div>
+
+          {(hasRackBonus || ok.warnings.length > 0 || ok.dbFilled > 0) && (
+            <div className="space-y-1.5 text-xs">
+              {hasRackBonus && (
+                <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />Power figures include each rack's own bonus on the miners placed in it.</p>
+              )}
+              {ok.dbFilled > 0 && (
+                <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{ok.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
+              )}
+              {ok.warnings.map((w, i) => (
+                <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
+              ))}
+            </div>
+          )}
+
+          {/* 3. Moves */}
+          <Card>
+            <div className="flex items-center gap-2 mb-4">
+              <Trophy className="h-5 w-5 text-purple-400" />
+              <h3 className="font-display font-semibold text-lg text-white">What to change</h3>
+            </div>
+            {ok.moves.place.length === 0 && ok.moves.remove.length === 0 ? (
+              <p className="text-sm text-slate-400">Your room is already arranged for maximum raw power.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <MoveList title="Put on racks" tone="in" icon={<ArrowDownToLine className="h-4 w-4 text-purple-400" />} lines={ok.moves.place} />
+                <MoveList title="Take off racks (to inventory)" tone="out" icon={<ArrowUpFromLine className="h-4 w-4 text-slate-400" />} lines={ok.moves.remove} />
+              </div>
+            )}
+          </Card>
+
+          {/* 4. Layout */}
+          <div>
+            <div className="flex items-center gap-2 mb-3">
+              <Zap className="h-4 w-4 text-purple-400" />
+              <h3 className="font-display font-semibold text-white">Best layout</h3>
+              <span className="text-xs text-slate-500">· <span className="text-purple-300">new</span> = moved in from inventory</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+              {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} />)}
+            </div>
+          </div>
+
+          {ok.best.unplaced.length > 0 && (
+            <Card padding="sm">
+              <p className="text-sm font-semibold text-slate-300 mb-2">Stays in inventory ({ok.best.unplaced.length})</p>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(
+                  ok.best.unplaced.reduce<Record<string, { n: number; p: number }>>((acc, m) => {
+                    const k = m.name; acc[k] = { n: (acc[k]?.n ?? 0) + 1, p: m.power }; return acc
+                  }, {}),
+                ).sort((a, b) => b[1].p - a[1].p).map(([name, { n, p }]) => (
+                  <span key={name} className="text-xs rounded-md bg-slate-800/60 border border-slate-700/60 px-2 py-1 text-slate-300">
+                    {n}× {name} <span className="text-slate-500 font-mono">{formatHashrate(p)}</span>
+                  </span>
+                ))}
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
