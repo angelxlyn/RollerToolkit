@@ -8,7 +8,7 @@ import { Button } from '../ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, optimizeLayout,
-  diffLayouts, formatHashrate, LEVEL_NAMES,
+  diffLayouts, formatHashrate, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, placeholderRack,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult,
 } from '../../lib/roomOptimizer'
 import { LEAGUE_RANGES, leagueMaxGh, leagueForPower } from '../../constants'
@@ -20,6 +20,8 @@ const LS_INV  = 'roller_toolkit_optimizer_inventory'
 const LS_RACKS = 'roller_toolkit_optimizer_manual_racks'
 const LS_LEAGUE = 'roller_toolkit_optimizer_league'
 const LS_VIEW = 'roller_toolkit_optimizer_view'
+const LS_ROOMS = 'roller_toolkit_optimizer_rooms'
+const LS_FILL = 'roller_toolkit_optimizer_fill_racks'
 
 /** '' = stay in the current league, 'none' = no limit, otherwise a league name */
 type LeagueChoice = string
@@ -77,7 +79,7 @@ function RackView({ layout, currentIds, bpCountedIds }: { layout: RackLayout; cu
     <Card padding="sm">
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white truncate">{rack.name}</p>
+          <p className="text-sm font-semibold text-white truncate">{rack.name}{rack.room ? <span className="font-normal text-slate-500"> · Room {rack.room}</span> : null}{rack.assumed && <span className="font-normal italic text-slate-500"> · assumed</span>}</p>
           <p className="text-xs text-slate-400">
             {rack.rows * 2} cells{rack.bonus > 0 && <span className="text-purple-400"> · +{rack.bonus}% rack bonus</span>}
           </p>
@@ -171,7 +173,10 @@ function RoomRackView({ layout, currentIds, bpCountedIds, imageFor }: {
 }) {
   const { rack, rows } = layout
   return (
-    <div className="w-[150px] shrink-0" title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}`}>
+    <div
+      className={cn('w-[150px] shrink-0', rack.assumed && 'opacity-80')}
+      title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · assumed: fills an empty rack slot' : ''}`}
+    >
       {/* the rack: two metal posts with a shelf under every row */}
       <div className="relative px-[7px] pt-1 pb-[6px]">
         <div className="absolute left-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-300 via-slate-400 to-slate-600 shadow-[1px_0_2px_rgba(0,0,0,0.5)]" />
@@ -194,7 +199,7 @@ function RoomRackView({ layout, currentIds, bpCountedIds, imageFor }: {
       </div>
       <div className="mt-1.5 text-center">
         <p className="text-[11px] font-mono text-purple-300 leading-tight">{formatHashrate(layout.rawPower)}</p>
-        <p className="text-[10px] text-slate-500 leading-tight truncate">{rack.name}</p>
+        <p className="text-[10px] text-slate-500 leading-tight truncate">{rack.name}{rack.assumed && <span className="italic"> · assumed</span>}</p>
       </div>
     </div>
   )
@@ -285,6 +290,13 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const [submitted, setSubmitted] = useState(() => !!(load(LS_ROOM) || load(LS_INV)))
   const [viewMode, setViewMode] = useState<'room' | 'list'>(() => (load(LS_VIEW) === 'list' ? 'list' : 'room'))
   useEffect(() => { save(LS_VIEW, viewMode) }, [viewMode])
+  // null = not chosen yet: use the rooms the room data says you own
+  const [activeRooms, setActiveRooms] = useState<number[] | null>(() => {
+    try { const v = JSON.parse(load(LS_ROOMS) || 'null'); return Array.isArray(v) ? v : null } catch { return null }
+  })
+  const [fillEmpty, setFillEmpty] = useState(() => load(LS_FILL) !== 'false')
+  useEffect(() => { save(LS_ROOMS, activeRooms ? JSON.stringify(activeRooms) : '') }, [activeRooms])
+  useEffect(() => { save(LS_FILL, String(fillEmpty)) }, [fillEmpty])
 
   // Miner pictures: the pasted miner id first, then the database match by name
   const dbIdByName = useMemo(() => new Map(dbMiners.map(d => [d.name.toLowerCase().replace(/[^a-z0-9]/g, ''), d.id])), [dbMiners])
@@ -297,6 +309,12 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   useEffect(() => { save(LS_INV, invText) }, [invText])
   useEffect(() => { save(LS_LEAGUE, league) }, [league])
   useEffect(() => { save(LS_RACKS, JSON.stringify(manualRacks)) }, [manualRacks])
+
+  // Rooms the pasted room data says you own (read even before "Find best layout")
+  const ownedFromPaste = useMemo(() => {
+    if (!roomText.trim()) return undefined
+    try { return parseRoomJson(roomText).ownedRooms } catch { return undefined }
+  }, [roomText])
 
   // 1. Parse (cheap, main thread)
   const input = useMemo(() => {
@@ -315,17 +333,39 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
       inventory = r.miners; warnings.push(...r.warnings)
       if (r.miners.length === 0) warnings.push('No miners were recognised in the inventory text.')
     }
-    const racks = room.racks.length ? room.racks : manualRacks
-    if (racks.length === 0) return { error: 'No racks yet: paste your room data, or add your racks below.', needsRacks: true }
+    const ownedRooms = ownedFromPaste
+    const rooms = [...(activeRooms ?? ownedRooms ?? [1])].sort((a, b) => a - b)
+    if (rooms.length === 0) return { error: 'Turn on at least one room.' }
+
+    // Your racks, each in its room (manual racks fill the active rooms in order)
+    const owned: RoomRack[] = room.racks.length
+      ? room.racks
+      : (() => {
+          const out: RoomRack[] = []; let i = 0
+          for (const r of rooms) {
+            for (let slot = 0; slot < ROOM_RACK_SLOTS[r] && i < manualRacks.length; slot++, i++) out.push({ ...manualRacks[i], room: r })
+          }
+          return out
+        })()
+    const racks: RoomRack[] = []
+    let ownedUsed = 0
+    for (const r of rooms) {
+      const inRoom = owned.filter(x => (x.room ?? 1) === r).slice(0, ROOM_RACK_SLOTS[r])
+      racks.push(...inRoom)
+      ownedUsed += inRoom.length
+      if (fillEmpty) for (let slot = inRoom.length; slot < ROOM_RACK_SLOTS[r]; slot++) racks.push(placeholderRack(r, slot))
+    }
+    if (racks.length === 0) return { error: 'No racks in the selected rooms: paste your room data, add racks below, or turn on "fill empty rack slots".', needsRacks: true }
     const all = [...room.miners, ...inventory]
     if (all.length === 0) return { error: 'No miners found. Paste your room data and/or inventory miners.' }
-    const current = currentLayout(racks, room.miners)
+    const current = currentLayout(room.racks.length ? room.racks : owned, room.miners)
     return {
-      racks, all, current, warnings,
+      racks, all, current, warnings, rooms, ownedRooms,
+      ownedUsed, assumedRacks: racks.length - ownedUsed,
       usesRoomRacks: room.racks.length > 0,
       dbFilled: inventory.filter(m => m.fromDatabase).length,
     }
-  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks])
+  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks, activeRooms, fillEmpty, ownedFromPaste])
 
   const parsed = input && !('error' in input) ? input : null
   const currentLeague = parsed && parsed.current.totalPower > 0 ? leagueForPower(parsed.current.totalPower) : null
@@ -419,6 +459,46 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             <ManualRacks racks={manualRacks} dbRacks={dbRacks} onChange={setManualRacks} />
           </div>
         )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold text-slate-300">Rooms:</span>
+            {ROOM_NUMBERS.map(n => {
+              const shown = activeRooms ?? ownedFromPaste ?? [1]
+              const on = shown.includes(n)
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={on}
+                  title={`Room ${n} · ${ROOM_RACK_SLOTS[n]} rack slots · click to turn ${on ? 'off' : 'on'}`}
+                  onClick={() => {
+                    const next = on ? shown.filter(x => x !== n) : [...shown, n].sort((a, b) => a - b)
+                    setActiveRooms(next)
+                  }}
+                  className={cn(
+                    'h-10 w-10 rounded-lg border font-display font-bold text-base transition-all',
+                    on
+                      ? 'bg-purple-500/25 border-purple-400/70 text-white shadow-[0_0_12px_rgba(168,85,247,0.35)]'
+                      : 'bg-slate-900/50 border-slate-700 text-slate-500 hover:text-slate-300 hover:border-slate-500',
+                  )}
+                >
+                  {n}
+                </button>
+              )
+            })}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" checked={fillEmpty} onChange={e => setFillEmpty(e.target.checked)} className="h-4 w-4 accent-purple-500" />
+            Fill empty rack slots with Regular Rack 8 <span className="text-slate-500">(8 cells, 0%)</span>
+          </label>
+          {parsed && (
+            <span className="text-xs text-slate-500">
+              {parsed.rooms.length} room{parsed.rooms.length > 1 ? 's' : ''} · {parsed.racks.length} racks
+              ({parsed.ownedUsed} yours{parsed.assumedRacks ? ` + ${parsed.assumedRacks} assumed` : ''})
+            </span>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-end gap-3 mt-4">
           <label className="block">
@@ -567,10 +647,33 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
                 <p className="text-xs text-slate-500 mb-4">
                   Hover a miner for details · <span className="text-purple-300">purple glow</span> = moved in from inventory · badge = rarity
                 </p>
-                <div className="flex flex-wrap gap-x-5 gap-y-6 pt-2">
-                  {ok.best.racks.map(r => (
-                    <RoomRackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} imageFor={imageFor} />
-                  ))}
+                <div className="space-y-8">
+                  {ok.rooms.map(n => {
+                    const racksHere = ok.best.racks.filter(r => (r.rack.room ?? 1) === n)
+                    const raw = racksHere.reduce((sum, r) => sum + r.rawPower, 0)
+                    return (
+                      <section key={n}>
+                        <div className="flex items-baseline gap-3 mb-3 border-b border-slate-700/50 pb-2">
+                          <h4 className="font-display font-bold text-white">Room {n}</h4>
+                          <span className="text-xs text-slate-500">{racksHere.length}/{ROOM_RACK_SLOTS[n]} rack slots</span>
+                          <span className="ml-auto text-xs font-mono text-purple-300">{formatHashrate(raw)}</span>
+                        </div>
+                        {racksHere.length === 0 ? (
+                          <p className="text-xs text-slate-500">No racks in this room. Turn on "fill empty rack slots" or place racks here in the game.</p>
+                        ) : (
+                          <div
+                            className="flex flex-wrap md:grid gap-x-5 gap-y-6 pt-2 md:w-max"
+                            // same grid as the game: room 1 is 4 racks wide, rooms 2-4 are 6 wide (3 rows)
+                            style={{ gridTemplateColumns: `repeat(${ROOM_RACK_SLOTS[n] / 3}, 150px)` }}
+                          >
+                            {racksHere.map(r => (
+                              <RoomRackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} imageFor={imageFor} />
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    )
+                  })}
                 </div>
               </Card>
             ) : (
