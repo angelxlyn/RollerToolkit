@@ -36,9 +36,14 @@ export async function fetchRcUser(username: string): Promise<RcUserLookup> {
   const text = await res.text()
   let json: any = null
   try { json = JSON.parse(text) } catch { /* not JSON */ }
-  if (!res.ok || !json) {
-    if (res.status === 404 && !json) throw new Error('The lookup service is not available here (it runs on the deployed site / vercel dev).')
-    throw new Error(json?.error ?? `Lookup failed (${res.status})`)
+  if (!json) {
+    // An HTML page (e.g. Vite's dev server answering /api with index.html) or a missing function
+    throw new Error(
+      import.meta.env.DEV
+        ? 'Fetch by name needs the server functions: run the site with "vercel dev" (plain "npm run dev" can\'t run them), or use the deployed site.'
+        : 'The lookup service is not available right now.',
+    )
   }
+  if (!res.ok) throw new Error(json.error ?? `Lookup failed (${res.status})`)
   return json as RcUserLookup
 }
