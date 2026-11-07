@@ -600,7 +600,7 @@ export default function EarningsCalculator() {
         {/* Fetch league + power from a public RollerCoin profile */}
         <div className="p-2 pb-4 mb-2 border-b border-slate-700/50">
           <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Fetch from RollerCoin</label>
-          <UsernameFetch onLoaded={applyProfile} />
+          <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still choose the league and type your power below." />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-2">
           {/* 1. League */}

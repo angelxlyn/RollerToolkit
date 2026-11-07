@@ -5,10 +5,12 @@ import { formatHashrate } from '../lib/roomOptimizer'
 import { cn } from '../lib/utils'
 
 /** "RollerCoin profile name → Fetch" box used by the Optimizer and the Earnings Calculator. */
-export function UsernameFetch({ onLoaded, className, compact = false }: {
+export function UsernameFetch({ onLoaded, className, compact = false, fallbackHint }: {
   onLoaded: (data: RcUserLookup) => void
   className?: string
   compact?: boolean
+  /** Shown under an error, e.g. "You can paste the room data manually below." */
+  fallbackHint?: string
 }) {
   const [name, setName] = useState(loadLastUsername)
   const [busy, setBusy] = useState(false)
@@ -59,7 +61,10 @@ export function UsernameFetch({ onLoaded, className, compact = false }: {
         </p>
       )}
       {error && (
-        <p className="text-xs text-amber-300 mt-1.5 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{error}</p>
+        <p className="text-xs text-amber-300 mt-1.5 flex items-start gap-1.5">
+          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+          <span>{error}{fallbackHint && <span className="text-slate-400"> {fallbackHint}</span>}</span>
+        </p>
       )}
       {loaded && !error && (
         <div className={cn('mt-2 flex items-center gap-2 text-xs text-slate-300 flex-wrap')}>

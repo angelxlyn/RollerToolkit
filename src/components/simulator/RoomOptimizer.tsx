@@ -35,6 +35,18 @@ const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catc
 
 // ── Small pieces ──────────────────────────────
 
+/** Collapsible "how to copy this manually" steps under a paste box. */
+function HowTo({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="mt-1.5 group">
+      <summary className="cursor-pointer select-none text-xs text-purple-300 hover:text-purple-200 list-none flex items-center gap-1">
+        <Info className="h-3.5 w-3.5" />{title}
+      </summary>
+      <ol className="mt-1.5 ml-5 list-decimal space-y-1 text-xs text-slate-400">{children}</ol>
+    </details>
+  )
+}
+
 function Stat({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
   return (
     <div className={cn('rounded-xl p-3 border', accent ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-800/40 border-slate-700/50')}>
@@ -457,11 +469,12 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
         </p>
         <div className="mb-4 p-4 rounded-xl border border-purple-500/25 bg-purple-500/5">
           <p className="text-sm font-semibold text-slate-200 mb-2">Fetch your room by RollerCoin name</p>
-          <UsernameFetch onLoaded={applyProfile} />
+          <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still paste the room data manually below." />
         </div>
         <p className="text-xs text-slate-500 mb-3">…or paste the room data yourself. Your inventory isn't public, so paste it below either way.</p>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div>
           <label className="block">
             <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
             <textarea
@@ -472,8 +485,15 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
               className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
             />
           </label>
+            <HowTo title="How to copy your room data">
+              <li>Open <b>rollercoin.com/p/&lt;your profile name&gt;</b> (logging in is not needed).</li>
+              <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
+              <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
+            </HowTo>
+          </div>
+          <div>
           <label className="block">
-            <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(copied from the inventory page)</span></span>
+            <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(page text or inventory JSON)</span></span>
             <textarea
               value={invText}
               onChange={e => { setInvText(e.target.value); setSubmitted(false) }}
@@ -482,6 +502,12 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
               className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
             />
           </label>
+            <HowTo title="How to copy your inventory">
+              <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
+              <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
+              <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
+            </HowTo>
+          </div>
         </div>
 
         {showManualRacks && (

@@ -170,7 +170,52 @@ function isPlausibleName(line: string): boolean {
   return true
 }
 
+/**
+ * Inventory copied as JSON from the game's own request (storage/inventory/miners…).
+ * Tolerant about the wrapper: finds the list of miner objects wherever it sits.
+ * Power is in Gh/s and bonus_percent is x100, like the room data.
+ */
+function parseInventoryJson(text: string): ParseResult | null {
+  let json: any
+  try { json = JSON.parse(text.slice(text.search(/[[{]/))) } catch { return null }
+  const root = json?.data ?? json
+  const list: any[] | undefined = [root?.items, root?.miners, root?.list, root?.data, root]
+    .find(v => Array.isArray(v) && v.some(x => x && typeof x === 'object' && 'power' in x))
+  if (!list) return null
+  const miners: OwnedMiner[] = []
+  const warnings: string[] = []
+  for (const it of list) {
+    const name = String(it?.name ?? it?.miner?.name ?? '').trim()
+    const power = Number(it?.power ?? it?.miner?.power)
+    if (!name || !Number.isFinite(power)) continue
+    const bonusRaw = Number(it?.bonus_percent ?? it?.percent ?? it?.miner?.bonus_percent ?? 0)
+    const qty = Math.max(1, Math.round(Number(it?.quantity ?? it?.count ?? it?.amount ?? 1)) || 1)
+    const level = Number.isFinite(Number(it?.level)) ? Number(it.level) : null
+    const id = it?.miner_id ?? it?.miner?._id ?? it?._id
+    for (let i = 0; i < qty; i++) {
+      miners.push({
+        uid: nextUid(),
+        key: `${normName(name)}:${Math.round(power)}`,
+        name,
+        cells: Number(it?.width ?? it?.miner?.width) === 1 ? 1 : 2,
+        power,
+        bonus: (Number.isFinite(bonusRaw) ? bonusRaw : 0) / 100,
+        level,
+        source: 'inventory',
+        imageId: id ? String(id) : undefined,
+      })
+    }
+  }
+  if (miners.length === 0) warnings.push('The inventory JSON had no miners in a recognised format.')
+  return { miners, racks: [], warnings }
+}
+
 export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseResult {
+  // JSON copied from the game's inventory request
+  if (/^\s*[[{]/.test(text)) {
+    const fromJson = parseInventoryJson(text)
+    if (fromJson) return fromJson
+  }
   const warnings: string[] = []
   const miners: OwnedMiner[] = []
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
