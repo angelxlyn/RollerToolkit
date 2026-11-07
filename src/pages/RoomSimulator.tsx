@@ -2,13 +2,15 @@ import React, { useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import {
   Monitor, Plus, Trash2, BarChart3,
-  RefreshCw, Search, X, Zap,
+  RefreshCw, Search, X, Zap, Sparkles, LayoutGrid,
 } from 'lucide-react'
 import { Card }        from '../components/ui/Card'
 import { Button }      from '../components/ui/Button'
 import { Badge }       from '../components/ui/Badge'
 import { Spinner }     from '../components/ui/Spinner'
 import { ErrorState }  from '../components/ui/ErrorState'
+import { RoomOptimizer } from '../components/simulator/RoomOptimizer'
+import { cn }          from '../lib/utils'
 import { useMiners }   from '../hooks/useMiners'
 import { useRacks }    from '../hooks/useRacks'
 import { useSets }     from '../hooks/useSets'
@@ -385,6 +387,9 @@ export default function RoomSimulator() {
   const { racks,  loading: racksLoading,  error: racksError,  refetch: refetchRacks  } = useRacks()
   const { sets                           } = useSets()
 
+  const [tab,             setTab]             = useState<'optimizer' | 'manual'>(() => {
+    try { return localStorage.getItem('roller_toolkit_simulator_tab') === 'manual' ? 'manual' : 'optimizer' } catch { return 'optimizer' }
+  })
   const [placedRacks,     setPlacedRacks]     = useState<PlacedRack[]>([])
   const [showRackPicker,  setShowRackPicker]  = useState(false)
   const [showMinerPicker, setShowMinerPicker] = useState(false)
@@ -439,22 +444,71 @@ export default function RoomSimulator() {
     }))
   }, [])
 
+  const switchTab = (t: 'optimizer' | 'manual') => {
+    setTab(t)
+    try { localStorage.setItem('roller_toolkit_simulator_tab', t) } catch { /* storage unavailable */ }
+  }
+
+  const tabs = (
+    <div className="inline-flex p-1 rounded-xl bg-slate-900/60 border border-slate-700/60" role="tablist">
+      {([
+        ['optimizer', 'Optimizer', Sparkles],
+        ['manual', 'Manual Builder', LayoutGrid],
+      ] as const).map(([id, label, Icon]) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={tab === id}
+          onClick={() => switchTab(id)}
+          className={cn(
+            'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors',
+            tab === id ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' : 'text-slate-400 hover:text-white border border-transparent',
+          )}
+        >
+          <Icon className="h-4 w-4" />{label}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (tab === 'optimizer') {
+    return (
+      <div className="space-y-6">
+        {tabs}
+        {(minersLoading || racksLoading) && (
+          <p className="text-xs text-slate-500">Loading the miner database… you can paste in the meantime.</p>
+        )}
+        {(minersError || racksError) && (
+          <p className="text-xs text-amber-300/90">
+            Miner database unavailable ({minersError ?? racksError}). Miners must include their power in the paste.{' '}
+            <button className="underline hover:text-amber-200" onClick={() => { refetchMiners(); refetchRacks() }}>Retry</button>
+          </p>
+        )}
+        <RoomOptimizer dbMiners={miners} dbRacks={racks} />
+      </div>
+    )
+  }
+
   if (minersLoading || racksLoading) {
-    return <div className="flex justify-center py-24"><Spinner size="xl" label="Loading simulator data..." /></div>
+    return <div className="space-y-6">{tabs}<div className="flex justify-center py-24"><Spinner size="xl" label="Loading simulator data..." /></div></div>
   }
 
   if (minersError || racksError) {
     return (
-      <ErrorState
-        title="Could not load simulator data"
-        message={minersError ?? racksError}
-        onRetry={() => { refetchMiners(); refetchRacks() }}
-      />
+      <div className="space-y-6">
+        {tabs}
+        <ErrorState
+          title="Could not load simulator data"
+          message={minersError ?? racksError}
+          onRetry={() => { refetchMiners(); refetchRacks() }}
+        />
+      </div>
     )
   }
 
   return (
     <div className="space-y-6">
+      {tabs}
 
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
