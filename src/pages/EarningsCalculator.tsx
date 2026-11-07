@@ -23,7 +23,7 @@ import { Spinner } from '../components/ui/Spinner'
 import { ErrorState } from '../components/ui/ErrorState'
 import { useBlockSettings } from '../hooks/useBlockSettings'
 import { usePrices } from '../hooks/usePrices'
-import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League } from '../constants'
+import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League, LEAGUE_RANGES } from '../constants'
 import { formatCrypto, formatUSD, RC } from '../lib/utils'
 import type { CurrencyKey } from '../types'
 
@@ -35,23 +35,10 @@ const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt',
 ]
 
-const LEAGUE_MIN_POWER_GH: Record<string, number> = {
-  'BRONZE I': 0,
-  'BRONZE II': 5 * 1e6,      // 5 Ph/s
-  'BRONZE III': 30 * 1e6,     // 30 Ph/s
-  'SILVER I': 100 * 1e6,    // 100 Ph/s
-  'SILVER II': 200 * 1e6,    // 200 Ph/s
-  'SILVER III': 500 * 1e6,    // 500 Ph/s
-  'GOLD I': 1 * 1e9,      // 1 Eh/s
-  'GOLD II': 2 * 1e9,      // 2 Eh/s
-  'GOLD III': 5 * 1e9,      // 5 Eh/s
-  'PLATINUM I': 15 * 1e9,     // 15 Eh/s
-  'PLATINUM II': 50 * 1e9,     // 50 Eh/s
-  'PLATINUM III': 100 * 1e9,    // 100 Eh/s
-  'DIAMOND I': 200 * 1e9,    // 200 Eh/s
-  'DIAMOND II': 400 * 1e9,    // 400 Eh/s
-  'DIAMOND III': 10 * 1e12,    // 10 Zh/s
-}
+// League minimums come from the shared league table (constants/LEAGUE_RANGES)
+const LEAGUE_MIN_POWER_GH: Record<string, number> = Object.fromEntries(
+  LEAGUE_RANGES.map(l => [l.name.toUpperCase(), l.minGh]),
+)
 
 const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
   btc: 0.00085, ltc: 5, bnb: 0.06, pol: 300, xrp: 40,
