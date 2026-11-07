@@ -101,14 +101,14 @@ function SupportModal({ onClose }: { onClose: () => void }) {
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
         className="relative w-full max-w-md bg-[#1a1328] border border-slate-700/50 rounded-3xl p-8 shadow-2xl overflow-hidden"
       >
-        <div className="absolute -top-24 -right-24 w-48 h-48 bg-emerald-500/10 blur-3xl rounded-full" />
+        <div className="absolute -top-24 -right-24 w-48 h-48 bg-fuchsia-500/10 blur-3xl rounded-full" />
 
         <div className="relative">
           {/* Header */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-                <Heart className="w-5 h-5 text-emerald-400" />
+              <div className="w-10 h-10 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/20 flex items-center justify-center">
+                <Heart className="w-5 h-5 text-fuchsia-400" />
               </div>
               <div>
                 <h3 className="font-display font-bold text-xl text-white">Support Project</h3>
@@ -175,7 +175,7 @@ function SupportModal({ onClose }: { onClose: () => void }) {
                       title="Copy Address"
                     >
                       {copiedId === opt.id
-                        ? <Check className="w-4 h-4 text-emerald-400" />
+                        ? <Check className="w-4 h-4 text-fuchsia-400" />
                         : <Copy className="w-4 h-4" />
                       }
                     </button>
@@ -265,7 +265,7 @@ export function Footer() {
                 href="https://rollercoin.com/p/johann"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-emerald-400 hover:text-emerald-300 transition-colors"
+                className="text-fuchsia-400 hover:text-fuchsia-300 transition-colors"
               >
                 @notrllyanangel
               </a>
@@ -273,9 +273,9 @@ export function Footer() {
             <span className="text-slate-700">|</span>
             <button
               onClick={() => setShowSupport(true)}
-              className="flex items-center gap-1 text-xs font-semibold text-emerald-500/70 hover:text-emerald-400 transition-all group"
+              className="flex items-center gap-1 text-xs font-semibold text-fuchsia-500/70 hover:text-fuchsia-400 transition-all group"
             >
-              <Heart className="w-3 h-3 fill-emerald-500/20 group-hover:fill-emerald-400 transition-all" />
+              <Heart className="w-3 h-3 fill-fuchsia-500/20 group-hover:fill-fuchsia-400 transition-all" />
               Support
             </button>
           </div>
@@ -287,7 +287,7 @@ export function Footer() {
               href="https://discord.gg/rollercoin"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-400 hover:text-indigo-300 transition-colors"
+              className="text-violet-300 hover:text-violet-200 transition-colors"
             >
               Discord
             </a>
