@@ -32,6 +32,7 @@ export interface OwnedMiner {
   level: number | null   // 0 = common … null when unknown (inventory text)
   source: MinerSource
   rackId?: string        // where it currently sits (room JSON only)
+  slot?: { x: number; y: number } // exact spot on that rack: x = side (0/1), y = shelf
   fromDatabase?: boolean // a value missing from the paste was filled in from the miner database
   imageId?: string       // RollerCoin image name (= miner `filename`), for the miner picture
 }
@@ -64,8 +65,8 @@ export function placeholderRack(room: number, slot: number): RoomRack {
   return { id: `room${room}_slot${slot}`, name: 'Regular Rack 8', rows: 4, bonus: 0, room, assumed: true }
 }
 
-let uidCounter = 0
-const nextUid = () => `m${++uidCounter}`
+/** Stable ids per paste ("r0", "r1"… for the room, "i0"… for inventory), so a saved layout still matches after a reload. */
+const uidMaker = (prefix: string) => { let n = 0; return () => `${prefix}${n++}` }
 
 export function formatHashrate(gh: number): string {
   if (!gh || gh <= 0) return '0 Gh/s'
@@ -138,6 +139,7 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     }
   })
 
+  const nextUid = uidMaker('r')
   const miners: OwnedMiner[] = (data.miners ?? []).map((m: any) => ({
     uid: nextUid(),
     // same identity as inventory miners: model name + power (rarities differ in power)
@@ -149,6 +151,9 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     level: Number.isFinite(Number(m.level)) ? Number(m.level) : null,
     source: 'room' as const,
     rackId: m.placement?.user_rack_id ? String(m.placement.user_rack_id) : undefined,
+    slot: Number.isFinite(Number(m.placement?.y))
+      ? { x: Number(m.placement?.x) || 0, y: Number(m.placement.y) }
+      : undefined,
     imageId: m.filename ? String(m.filename) : undefined,
   }))
 
@@ -184,6 +189,7 @@ function parseInventoryJson(text: string): ParseResult | null {
   if (!list) return null
   const miners: OwnedMiner[] = []
   const warnings: string[] = []
+  const nextUid = uidMaker('i')
   for (const it of list) {
     const name = String(it?.name ?? it?.miner?.name ?? '').trim()
     const power = Number(it?.power ?? it?.miner?.power)
@@ -218,6 +224,7 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
   }
   const warnings: string[] = []
   const miners: OwnedMiner[] = []
+  const nextUid = uidMaker('i')
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
 
   type Draft = { name: string; cells?: number; power?: number; bonus?: number; qty?: number }
@@ -307,6 +314,18 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 //         own numbers: bonus = (miners + games) x BP%)
 //  flat:  temporary / other power added as-is
 export interface ExtraPower { games: number; flat: number }
+/** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
+export function fillerRacks(room: number, existing: RoomRack[]): RoomRack[] {
+  const inRoom = existing.filter(r => (r.room ?? 1) === room).length
+  const taken = new Set(existing.map(r => r.id))
+  const out: RoomRack[] = []
+  for (let slot = 0; out.length < ROOM_RACK_SLOTS[room] - inRoom; slot++) {
+    const r = placeholderRack(room, slot)
+    if (!taken.has(r.id)) out.push(r)
+  }
+  return out
+}
+
 let EXTRA: ExtraPower = { games: 0, flat: 0 }
 const totalOf = (raw: number, bp: number, rack: number) =>
   (raw + EXTRA.games) * (1 + bp / 100) + rack + EXTRA.flat
@@ -371,20 +390,44 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
 }
 
 
-/** The room as it is now (from the room JSON placements). */
+/** The room as it is now, using each miner's exact shelf from the room data. */
 export function currentLayout(racks: RoomRack[], miners: OwnedMiner[], extra: ExtraPower = { games: 0, flat: 0 }): Layout {
   EXTRA = extra
+  return buildLayout(racks, placeAsInRoom(racks, miners), miners)
+}
+
+/** Rows per rack exactly as the room data places them (shelf y, side x). */
+export function placeAsInRoom(racks: RoomRack[], miners: OwnedMiner[]): Map<string, OwnedMiner[][]> {
   const rowsByRack = new Map<string, OwnedMiner[][]>()
+  const used = (row: OwnedMiner[]) => row.reduce((s, x) => s + Math.min(2, x.cells), 0)
   for (const rack of racks) {
     const rows = emptyRows(rack)
-    let i = 0
-    for (const m of miners.filter(x => x.rackId === rack.id)) {
-      while (i < rows.length && rows[i].reduce((s, x) => s + x.cells, 0) + m.cells > 2) i++
-      if (i < rows.length) rows[i].push(m)
+    const here = miners
+      .filter(x => x.rackId === rack.id)
+      .sort((a, b) => (a.slot?.y ?? 99) - (b.slot?.y ?? 99) || (a.slot?.x ?? 0) - (b.slot?.x ?? 0))
+    const leftovers: OwnedMiner[] = []
+    for (const m of here) {
+      const y = m.slot?.y
+      if (y != null && y >= 0 && y < rows.length && used(rows[y]) + Math.min(2, m.cells) <= 2) rows[y].push(m)
+      else leftovers.push(m)
+    }
+    // No (valid) slot: first shelf with room, searching every shelf
+    for (const m of leftovers) {
+      const row = rows.find(r => used(r) + Math.min(2, m.cells) <= 2)
+      if (row) row.push(m)
     }
     rowsByRack.set(rack.id, rows)
   }
-  return buildLayout(racks, rowsByRack, miners)
+  return rowsByRack
+}
+
+/** Evaluate any arrangement (used for manual edits). */
+export function layoutFromRows(
+  racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>, all: OwnedMiner[],
+  extra: ExtraPower = { games: 0, flat: 0 },
+): Layout {
+  EXTRA = extra
+  return buildLayout(racks, rowsByRack, all)
 }
 
 /** Strongest power first; on equal power prefer the lower bonus (keeps BP low). */
