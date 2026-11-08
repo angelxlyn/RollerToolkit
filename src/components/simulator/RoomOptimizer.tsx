@@ -1,37 +1,86 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
-  ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine,
-  AlertTriangle, Info, Plus, Trash2, Zap, Trophy, Target,
+  ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
+  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Warehouse,
 } from 'lucide-react'
 import { Card }   from '../ui/Card'
 import { Button } from '../ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
-  parseRoomJson, parseInventoryText, currentLayout, optimizeLayout,
-  diffLayouts, formatHashrate, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, placeholderRack,
-  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower,
+  parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
+  diffLayouts, formatHashrate, fillerRacks, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS,
+  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout,
 } from '../../lib/roomOptimizer'
 import { UsernameFetch } from '../UsernameFetch'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { LEAGUE_RANGES, leagueMaxGh, leagueForPower } from '../../constants'
-import { Spinner } from '../ui/Spinner'
 import type { Miner, Rack } from '../../types'
 
 const LS_ROOM = 'roller_toolkit_optimizer_room'
 const LS_INV  = 'roller_toolkit_optimizer_inventory'
-const LS_RACKS = 'roller_toolkit_optimizer_manual_racks'
 const LS_LEAGUE = 'roller_toolkit_optimizer_league'
-const LS_VIEW = 'roller_toolkit_optimizer_view'
 const LS_ROOMS = 'roller_toolkit_optimizer_rooms'
 const LS_FILL = 'roller_toolkit_optimizer_fill_racks'
 const LS_EXTRA = 'roller_toolkit_optimizer_extra_power'
 const LS_PROFILE_LEAGUE = 'roller_toolkit_optimizer_profile_league'
+const LS_WORK = 'roller_toolkit_simulator_layout'
 
 /** '' = stay in the current league, 'none' = no limit, otherwise a league name */
 type LeagueChoice = string
 
+/** The simulated room: racks in order, and the miner ids on each shelf. */
+interface Work { racks: RoomRack[]; rows: Record<string, string[][]> }
+/** A simulated room tied to the paste it was made from (a new paste starts over). */
+interface SavedWork { sig: string; work: Work; optimizedFor?: string | null }
+
 const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
+
+/** Short fingerprint of the pasted text. */
+function hashOf(text: string): string {
+  let h = 5381
+  for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0
+  return `${text.length}:${(h >>> 0).toString(36)}`
+}
+
+const cellsOf = (row: OwnedMiner[]) => row.reduce((s, m) => s + Math.min(2, m.cells), 0)
+
+function workFromRows(racks: RoomRack[], rows: Map<string, OwnedMiner[][]>): Work {
+  const out: Work['rows'] = {}
+  for (const r of racks) out[r.id] = (rows.get(r.id) ?? Array.from({ length: r.rows }, () => [])).map(row => row.map(m => m.uid))
+  return { racks, rows: out }
+}
+
+function workFromLayout(layout: Layout, keep: (r: RackLayout) => boolean, order: RoomRack[]): Work {
+  const idx = new Map(order.map((r, i) => [r.id, i]))
+  const kept = layout.racks.filter(keep).sort((a, b) => (idx.get(a.rack.id) ?? 0) - (idx.get(b.rack.id) ?? 0))
+  return workFromRows(kept.map(r => r.rack), new Map(kept.map(r => [r.rack.id, r.rows])))
+}
+
+/** Work → miner rows, dropping ids that no longer exist and anything that doesn't fit. */
+function materialize(work: Work, byUid: Map<string, OwnedMiner>): Map<string, OwnedMiner[][]> {
+  const out = new Map<string, OwnedMiner[][]>()
+  const seen = new Set<string>()
+  for (const rack of work.racks) {
+    const saved = work.rows[rack.id] ?? []
+    out.set(rack.id, Array.from({ length: rack.rows }, (_, i) => {
+      const row: OwnedMiner[] = []
+      for (const uid of saved[i] ?? []) {
+        const m = byUid.get(uid)
+        if (!m || seen.has(uid) || cellsOf(row) + Math.min(2, m.cells) > 2) continue
+        seen.add(uid); row.push(m)
+      }
+      return row
+    }))
+  }
+  return out
+}
+
+function withoutMiner(work: Work, uid: string): Work {
+  const rows: Work['rows'] = {}
+  for (const [id, rs] of Object.entries(work.rows)) rows[id] = rs.map(r => r.filter(x => x !== uid))
+  return { ...work, rows }
+}
 
 // ── Small pieces ──────────────────────────────
 
@@ -47,75 +96,15 @@ function HowTo({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Stat({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent?: boolean }) {
+function Stat({ label, value, sub, accent, tone }: { label: string; value: string; sub?: ReactNode; accent?: boolean; tone?: 'up' | 'down' }) {
   return (
-    <div className={cn('rounded-xl p-3 border', accent ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-800/40 border-slate-700/50')}>
-      <p className="text-[11px] uppercase tracking-wide text-slate-400">{label}</p>
-      <p className={cn('font-display font-bold text-xl mt-0.5', accent ? 'text-purple-300' : 'text-white')}>{value}</p>
-      {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
+    <div className={cn('rounded-xl px-3 py-2.5 border', accent ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-800/40 border-slate-700/50')}>
+      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
+      <p className={cn('font-display font-bold text-lg leading-tight mt-0.5', accent ? 'text-purple-300' : 'text-white')}>{value}</p>
+      {sub && <p className={cn('text-[11px] mt-0.5', tone === 'up' ? 'text-emerald-400' : tone === 'down' ? 'text-red-400' : 'text-slate-400')}>{sub}</p>}
     </div>
   )
 }
-
-function MinerChip({ m, isNew, bpCounted }: { m: OwnedMiner; isNew: boolean; bpCounted: boolean }) {
-  const [imgOk, setImgOk] = useState(!!m.imageId)
-  return (
-    <div
-      className={cn(
-        'flex items-center gap-2 rounded-lg px-2 py-1.5 border min-w-0',
-        m.cells >= 2 ? 'col-span-2' : 'col-span-1',
-        isNew ? 'bg-purple-500/10 border-purple-500/40' : 'bg-slate-800/60 border-slate-700/60',
-      )}
-      title={`${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% BP${m.bonus > 0 && !bpCounted ? ' (duplicate: BP already counted)' : ''} · ${m.cells} cell${m.cells > 1 ? 's' : ''}`}
-    >
-      {imgOk && m.imageId && (
-        <img src={RC.minerImage(m.imageId)} alt="" className="h-6 w-10 object-contain shrink-0" onError={() => setImgOk(false)} />
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-medium text-white truncate">
-          {m.name}
-          {m.level != null && m.level > 0 && <span className="text-slate-400 font-normal"> · {LEVEL_NAMES[m.level] ?? `Lv.${m.level + 1}`}</span>}
-        </p>
-        <p className="text-[10px] text-slate-400 font-mono truncate">
-          {formatHashrate(m.power)}
-          <span className="text-slate-600"> · </span>
-          {m.bonus > 0 && !bpCounted
-            ? <span className="text-slate-500" >{m.bonus}% BP <span className="font-sans">(dup)</span></span>
-            : <span className={m.bonus > 0 ? 'text-fuchsia-300' : 'text-slate-500'}>{m.bonus}% BP</span>}
-        </p>
-      </div>
-      {isNew && <span className="text-[9px] font-bold uppercase text-purple-300 shrink-0">new</span>}
-    </div>
-  )
-}
-
-function RackView({ layout, currentIds, bpCountedIds }: { layout: RackLayout; currentIds: Set<string>; bpCountedIds: Set<string> }) {
-  const { rack, rows } = layout
-  return (
-    <Card padding="sm">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-white truncate">{rack.name}{rack.room ? <span className="font-normal text-slate-500"> · Room {rack.room}</span> : null}{rack.assumed && <span className="font-normal italic text-slate-500"> · assumed</span>}</p>
-          <p className="text-xs text-slate-400">
-            {rack.rows * 2} cells{rack.bonus > 0 && <span className="text-purple-400"> · +{rack.bonus}% rack bonus</span>}
-          </p>
-        </div>
-        <p className="text-sm font-mono text-purple-300 shrink-0">{formatHashrate(layout.rawPower)}</p>
-      </div>
-      <div className="space-y-1.5">
-        {rows.map((row, i) => (
-          <div key={i} className="grid grid-cols-2 gap-1.5">
-            {row.length === 0 && <div className="col-span-2 h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
-            {row.map(m => <MinerChip key={m.uid} m={m} isNew={!currentIds.has(m.uid)} bpCounted={bpCountedIds.has(m.uid)} />)}
-            {row.length === 1 && row[0].cells < 2 && <div className="h-[42px] rounded-lg border border-dashed border-slate-700/70" />}
-          </div>
-        ))}
-      </div>
-    </Card>
-  )
-}
-
-// ── Room-style rack view (like the in-game room) ──
 
 const LEVEL_BADGE = [
   null, // common: no badge
@@ -139,160 +128,181 @@ function MinerPicture({ urls, name }: { urls: string[]; name: string }) {
   }
   return (
     <img
-      src={urls[i]}
-      alt={name}
-      loading="lazy"
-      draggable={false}
+      src={urls[i]} alt={name} loading="lazy" draggable={false}
       onError={() => setI(n => n + 1)}
       className="max-w-full max-h-full object-contain [image-rendering:pixelated] drop-shadow-[0_2px_2px_rgba(0,0,0,0.6)]"
     />
   )
 }
 
-function RoomMiner({ m, isNew, bpCounted, imageUrls }: { m: OwnedMiner; isNew: boolean; bpCounted: boolean; imageUrls: string[] }) {
+function minerTitle(m: OwnedMiner, bpCounted: boolean, isNew: boolean) {
+  const lvl = m.level != null && m.level > 0 ? ` · ${LEVEL_NAMES[m.level] ?? `Lv.${m.level + 1}`}` : ''
+  const bp = m.bonus > 0 ? (bpCounted ? `${m.bonus}% BP` : `${m.bonus}% BP (duplicate, not counted again)`) : '0% BP'
+  return `${m.name}${lvl}\n${formatHashrate(m.power)} · ${bp} · ${m.cells} cell${m.cells > 1 ? 's' : ''}${isNew ? '\nNew: from your inventory' : ''}`
+}
+
+function RoomMiner({ m, isNew, bpCounted, imageUrls, selected, onClick }: {
+  m: OwnedMiner; isNew: boolean; bpCounted: boolean; imageUrls: string[]; selected: boolean; onClick: () => void
+}) {
   const badge = m.level != null ? LEVEL_BADGE[m.level] : null
   return (
-    <div
+    <button
+      type="button"
+      onClick={onClick}
+      title={minerTitle(m, bpCounted, isNew)}
+      aria-pressed={selected}
       className={cn(
-        'group relative h-full flex items-end justify-center',
+        'relative h-full flex items-end justify-center px-0.5 pb-[3px] rounded-md transition-shadow',
         m.cells >= 2 ? 'col-span-2' : 'col-span-1',
+        isNew && 'bg-purple-500/15 ring-1 ring-purple-400/60',
+        selected ? 'ring-2 ring-fuchsia-300 bg-fuchsia-400/20' : 'hover:ring-1 hover:ring-slate-400/60',
       )}
-      tabIndex={0}
     >
-      <div className={cn('relative w-full h-full flex items-end justify-center px-0.5 pb-[3px]', isNew && 'rounded-md bg-purple-500/15 ring-1 ring-purple-400/60')}>
-        <MinerPicture urls={imageUrls} name={m.name} />
-        {badge && (
-          <span className={cn('absolute top-0 left-0 px-1 rounded-[3px] text-[8px] font-bold leading-[12px] shadow', badge.cls)}>{badge.label}</span>
+      <MinerPicture urls={imageUrls} name={m.name} />
+      {badge && <span className={cn('absolute top-0 left-0 px-1 rounded-[3px] text-[8px] font-bold leading-[12px] shadow', badge.cls)}>{badge.label}</span>}
+      {isNew && <span className="absolute top-0 right-0 px-1 rounded-[3px] bg-purple-500 text-[7px] font-bold uppercase leading-[11px] text-white">new</span>}
+    </button>
+  )
+}
+
+function EmptySpot({ cells, target, onClick }: { cells: number; target: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={!target}
+      onClick={onClick}
+      aria-label="Place the selected miner here"
+      className={cn(
+        'h-full rounded-md transition-colors',
+        cells >= 2 ? 'col-span-2' : 'col-span-1',
+        target ? 'border border-dashed border-fuchsia-300/80 bg-fuchsia-400/10 hover:bg-fuchsia-400/25 cursor-pointer' : 'cursor-default',
+      )}
+    />
+  )
+}
+
+function RoomRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onMinerClick, onSpotClick, onRemoveRack }: {
+  layout: RackLayout
+  isNewMiner: (m: OwnedMiner) => boolean
+  bpCountedIds: Set<string>
+  imageFor: (m: OwnedMiner) => string[]
+  selected: OwnedMiner | null
+  onMinerClick: (m: OwnedMiner) => void
+  onSpotClick: (row: number) => void
+  onRemoveRack: () => void
+}) {
+  const { rack, rows } = layout
+  return (
+    <div
+      className="group/rack w-full max-w-[150px] min-w-0"
+      title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · new rack for an empty slot' : ''}`}
+    >
+      <div className="relative px-[7px] pt-1 pb-[6px]">
+        <div className="absolute left-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-300 via-slate-400 to-slate-600 shadow-[1px_0_2px_rgba(0,0,0,0.5)]" />
+        <div className="absolute right-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-500 via-slate-400 to-slate-300 shadow-[-1px_0_2px_rgba(0,0,0,0.5)]" />
+        {rack.bonus > 0 && (
+          <span className="absolute -top-2 left-1 z-10 px-1 rounded bg-purple-500 text-[8px] font-bold text-white leading-[12px]">+{rack.bonus}%</span>
         )}
+        <button
+          type="button"
+          onClick={onRemoveRack}
+          title="Remove this rack (its miners go back to inventory)"
+          aria-label={`Remove ${rack.name}`}
+          className="absolute -top-2 -right-1 z-10 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity"
+        >
+          <X className="h-2.5 w-2.5" />
+        </button>
+        {rows.map((row, i) => {
+          const free = 2 - cellsOf(row)
+          const fits = !!selected && !row.some(m => m.uid === selected.uid) && Math.min(2, selected.cells) <= free
+          return (
+            <div key={i} className="relative">
+              <div className="grid grid-cols-2 gap-[3px] h-[50px]">
+                {row.map(m => (
+                  <RoomMiner
+                    key={m.uid} m={m} isNew={isNewMiner(m)} bpCounted={bpCountedIds.has(m.uid)} imageUrls={imageFor(m)}
+                    selected={selected?.uid === m.uid} onClick={() => onMinerClick(m)}
+                  />
+                ))}
+                {free > 0 && <EmptySpot cells={free} target={fits} onClick={() => onSpotClick(i)} />}
+              </div>
+              <div className="h-[5px] -mx-[7px] rounded-[1px] bg-gradient-to-b from-slate-400 to-slate-600 shadow-[0_2px_3px_rgba(0,0,0,0.55)]" />
+            </div>
+          )
+        })}
       </div>
-      {/* Hover / focus details */}
-      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1 z-30 hidden group-hover:block group-focus:block w-max max-w-[220px] rounded-lg border border-slate-600 bg-[#120c1d] px-2.5 py-1.5 shadow-xl">
-        <p className="text-xs font-semibold text-white">
-          {m.name}{m.level != null && m.level > 0 && <span className="font-normal text-slate-400"> · {LEVEL_NAMES[m.level]}</span>}
+      <div className="mt-1.5 text-center">
+        <p className="text-[11px] font-mono text-purple-300 leading-tight">{formatHashrate(layout.rawPower)}</p>
+        <p className="text-[10px] text-slate-500 leading-tight truncate">
+          {rack.name}{rack.assumed && <span className="italic text-fuchsia-300/80"> · new</span>}
         </p>
-        <p className="text-[11px] font-mono text-slate-300">{formatHashrate(m.power)}</p>
-        <p className="text-[11px] text-slate-400">
-          {m.bonus > 0 ? (bpCounted ? <span className="text-fuchsia-300">{m.bonus}% BP</span> : <>{m.bonus}% BP · duplicate, not counted again</>) : '0% BP'}
-          {' · '}{m.cells} cell{m.cells > 1 ? 's' : ''}
-        </p>
-        {isNew && <p className="text-[11px] text-purple-300 font-medium">Moved in from inventory</p>}
       </div>
     </div>
   )
 }
 
-function RoomRackView({ layout, currentIds, bpCountedIds, imageFor }: {
-  layout: RackLayout
-  currentIds: Set<string>
-  bpCountedIds: Set<string>
-  imageFor: (m: OwnedMiner) => string[]
-}) {
-  const { rack, rows } = layout
+const CELL_CHOICES = [4, 6, 8, 10, 12]
+
+function AddRackTile({ onAdd }: { onAdd: (cells: number, bonus: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const [cells, setCells] = useState(8)
+  const [bonus, setBonus] = useState('0')
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="w-full max-w-[150px] min-h-[120px] rounded-xl border-2 border-dashed border-slate-700 text-slate-500 hover:text-purple-300 hover:border-purple-500/60 flex flex-col items-center justify-center gap-1 text-xs"
+      >
+        <Plus className="h-5 w-5" />Add rack
+      </button>
+    )
+  }
   return (
-    <div
-      className={cn('w-[150px] shrink-0', rack.assumed && 'opacity-80')}
-      title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · assumed: fills an empty rack slot' : ''}`}
-    >
-      {/* the rack: two metal posts with a shelf under every row */}
-      <div className="relative px-[7px] pt-1 pb-[6px]">
-        <div className="absolute left-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-300 via-slate-400 to-slate-600 shadow-[1px_0_2px_rgba(0,0,0,0.5)]" />
-        <div className="absolute right-0 top-0 bottom-0 w-[5px] rounded-sm bg-gradient-to-r from-slate-500 via-slate-400 to-slate-300 shadow-[-1px_0_2px_rgba(0,0,0,0.5)]" />
-        {rack.bonus > 0 && (
-          <span className="absolute -top-2 right-1 z-10 px-1 rounded bg-purple-500 text-[8px] font-bold text-white leading-[12px]">+{rack.bonus}%</span>
-        )}
-        {rows.map((row, i) => (
-          <div key={i} className="relative">
-            <div className="grid grid-cols-2 gap-[3px] h-[50px]">
-              {row.map(m => (
-                <RoomMiner key={m.uid} m={m} isNew={!currentIds.has(m.uid)} bpCounted={bpCountedIds.has(m.uid)} imageUrls={imageFor(m)} />
-              ))}
-              {row.length === 0 && <div className="col-span-2" />}
-            </div>
-            {/* shelf */}
-            <div className="h-[5px] -mx-[7px] rounded-[1px] bg-gradient-to-b from-slate-400 to-slate-600 shadow-[0_2px_3px_rgba(0,0,0,0.55)]" />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1.5 text-center">
-        <p className="text-[11px] font-mono text-purple-300 leading-tight">{formatHashrate(layout.rawPower)}</p>
-        <p className="text-[10px] text-slate-500 leading-tight truncate">{rack.name}{rack.assumed && <span className="italic"> · assumed</span>}</p>
+    <div className="w-full max-w-[150px] rounded-xl border border-purple-500/40 bg-slate-900/70 p-2.5 space-y-2 text-xs">
+      <label className="flex items-center justify-between gap-2 text-slate-400">
+        Cells
+        <select value={cells} onChange={e => setCells(+e.target.value)} className="bg-[#0f0b17] border border-slate-700 rounded-md px-1 py-0.5 text-white">
+          {CELL_CHOICES.map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center justify-between gap-2 text-slate-400">
+        Bonus %
+        <input
+          type="number" min={0} step="any" value={bonus} onChange={e => setBonus(e.target.value)}
+          className="w-14 bg-[#0f0b17] border border-slate-700 rounded-md px-1.5 py-0.5 text-white"
+        />
+      </label>
+      <div className="flex gap-1.5">
+        <Button size="sm" className="flex-1 !px-2" onClick={() => { onAdd(cells, Math.max(0, Number(bonus) || 0)); setOpen(false) }}>Add</Button>
+        <Button size="sm" variant="ghost" className="!px-2" onClick={() => setOpen(false)} aria-label="Cancel"><X className="h-3.5 w-3.5" /></Button>
       </div>
     </div>
   )
 }
 
 function MoveList({ title, icon, lines, tone }: { title: string; icon: ReactNode; lines: MoveLine[]; tone: 'in' | 'out' }) {
+  if (lines.length === 0) return null
   return (
     <div>
-      <div className="flex items-center gap-2 mb-2">
+      <div className="flex items-center gap-1.5 mb-1.5">
         {icon}
-        <h4 className={cn('text-sm font-semibold', tone === 'in' ? 'text-purple-300' : 'text-slate-300')}>{title}</h4>
+        <h4 className={cn('text-xs font-semibold', tone === 'in' ? 'text-purple-300' : 'text-slate-300')}>{title}</h4>
       </div>
-      {lines.length === 0 ? (
-        <p className="text-xs text-slate-500">Nothing</p>
-      ) : (
-        <ul className="space-y-1">
-          {lines.map(l => (
-            <li key={`${l.name}-${l.power}`} className="flex items-center justify-between gap-2 text-xs rounded-lg bg-slate-800/40 px-2.5 py-1.5">
-              <span className="text-white truncate"><b className="font-mono">{l.count}×</b> {l.name} <span className="text-slate-500">({l.cells} cell{l.cells > 1 ? 's' : ''}{l.bonus > 0 ? ` · ${l.bonus}% BP` : ''})</span></span>
-              <span className="font-mono text-slate-300 shrink-0">{formatHashrate(l.power)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="space-y-1">
+        {lines.map(l => (
+          <li key={`${l.name}-${l.power}-${l.cells}`} className="flex items-center justify-between gap-2 text-[11px] rounded-md bg-slate-800/40 px-2 py-1">
+            <span className="text-white truncate"><b className="font-mono">{l.count}×</b> {l.name}{l.bonus > 0 && <span className="text-slate-500"> · {l.bonus}%</span>}</span>
+            <span className="font-mono text-slate-400 shrink-0">{formatHashrate(l.power)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
 
-// ── Manual racks (when no room data is pasted) ─
-
-function ManualRacks({ racks, dbRacks, onChange }: { racks: RoomRack[]; dbRacks: Rack[]; onChange: (r: RoomRack[]) => void }) {
-  const [pick, setPick] = useState('')
-  const add = () => {
-    const db = dbRacks.find(r => r.id === pick)
-    const base = db
-      ? { name: db.name, rows: Math.max(1, Math.round(db.slots / 2)), bonus: db.bonus, fromDatabase: true }
-      : { name: 'Rack (8 cells)', rows: 4, bonus: 0 }
-    onChange([...racks, { id: `manual_${Date.now()}`, ...base }])
-  }
-  return (
-    <div className="space-y-2">
-      {racks.map((r, i) => (
-        <div key={r.id} className="flex items-center gap-2 text-xs">
-          <span className="flex-1 truncate text-white">{r.name}</span>
-          <label className="flex items-center gap-1 text-slate-400">
-            cells
-            <select
-              value={r.rows * 2}
-              onChange={e => onChange(racks.map((x, j) => j === i ? { ...x, rows: +e.target.value / 2 } : x))}
-              className="bg-[#0f0b17] border border-slate-700 rounded-md px-1 py-0.5 text-white"
-            >
-              {[4, 6, 8, 10, 12].map(n => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-          <label className="flex items-center gap-1 text-slate-400">
-            bonus %
-            <input
-              type="number" min={0} step="any" value={r.bonus}
-              onChange={e => onChange(racks.map((x, j) => j === i ? { ...x, bonus: Math.max(0, +e.target.value || 0) } : x))}
-              className="w-16 bg-[#0f0b17] border border-slate-700 rounded-md px-1.5 py-0.5 text-white"
-            />
-          </label>
-          <button onClick={() => onChange(racks.filter((_, j) => j !== i))} className="text-slate-500 hover:text-red-400" aria-label="Remove rack">
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      ))}
-      <div className="flex gap-2">
-        <select value={pick} onChange={e => setPick(e.target.value)} className="flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1.5">
-          <option value="">Custom rack (8 cells, 0%)</option>
-          {dbRacks.map(r => <option key={r.id} value={r.id}>{r.name} · {r.slots} cells{r.bonus ? ` · +${r.bonus}%` : ''}</option>)}
-        </select>
-        <Button size="sm" variant="outline" onClick={add} icon={<Plus className="h-3.5 w-3.5" />}>Add rack</Button>
-      </div>
-    </div>
-  )
-}
+/** One inventory line: same miner + rarity grouped. */
+interface InvGroup { key: string; first: OwnedMiner; count: number }
 
 // ── Main ──────────────────────────────────────
 
@@ -300,14 +310,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const [roomText, setRoomText] = useState(() => load(LS_ROOM))
   const [invText,  setInvText]  = useState(() => load(LS_INV))
   const [league,   setLeague]   = useState<LeagueChoice>(() => load(LS_LEAGUE))
-  const [manualRacks, setManualRacks] = useState<RoomRack[]>(() => {
-    try { return JSON.parse(load(LS_RACKS) || '[]') } catch { return [] }
-  })
-  const [submitted, setSubmitted] = useState(() => !!(load(LS_ROOM) || load(LS_INV)))
-  const [viewMode, setViewMode] = useState<'room' | 'list'>(() => (load(LS_VIEW) === 'list' ? 'list' : 'room'))
-  useEffect(() => { save(LS_VIEW, viewMode) }, [viewMode])
   // null = not chosen yet: use the rooms the room data says you own
-  const [activeRooms, setActiveRooms] = useState<number[] | null>(() => {
+  const [activeRoomsPref, setActiveRooms] = useState<number[] | null>(() => {
     try { const v = JSON.parse(load(LS_ROOMS) || 'null'); return Array.isArray(v) ? v : null } catch { return null }
   })
   const [fillEmpty, setFillEmpty] = useState(() => load(LS_FILL) !== 'false')
@@ -315,454 +319,493 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const [extra, setExtra] = useState<ExtraPower | null>(() => {
     try { const v = JSON.parse(load(LS_EXTRA) || 'null'); return v && typeof v.games === 'number' ? v : null } catch { return null }
   })
-  useEffect(() => { save(LS_EXTRA, extra ? JSON.stringify(extra) : '') }, [extra])
   // League RollerCoin itself reports for a fetched profile (it can lag the live power)
   const [profileLeague, setProfileLeague] = useState<string | null>(() => load(LS_PROFILE_LEAGUE) || null)
+  const [saved, setSaved] = useState<SavedWork | null>(() => {
+    try { const v = JSON.parse(load(LS_WORK) || 'null'); return v && v.sig && v.work?.racks ? v : null } catch { return null }
+  })
+  const [pasteOpen, setPasteOpen] = useState(() => !(load(LS_ROOM) || load(LS_INV)))
+  const [selectedUid, setSelectedUid] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
+  useEffect(() => { save(LS_INV, invText) }, [invText])
+  useEffect(() => { save(LS_LEAGUE, league) }, [league])
+  useEffect(() => { save(LS_ROOMS, activeRoomsPref ? JSON.stringify(activeRoomsPref) : '') }, [activeRoomsPref])
+  useEffect(() => { save(LS_FILL, String(fillEmpty)) }, [fillEmpty])
+  useEffect(() => { save(LS_EXTRA, extra ? JSON.stringify(extra) : '') }, [extra])
   useEffect(() => { save(LS_PROFILE_LEAGUE, profileLeague ?? '') }, [profileLeague])
+  useEffect(() => { save(LS_WORK, saved ? JSON.stringify(saved) : '') }, [saved])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedUid(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const applyProfile = (data: RcUserLookup) => {
     setRoomText(JSON.stringify(data.room))
     setExtra({ games: Number(data.power.games) || 0, flat: Number(data.power.temp) || 0 })
-    const title = data.profile.leagueTitle
-    setProfileLeague(title && LEAGUE_RANGES.some(l => l.name.toLowerCase() === title.toLowerCase())
-      ? LEAGUE_RANGES.find(l => l.name.toLowerCase() === title.toLowerCase())!.name
-      : null)
+    const title = data.profile.leagueTitle?.toLowerCase()
+    setProfileLeague(LEAGUE_RANGES.find(l => l.name.toLowerCase() === title)?.name ?? null)
     setActiveRooms(null) // use the rooms this player owns
-    setSubmitted(true)
   }
-  useEffect(() => { save(LS_ROOMS, activeRooms ? JSON.stringify(activeRooms) : '') }, [activeRooms])
-  useEffect(() => { save(LS_FILL, String(fillEmpty)) }, [fillEmpty])
 
-  // Miner pictures: the pasted miner id first, then the database match by name
+  // Miner pictures: the pasted miner image first, then the database match by name
   const dbIdByName = useMemo(() => new Map(dbMiners.map(d => [d.name.toLowerCase().replace(/[^a-z0-9]/g, ''), d.id])), [dbMiners])
   const imageFor = (m: OwnedMiner) => {
     const ids = [m.imageId, dbIdByName.get(m.name.toLowerCase().replace(/[^a-z0-9]/g, ''))].filter(Boolean) as string[]
     return [...new Set(ids)].flatMap(id => [RC.minerImage(id), RC.minerImagePng(id)])
   }
 
-  useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
-  useEffect(() => { save(LS_INV, invText) }, [invText])
-  useEffect(() => { save(LS_LEAGUE, league) }, [league])
-  useEffect(() => { save(LS_RACKS, JSON.stringify(manualRacks)) }, [manualRacks])
-
-  // Rooms the pasted room data says you own (read even before "Find best layout")
-  const ownedFromPaste = useMemo(() => {
-    if (!roomText.trim()) return undefined
-    try { return parseRoomJson(roomText).ownedRooms } catch { return undefined }
-  }, [roomText])
-
-  // 1. Parse (cheap, main thread)
+  // 1. Read the paste (as you type, no button)
+  const sig = useMemo(() => hashOf(`${roomText}\u0000${invText}`), [roomText, invText])
   const input = useMemo(() => {
-    if (!submitted) return null
     const warnings: string[] = []
-    let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[] }
+    let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[], ownedRooms: undefined as number[] | undefined }
     let inventory: OwnedMiner[] = []
-    try {
-      if (roomText.trim()) {
+    let error: string | null = null
+    if (roomText.trim()) {
+      try {
         const r = parseRoomJson(roomText, dbRacks)
-        room = r; warnings.push(...r.warnings)
-      }
-    } catch (e: any) { return { error: `Room data: ${e.message}` } }
+        room = { miners: r.miners, racks: r.racks, ownedRooms: r.ownedRooms }; warnings.push(...r.warnings)
+      } catch (e: any) { error = `Room data: ${e.message}` }
+    }
     if (invText.trim()) {
       const r = parseInventoryText(invText, dbMiners)
       inventory = r.miners; warnings.push(...r.warnings)
       if (r.miners.length === 0) warnings.push('No miners were recognised in the inventory text.')
     }
-    const ownedRooms = ownedFromPaste
-    const rooms = [...(activeRooms ?? ownedRooms ?? [1])].sort((a, b) => a - b)
-    if (rooms.length === 0) return { error: 'Turn on at least one room.' }
-
-    // Your racks, each in its room (manual racks fill the active rooms in order)
-    const owned: RoomRack[] = room.racks.length
-      ? room.racks
-      : (() => {
-          const out: RoomRack[] = []; let i = 0
-          for (const r of rooms) {
-            for (let slot = 0; slot < ROOM_RACK_SLOTS[r] && i < manualRacks.length; slot++, i++) out.push({ ...manualRacks[i], room: r })
-          }
-          return out
-        })()
-    const racks: RoomRack[] = []
-    let ownedUsed = 0
-    for (const r of rooms) {
-      const inRoom = owned.filter(x => (x.room ?? 1) === r).slice(0, ROOM_RACK_SLOTS[r])
-      racks.push(...inRoom)
-      ownedUsed += inRoom.length
-      if (fillEmpty) for (let slot = inRoom.length; slot < ROOM_RACK_SLOTS[r]; slot++) racks.push(placeholderRack(r, slot))
-    }
-    if (racks.length === 0) return { error: 'No racks in the selected rooms: paste your room data, add racks below, or turn on "fill empty rack slots".', needsRacks: true }
     const all = [...room.miners, ...inventory]
-    if (all.length === 0) return { error: 'No miners found. Paste your room data and/or inventory miners.' }
-    const current = currentLayout(room.racks.length ? room.racks : owned, room.miners, extra ?? undefined)
     return {
-      racks, all, current, warnings, rooms, ownedRooms,
-      ownedUsed, assumedRacks: racks.length - ownedUsed,
-      usesRoomRacks: room.racks.length > 0,
+      room, inventory, all, warnings, error,
+      byUid: new Map(all.map(m => [m.uid, m])),
+      original: currentLayout(room.racks, room.miners, extra ?? undefined),
+      originalUids: new Set(room.miners.filter(m => m.rackId).map(m => m.uid)),
       dbFilled: inventory.filter(m => m.fromDatabase).length,
     }
-  }, [submitted, roomText, invText, manualRacks, dbMiners, dbRacks, activeRooms, fillEmpty, ownedFromPaste, extra])
+  }, [roomText, invText, dbMiners, dbRacks, extra])
 
-  const parsed = input && !('error' in input) ? input : null
-  // Prefer the league RollerCoin reports for a fetched profile; otherwise derive it from power
+  const rooms = useMemo(
+    () => [...(activeRoomsPref ?? input.room.ownedRooms ?? [1])].sort((a, b) => a - b),
+    [activeRoomsPref, input.room.ownedRooms],
+  )
+
+  /** Your room as it is now, limited to the rooms that are turned on. */
+  const baseline = useMemo((): Work => {
+    const racks = rooms.flatMap(n => input.room.racks.filter(r => (r.room ?? 1) === n).slice(0, ROOM_RACK_SLOTS[n]))
+    return workFromRows(racks, placeAsInRoom(racks, input.room.miners))
+  }, [rooms, input])
+
+  const work: Work = saved && saved.sig === sig ? saved.work : baseline
+  const optimizedFor = saved && saved.sig === sig ? saved.optimizedFor ?? null : null
+  const setWork = (w: Work, opt: string | null = null) => setSaved({ sig, work: w, optimizedFor: opt })
+
+  // 2. The simulated room
+  const layout = useMemo(
+    () => layoutFromRows(work.racks, materialize(work, input.byUid), input.all, extra ?? undefined),
+    [work, input, extra],
+  )
+  const bpCountedIds = useMemo(() => {
+    const seen = new Set<string>(); const ids = new Set<string>()
+    for (const r of layout.racks) for (const row of r.rows) for (const m of row) {
+      if (!seen.has(m.key)) { seen.add(m.key); ids.add(m.uid) }
+    }
+    return ids
+  }, [layout])
+  const moves = useMemo(() => diffLayouts(input.original, layout), [input.original, layout])
+  const originalRackIds = useMemo(() => new Set(input.room.racks.map(r => r.id)), [input.room.racks])
+  const newRacks = work.racks.filter(r => !originalRackIds.has(r.id))
+  const removedRacks = input.room.racks.filter(r => !work.racks.some(w => w.id === r.id))
+  const isNewMiner = (m: OwnedMiner) => !input.originalUids.has(m.uid)
+
+  const inventoryGroups = useMemo(() => {
+    const map = new Map<string, InvGroup>()
+    for (const m of layout.unplaced) {
+      const k = `${m.key}|${m.cells}`
+      const g = map.get(k)
+      if (g) g.count++; else map.set(k, { key: k, first: m, count: 1 })
+    }
+    return [...map.values()].sort((a, b) => b.first.power - a.first.power)
+  }, [layout.unplaced])
+
+  // League
   const currentLeague = (extra && profileLeague)
     ? profileLeague
-    : parsed && parsed.current.totalPower > 0 ? leagueForPower(parsed.current.totalPower) : null
+    : input.original.totalPower > 0 ? leagueForPower(input.original.totalPower) : null
   const targetLeague = league === 'none' ? null : (league || currentLeague)
   const capGh = targetLeague ? leagueMaxGh(targetLeague) : Infinity
+  const overCap = Number.isFinite(capGh) && layout.totalPower > capGh
+  const capPct = Number.isFinite(capGh) ? Math.min(100, (layout.totalPower / capGh) * 100) : null
+  const gain = layout.rawPower - input.original.rawPower
 
-  // 2. Optimize (can be heavy: runs in a worker)
-  const [best, setBest] = useState<OptimizeResult | null>(null)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (!parsed) { setBest(null); return }
-    let cancelled = false
-    setBusy(true)
-    const job = { id: Date.now(), racks: parsed.racks, miners: parsed.all, capGh, extra: extra ?? undefined }
-    let worker: Worker | null = null
-    const done = (r: OptimizeResult) => { if (!cancelled) { setBest(r); setBusy(false) } }
+  // Selection + manual moves
+  const selected = selectedUid ? input.byUid.get(selectedUid) ?? null : null
+  const selectedPlaced = !!selected && layout.placed.some(m => m.uid === selected.uid)
+
+  const placeSelected = (rackId: string, rowIdx: number) => {
+    if (!selected) return
+    const next = withoutMiner(work, selected.uid)
+    const rows = next.rows[rackId].map((r, i) => (i === rowIdx ? [...r, selected.uid] : r))
+    setWork({ ...next, rows: { ...next.rows, [rackId]: rows } })
+    setSelectedUid(null)
+  }
+  const removeSelected = () => {
+    if (!selected) return
+    setWork(withoutMiner(work, selected.uid))
+    setSelectedUid(null)
+  }
+  const removeRack = (id: string) => {
+    const rows = { ...work.rows }; delete rows[id]
+    setWork({ racks: work.racks.filter(r => r.id !== id), rows })
+  }
+  const addRack = (room: number, cells: number, bonus: number) => {
+    const rack: RoomRack = {
+      id: `added_${room}_${Date.now()}`,
+      name: cells === 8 && bonus === 0 ? 'Regular Rack 8' : `Rack ${cells}${bonus ? ` +${bonus}%` : ''}`,
+      rows: cells / 2, bonus, room,
+    }
+    // keep each room's racks together, in room order
+    const at = work.racks.findIndex(r => (r.room ?? 1) > room)
+    const racks = at < 0 ? [...work.racks, rack] : [...work.racks.slice(0, at), rack, ...work.racks.slice(at)]
+    setWork({ racks, rows: { ...work.rows, [rack.id]: Array.from({ length: rack.rows }, () => []) } })
+  }
+  const toggleRoom = (n: number) => {
+    const on = rooms.includes(n)
+    const nextRooms = on ? rooms.filter(x => x !== n) : [...rooms, n].sort((a, b) => a - b)
+    setActiveRooms(nextRooms)
+    if (on) {
+      // the room's miners go back to inventory
+      const racks = work.racks.filter(r => (r.room ?? 1) !== n)
+      setWork({ racks, rows: Object.fromEntries(racks.map(r => [r.id, work.rows[r.id]])) })
+    } else {
+      // bring back your own racks in that room, with the miners that aren't placed elsewhere
+      const own = input.room.racks.filter(r => (r.room ?? 1) === n).slice(0, ROOM_RACK_SLOTS[n])
+      const placed = new Set(layout.placed.map(m => m.uid))
+      const back = workFromRows(own, placeAsInRoom(own, input.room.miners.filter(m => !placed.has(m.uid))))
+      const racks = [...work.racks, ...back.racks].sort((a, b) => (a.room ?? 1) - (b.room ?? 1))
+      setWork({ racks, rows: { ...work.rows, ...back.rows } })
+    }
+    setSelectedUid(null)
+  }
+
+  // 3. Optimize (heavy: runs in a worker)
+  const optimize = () => {
+    const racks = [...work.racks, ...(fillEmpty ? rooms.flatMap(n => fillerRacks(n, work.racks)) : [])]
+    if (racks.length === 0 || input.all.length === 0) return
+    setBusy(true); setSelectedUid(null)
+    const job = { id: Date.now(), racks, miners: input.all, capGh, extra: extra ?? undefined }
+    const label = targetLeague ?? 'No limit'
+    const done = (r: OptimizeResult) => {
+      // keep your own racks; new racks only where the optimizer put miners
+      setWork(workFromLayout(r, x => !x.rack.assumed || x.rows.some(row => row.length > 0), racks), label)
+      setBusy(false)
+    }
     try {
-      worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
-      worker.onmessage = (e) => { if (e.data.result) done(e.data.result); else { setBusy(false) } }
-      worker.onerror = () => { done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)) }
+      const worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = (e) => { worker.terminate(); if (e.data.result) done(e.data.result); else setBusy(false) }
+      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)) }
       worker.postMessage(job)
     } catch {
-      // Workers unavailable: compute on the main thread
       setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)), 0)
     }
-    return () => { cancelled = true; worker?.terminate() }
-  }, [parsed, capGh, extra])
+  }
+  const resetToRoom = () => { setSaved(null); setSelectedUid(null) }
+  const changed = moves.place.length + moves.remove.length + newRacks.length + removedRacks.length > 0
+  const hasData = input.all.length > 0 || work.racks.length > 0
 
-  const view = useMemo(() => {
-    if (!parsed || !best) return null
-    return {
-      moves: diffLayouts(parsed.current, best),
-      currentIds: new Set(parsed.current.placed.map(m => m.uid)),
-      // the first placed copy of each miner+rarity carries its BP; later copies are duplicates
-      bpCountedIds: (() => {
-        const seen = new Set<string>(); const ids = new Set<string>()
-        for (const r of best.racks) for (const row of r.rows) for (const m of row) {
-          if (!seen.has(m.key)) { seen.add(m.key); ids.add(m.uid) }
-        }
-        return ids
-      })(),
-      totalCells: parsed.racks.reduce((s, r) => s + r.rows * 2, 0),
-    }
-  }, [parsed, best])
+  const clearAll = () => {
+    setRoomText(''); setInvText(''); setExtra(null); setProfileLeague(null); setSaved(null); setSelectedUid(null); setPasteOpen(true)
+  }
 
-  const ok = parsed && best && view ? { ...parsed, best, ...view } : null
-  const gain = ok ? ok.best.rawPower - ok.current.rawPower : 0
-  const gainPct = ok && ok.current.rawPower > 0 ? (gain / ok.current.rawPower) * 100 : null
-  const showManualRacks = !roomText.trim() || (input && 'needsRacks' in input)
-  const capPct = ok && Number.isFinite(capGh) ? Math.min(100, (ok.best.totalPower / capGh) * 100) : null
+  // ── Render ──
+  const pasteCard = (
+    <Card className="lg:col-start-1">
+      <button type="button" onClick={() => setPasteOpen(o => !o)} className="w-full flex items-center gap-2 text-left" aria-expanded={pasteOpen}>
+        <ClipboardPaste className="h-5 w-5 text-purple-400" />
+        <h3 className="font-display font-semibold text-lg text-white">Your room &amp; inventory</h3>
+        {!pasteOpen && hasData && (
+          <span className="text-xs text-slate-500 truncate">
+            {input.room.miners.length} in room · {input.inventory.length} in inventory
+          </span>
+        )}
+        <ChevronDown className={cn('ml-auto h-4 w-4 text-slate-400 transition-transform', pasteOpen && 'rotate-180')} />
+      </button>
 
-  return (
-    <div className="space-y-6">
-      {/* 1. Paste */}
-      <Card>
-        <div className="flex items-center gap-2 mb-1">
-          <ClipboardPaste className="h-5 w-5 text-purple-400" />
-          <h3 className="font-display font-semibold text-lg text-white">Paste your miners</h3>
-        </div>
-        <p className="text-sm text-slate-400 mb-4">
-          The optimizer picks the miners that give the most raw power while keeping BP as low as possible,
-          so your total power stays inside your target league. Miners without a power value are looked up in the miner database.
-        </p>
-        <div className="mb-4 p-4 rounded-xl border border-purple-500/25 bg-purple-500/5">
-          <p className="text-sm font-semibold text-slate-200 mb-2">Fetch your room by RollerCoin name</p>
-          <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still paste the room data manually below." />
-        </div>
-        <p className="text-xs text-slate-500 mb-3">…or paste the room data yourself. Your inventory isn't public, so paste it below either way.</p>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div>
-          <label className="block">
-            <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
-            <textarea
-              value={roomText}
-              onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null); setSubmitted(false) }}
-              placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
-              spellCheck={false}
-              className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
-            />
-          </label>
-            <HowTo title="How to copy your room data">
-              <li>Open <b>rollercoin.com/p/&lt;your profile name&gt;</b> (logging in is not needed).</li>
-              <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
-              <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
-            </HowTo>
+      {pasteOpen && (
+        <div className="mt-4">
+          <div className="mb-4 p-4 rounded-xl border border-purple-500/25 bg-purple-500/5">
+            <p className="text-sm font-semibold text-slate-200 mb-2">Fetch your room by RollerCoin name</p>
+            <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still paste the room data manually below." />
           </div>
-          <div>
-          <label className="block">
-            <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(page text or inventory JSON)</span></span>
-            <textarea
-              value={invText}
-              onChange={e => { setInvText(e.target.value); setSubmitted(false) }}
-              placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
-              spellCheck={false}
-              className="mt-1.5 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+          <p className="text-xs text-slate-500 mb-3">…or paste the room data yourself. Your inventory isn't public, so paste it below either way.</p>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div>
+              <label className="block">
+                <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
+                <textarea
+                  value={roomText}
+                  onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
+                  placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
+                  spellCheck={false}
+                  className="mt-1.5 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+                />
+              </label>
+              <HowTo title="How to copy your room data">
+                <li>Open <b>rollercoin.com/p/&lt;your profile name&gt;</b> (logging in is not needed).</li>
+                <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
+                <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
+              </HowTo>
+            </div>
+            <div>
+              <label className="block">
+                <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(page text or inventory JSON)</span></span>
+                <textarea
+                  value={invText}
+                  onChange={e => setInvText(e.target.value)}
+                  placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
+                  spellCheck={false}
+                  className="mt-1.5 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+                />
+              </label>
+              <HowTo title="How to copy your inventory">
+                <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
+                <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
+                <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
+              </HowTo>
+            </div>
+          </div>
+          {(roomText || invText) && (
+            <div className="mt-3 flex justify-end">
+              <Button size="sm" variant="ghost" onClick={clearAll}>Clear all</Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(input.error || input.warnings.length > 0 || input.dbFilled > 0) && (
+        <div className="mt-3 space-y-1 text-xs">
+          {input.error && <p className="text-amber-300 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{input.error}</p>}
+          {input.dbFilled > 0 && (
+            <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{input.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
+          )}
+          {input.warnings.map((w, i) => (
+            <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+
+  const panel = (
+    <aside className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto space-y-4 lg:pr-1">
+      <Card padding="sm" className="space-y-3">
+        <div className="grid grid-cols-2 gap-2">
+          <Stat
+            label="Raw power" accent value={formatHashrate(layout.rawPower)}
+            sub={changed ? `${gain >= 0 ? '+' : '−'}${formatHashrate(Math.abs(gain))} vs your room` : 'your room'}
+            tone={changed ? (gain > 0 ? 'up' : gain < 0 ? 'down' : undefined) : undefined}
+          />
+          <Stat label="BP (placed)" value={`${layout.bpPercent.toFixed(2)}%`} sub={changed ? `now ${input.original.bpPercent.toFixed(2)}%` : undefined} />
+          <div className="col-span-2">
+            <Stat
+              label="Total power" value={formatHashrate(layout.totalPower)}
+              sub={<>{changed ? leagueForPower(layout.totalPower) : currentLeague ?? leagueForPower(layout.totalPower)}{extra ? ` · incl. games ${formatHashrate(extra.games)}` : ''}</>}
             />
-          </label>
-            <HowTo title="How to copy your inventory">
-              <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
-              <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-              <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
-            </HowTo>
           </div>
         </div>
 
-        {showManualRacks && (
-          <div className="mt-4 p-4 rounded-xl border border-slate-700/60 bg-slate-900/30">
-            <p className="text-sm font-semibold text-slate-300 mb-1">Your racks</p>
-            <p className="text-xs text-slate-500 mb-3">Without room data, add the racks you own so the optimizer knows how much space you have.</p>
-            <ManualRacks racks={manualRacks} dbRacks={dbRacks} onChange={setManualRacks} />
+        <label className="block">
+          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
+          <select
+            value={league}
+            onChange={e => setLeague(e.target.value)}
+            className="mt-1 w-full bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+          >
+            <option value="">Stay in my league{currentLeague ? ` (${currentLeague})` : ''}</option>
+            {LEAGUE_RANGES.map((l, i) => {
+              const next = LEAGUE_RANGES[i + 1]
+              return <option key={l.name} value={l.name}>{l.name} · max {next ? formatHashrate(next.minGh - 1) : 'no limit'}</option>
+            })}
+            <option value="none">No limit (highest raw power)</option>
+          </select>
+        </label>
+        {targetLeague && capPct != null && (
+          <div>
+            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div className={cn('h-full rounded-full', overCap ? 'bg-red-500' : 'bg-gradient-to-r from-purple-600 to-fuchsia-400')} style={{ width: `${capPct}%` }} />
+            </div>
+            <p className={cn('text-[11px] mt-1', overCap ? 'text-red-300' : 'text-slate-500')}>
+              {overCap
+                ? `${formatHashrate(layout.totalPower - capGh)} over the ${targetLeague} limit`
+                : `${formatHashrate(capGh - layout.totalPower)} left in ${targetLeague}`}
+            </p>
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-300">Rooms:</span>
+        <div>
+          <p className="text-[11px] font-semibold text-slate-400 mb-1">Rooms</p>
+          <div className="flex gap-1.5">
             {ROOM_NUMBERS.map(n => {
-              const shown = activeRooms ?? ownedFromPaste ?? [1]
-              const on = shown.includes(n)
+              const on = rooms.includes(n)
               return (
                 <button
-                  key={n}
-                  type="button"
-                  aria-pressed={on}
+                  key={n} type="button" aria-pressed={on}
                   title={`Room ${n} · ${ROOM_RACK_SLOTS[n]} rack slots · click to turn ${on ? 'off' : 'on'}`}
-                  onClick={() => {
-                    const next = on ? shown.filter(x => x !== n) : [...shown, n].sort((a, b) => a - b)
-                    setActiveRooms(next)
-                  }}
+                  onClick={() => toggleRoom(n)}
                   className={cn(
-                    'h-10 w-10 rounded-lg border font-display font-bold text-base transition-all',
-                    on
-                      ? 'bg-purple-500/25 border-purple-400/70 text-white shadow-[0_0_12px_rgba(168,85,247,0.35)]'
-                      : 'bg-slate-900/50 border-slate-700 text-slate-500 hover:text-slate-300 hover:border-slate-500',
+                    'h-9 flex-1 rounded-lg border font-display font-bold transition-all',
+                    on ? 'bg-purple-500/25 border-purple-400/70 text-white shadow-[0_0_10px_rgba(168,85,247,0.3)]'
+                       : 'bg-slate-900/50 border-slate-700 text-slate-500 hover:text-slate-300 hover:border-slate-500',
                   )}
-                >
-                  {n}
-                </button>
+                >{n}</button>
               )
             })}
           </div>
-          <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
-            <input type="checkbox" checked={fillEmpty} onChange={e => setFillEmpty(e.target.checked)} className="h-4 w-4 accent-purple-500" />
-            Fill empty rack slots with Regular Rack 8 <span className="text-slate-500">(8 cells, 0%)</span>
-          </label>
-          {parsed && (
-            <span className="text-xs text-slate-500">
-              {parsed.rooms.length} room{parsed.rooms.length > 1 ? 's' : ''} · {parsed.racks.length} racks
-              ({parsed.ownedUsed} yours{parsed.assumedRacks ? ` + ${parsed.assumedRacks} assumed` : ''})
-            </span>
-          )}
         </div>
-
-        <div className="flex flex-wrap items-end gap-3 mt-4">
-          <label className="block">
-            <span className="text-xs font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
-            <select
-              value={league}
-              onChange={e => setLeague(e.target.value)}
-              className="mt-1 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-2 focus:outline-none focus:border-purple-500 min-w-[15rem]"
-            >
-              <option value="">Stay in my current league{currentLeague ? ` (${currentLeague})` : ''}</option>
-              {LEAGUE_RANGES.map((l, i) => {
-                const next = LEAGUE_RANGES[i + 1]
-                return (
-                  <option key={l.name} value={l.name}>
-                    {l.name} · max {next ? formatHashrate(next.minGh - 1) : 'no limit'}
-                  </option>
-                )
-              })}
-              <option value="none">No limit (highest raw power)</option>
-            </select>
-          </label>
-          <Button onClick={() => setSubmitted(true)} icon={<Sparkles className="h-4 w-4" />} disabled={!roomText.trim() && !invText.trim()}>
-            Find best layout
+        <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer select-none">
+          <input type="checkbox" checked={fillEmpty} onChange={e => setFillEmpty(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
+          <span>Use empty rack slots <span className="text-slate-500">(adds Regular Rack 8s where needed; unused ones are dropped)</span></span>
+        </label>
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={optimize} loading={busy} icon={<Sparkles className="h-4 w-4" />} disabled={!hasData || input.all.length === 0}>
+            {busy ? 'Optimizing…' : 'Optimize'}
           </Button>
-          {(roomText || invText) && (
-            <Button variant="ghost" onClick={() => { setRoomText(''); setInvText(''); setExtra(null); setProfileLeague(null); setSubmitted(false) }}>Clear</Button>
-          )}
+          <Button variant="outline" onClick={resetToRoom} disabled={!changed && !optimizedFor} icon={<RotateCcw className="h-4 w-4" />} title="Back to your room as it is now">
+            Reset
+          </Button>
         </div>
+        {optimizedFor && <p className="text-[11px] text-emerald-400/90">Optimized for {optimizedFor}. Edit anything in the room to try it yourself.</p>}
       </Card>
 
-      {input && 'error' in input && (
-        <Card className="border-amber-500/30">
-          <p className="text-sm text-amber-300 flex items-start gap-2"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />{input.error}</p>
+      {changed && (
+        <Card padding="sm" className="space-y-3">
+          <h3 className="font-display font-semibold text-white text-sm">Changes vs your room</h3>
+          {newRacks.length > 0 && (
+            <p className="text-[11px] text-fuchsia-300 flex items-center gap-1.5">
+              <Plus className="h-3.5 w-3.5" />Place {newRacks.length} new rack{newRacks.length > 1 ? 's' : ''}{newRacks.every(r => r.name === 'Regular Rack 8') ? ' (Regular Rack 8)' : ''}
+            </p>
+          )}
+          {removedRacks.length > 0 && (
+            <p className="text-[11px] text-slate-400 flex items-center gap-1.5"><X className="h-3.5 w-3.5" />Take down {removedRacks.length} rack{removedRacks.length > 1 ? 's' : ''}</p>
+          )}
+          <MoveList title="Put on racks" tone="in" icon={<ArrowDownToLine className="h-3.5 w-3.5 text-purple-400" />} lines={moves.place} />
+          <MoveList title="Take off (to inventory)" tone="out" icon={<ArrowUpFromLine className="h-3.5 w-3.5 text-slate-400" />} lines={moves.remove} />
         </Card>
       )}
 
-      {parsed && busy && (
-        <div className="flex justify-center py-10"><Spinner size="lg" label="Calculating the best layout…" /></div>
+      <Card padding="sm">
+        <div className="flex items-center gap-2 mb-2">
+          <Package className="h-4 w-4 text-purple-400" />
+          <h3 className="font-display font-semibold text-white text-sm">Inventory</h3>
+          <span className="ml-auto text-[11px] text-slate-500">{layout.unplaced.length} miner{layout.unplaced.length === 1 ? '' : 's'}</span>
+        </div>
+        {inventoryGroups.length === 0 ? (
+          <p className="text-xs text-slate-500">{input.all.length ? 'Every miner is on a rack.' : 'Paste your inventory to see it here.'}</p>
+        ) : (
+          <>
+            <p className="text-[11px] text-slate-500 mb-2">Click a miner, then an empty spot in the room to place it.</p>
+            <ul className="space-y-1 max-h-[45vh] overflow-y-auto pr-1">
+              {inventoryGroups.map(g => {
+                const m = g.first
+                const isSel = selected && !selectedPlaced && `${selected.key}|${selected.cells}` === g.key
+                return (
+                  <li key={g.key}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedUid(isSel ? null : m.uid)}
+                      aria-pressed={!!isSel}
+                      className={cn(
+                        'w-full flex items-center gap-2 rounded-md px-2 py-1 text-left border transition-colors',
+                        isSel ? 'border-fuchsia-300/70 bg-fuchsia-400/15' : 'border-transparent bg-slate-800/40 hover:bg-slate-800/80',
+                      )}
+                    >
+                      <span className="h-6 w-8 shrink-0 flex items-center justify-center"><MinerPicture urls={imageFor(m)} name="" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[11px] text-white truncate">
+                          {g.count > 1 && <b className="font-mono">{g.count}× </b>}{m.name}
+                          {m.level != null && m.level > 0 && <span className="text-slate-500"> · {LEVEL_NAMES[m.level]}</span>}
+                        </span>
+                        <span className="block text-[10px] font-mono text-slate-400 truncate">
+                          {formatHashrate(m.power)} · <span className={m.bonus > 0 ? 'text-fuchsia-300' : ''}>{m.bonus}%</span> · {m.cells}c
+                          {m.source === 'room' && <span className="font-sans text-slate-500"> · was in room</span>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+      </Card>
+    </aside>
+  )
+
+  const roomCard = (
+    <Card padding="sm" className="lg:col-start-1 overflow-x-auto min-w-0">
+      <div className="flex items-center gap-2 mb-1 flex-wrap">
+        <Warehouse className="h-4 w-4 text-purple-400" />
+        <h3 className="font-display font-semibold text-white">Room</h3>
+        <span className="text-xs text-slate-500">Click a miner to move or remove it · <span className="text-purple-300">new</span> = from inventory · hover for details</span>
+      </div>
+
+      {selected && (
+        <div role="status" className="fixed z-50 bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-1.5rem)] flex flex-wrap items-center gap-2 rounded-xl border border-fuchsia-400/50 bg-[#1d1230]/95 backdrop-blur px-3 py-2 text-xs shadow-[0_8px_30px_rgba(0,0,0,0.6)]">
+          <MousePointerClick className="h-4 w-4 text-fuchsia-300 shrink-0" />
+          <span className="text-white font-medium">{selected.name}</span>
+          <span className="font-mono text-slate-300">{formatHashrate(selected.power)} · {selected.bonus}% · {selected.cells} cell{selected.cells > 1 ? 's' : ''}</span>
+          <span className="text-slate-400">→ click a highlighted spot to {selectedPlaced ? 'move' : 'place'} it</span>
+          <span className="ml-auto flex gap-1.5">
+            {selectedPlaced && <Button size="sm" variant="outline" onClick={removeSelected} icon={<ArrowUpFromLine className="h-3.5 w-3.5" />}>To inventory</Button>}
+            <Button size="sm" variant="ghost" onClick={() => setSelectedUid(null)}>Cancel</Button>
+          </span>
+        </div>
       )}
 
-      {ok && !busy && (
-        <>
-          {/* 2. Summary */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Stat
-              label="Raw power"
-              value={formatHashrate(ok.best.rawPower)}
-              sub={`now ${formatHashrate(ok.current.rawPower)}`}
-              accent
-            />
-            <Stat
-              label="Raw power gain"
-              value={gain > 0 ? `+${formatHashrate(gain)}` : gain < 0 ? `−${formatHashrate(-gain)}` : 'No change'}
-              sub={gainPct != null && gain !== 0 ? `${gain > 0 ? '+' : ''}${gainPct.toFixed(1)}%` : undefined}
-            />
-            <Stat
-              label="BP (placed miners)"
-              value={`${ok.best.bpPercent.toFixed(2)}%`}
-              sub={`now ${ok.current.bpPercent.toFixed(2)}%`}
-            />
-            <Stat
-              label="Total power"
-              value={formatHashrate(ok.best.totalPower)}
-              sub={ok.best.totalPower === ok.current.totalPower && currentLeague ? currentLeague : leagueForPower(ok.best.totalPower)}
-            />
-          </div>
-
-          {/* League headroom */}
-          {targetLeague && capPct != null && (
-            <Card padding="sm">
-              <div className="flex items-center justify-between gap-3 text-xs mb-2 flex-wrap">
-                <span className="text-slate-300 font-semibold">Target: {targetLeague}</span>
-                <span className="text-slate-400 font-mono">{formatHashrate(ok.best.totalPower)} / {formatHashrate(capGh)}</span>
-              </div>
-              <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                <div className="h-full rounded-full bg-gradient-to-r from-purple-600 to-fuchsia-400" style={{ width: `${capPct}%` }} />
-              </div>
-              <p className="text-xs text-slate-500 mt-2">
-                {formatHashrate(Math.max(0, capGh - ok.best.totalPower))} left before {LEAGUE_RANGES[LEAGUE_RANGES.findIndex(l => l.name === targetLeague) + 1]?.name ?? 'the next league'}
-              </p>
-            </Card>
-          )}
-
-          <div className="space-y-1.5 text-xs">
-            <p className="text-slate-400 flex items-start gap-1.5">
-              <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-              Total = (raw + games) × (1 + BP%) + rack bonus{extra ? ' + temporary power' : ''}. BP counts each miner+rarity once and only from placed miners; a rack's % applies only to the raw power of miners on that rack.
-              {extra ? ` Games ${formatHashrate(extra.games)} and temporary ${formatHashrate(extra.flat)} power come from the fetched profile.` : ' Games power is 0 unless the room was fetched by name.'}
-            </p>
-            {ok.best.heldBackForBp.length > 0 && targetLeague && (
-              <p className="text-slate-300 flex items-start gap-1.5">
-                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-fuchsia-400" />
-                Kept in inventory to stay in {targetLeague}: {ok.best.heldBackForBp.join(', ')}
-              </p>
-            )}
-            {ok.best.freeCells > 0 && (
-              <p className="text-slate-400 flex items-start gap-1.5">
-                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-                {ok.best.freeCells} cell{ok.best.freeCells > 1 ? 's' : ''} left empty{Number.isFinite(capGh) ? ' — filling them would pass the league limit or no miner fits' : ''}.
-              </p>
-            )}
-            {ok.dbFilled > 0 && (
-              <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{ok.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
-            )}
-            {ok.warnings.map((w, i) => (
-              <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
-            ))}
-          </div>
-
-          {/* 3. Moves */}
-          <Card>
-            <div className="flex items-center gap-2 mb-4">
-              <Trophy className="h-5 w-5 text-purple-400" />
-              <h3 className="font-display font-semibold text-lg text-white">What to change</h3>
-            </div>
-            {ok.moves.place.length === 0 && ok.moves.remove.length === 0 ? (
-              <p className="text-sm text-slate-400">Your room is already the best layout for this target.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <MoveList title="Put on racks" tone="in" icon={<ArrowDownToLine className="h-4 w-4 text-purple-400" />} lines={ok.moves.place} />
-                <MoveList title="Take off racks (to inventory)" tone="out" icon={<ArrowUpFromLine className="h-4 w-4 text-slate-400" />} lines={ok.moves.remove} />
-              </div>
-            )}
-          </Card>
-
-          {/* 4. Layout */}
-          <div>
-            <div className="flex items-center gap-2 mb-3 flex-wrap">
-              <Zap className="h-4 w-4 text-purple-400" />
-              <h3 className="font-display font-semibold text-white">Best layout</h3>
-              <div className="ml-auto inline-flex p-0.5 rounded-lg bg-slate-900/60 border border-slate-700/60 text-xs" role="tablist" aria-label="Layout view">
-                {(['room', 'list'] as const).map(v => (
-                  <button
-                    key={v}
-                    role="tab"
-                    aria-selected={viewMode === v}
-                    onClick={() => setViewMode(v)}
-                    className={cn('px-3 py-1 rounded-md font-medium transition-colors', viewMode === v ? 'bg-purple-500/20 text-purple-300' : 'text-slate-400 hover:text-white')}
-                  >
-                    {v === 'room' ? 'Room view' : 'List view'}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {viewMode === 'room' ? (
-              <Card padding="sm" className="overflow-x-auto">
-                <p className="text-xs text-slate-500 mb-4">
-                  Hover a miner for details · <span className="text-purple-300">purple glow</span> = moved in from inventory · badge = rarity
-                </p>
-                <div className="space-y-8">
-                  {ok.rooms.map(n => {
-                    const racksHere = ok.best.racks.filter(r => (r.rack.room ?? 1) === n)
-                    const raw = racksHere.reduce((sum, r) => sum + r.rawPower, 0)
-                    return (
-                      <section key={n}>
-                        <div className="flex items-baseline gap-3 mb-3 border-b border-slate-700/50 pb-2">
-                          <h4 className="font-display font-bold text-white">Room {n}</h4>
-                          <span className="text-xs text-slate-500">{racksHere.length}/{ROOM_RACK_SLOTS[n]} rack slots</span>
-                          <span className="ml-auto text-xs font-mono text-purple-300">{formatHashrate(raw)}</span>
-                        </div>
-                        {racksHere.length === 0 ? (
-                          <p className="text-xs text-slate-500">No racks in this room. Turn on "fill empty rack slots" or place racks here in the game.</p>
-                        ) : (
-                          <div
-                            className="flex flex-wrap md:grid gap-x-5 gap-y-6 pt-2 md:w-max"
-                            // same grid as the game: room 1 is 4 racks wide, rooms 2-4 are 6 wide (3 rows)
-                            style={{ gridTemplateColumns: `repeat(${ROOM_RACK_SLOTS[n] / 3}, 150px)` }}
-                          >
-                            {racksHere.map(r => (
-                              <RoomRackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} imageFor={imageFor} />
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    )
-                  })}
+      {!hasData ? (
+        <p className="text-sm text-slate-400 py-8 text-center">Fetch or paste your room and inventory to start.</p>
+      ) : (
+        <div className="space-y-8 mt-4">
+          {rooms.map(n => {
+            const racksHere = layout.racks.filter(r => (r.rack.room ?? 1) === n)
+            const raw = racksHere.reduce((sum, r) => sum + r.rawPower, 0)
+            return (
+              <section key={n}>
+                <div className="flex items-baseline gap-3 mb-3 border-b border-slate-700/50 pb-2">
+                  <h4 className="font-display font-bold text-white">Room {n}</h4>
+                  <span className="text-xs text-slate-500">{racksHere.length}/{ROOM_RACK_SLOTS[n]} racks</span>
+                  <span className="ml-auto text-xs font-mono text-purple-300">{formatHashrate(raw)}</span>
                 </div>
-              </Card>
-            ) : (
-              <>
-                <p className="text-xs text-slate-500 mb-3"><span className="text-purple-300">new</span> = moved in from inventory · <span className="text-slate-400">(dup)</span> = duplicate, its BP is only counted once</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-                  {ok.best.racks.map(r => <RackView key={r.rack.id} layout={r} currentIds={ok.currentIds} bpCountedIds={ok.bpCountedIds} />)}
+                <div
+                  // same grid as the game: room 1 is 4 racks wide, rooms 2-4 are 6 wide (3 rows); racks shrink to fit
+                  className="grid grid-cols-2 sm:grid-cols-3 md:[grid-template-columns:repeat(var(--cols),minmax(104px,150px))] gap-x-4 gap-y-6 pt-2"
+                  style={{ '--cols': ROOM_RACK_SLOTS[n] / 3 } as CSSProperties}
+                >
+                  {racksHere.map(r => (
+                    <RoomRackView
+                      key={r.rack.id} layout={r} isNewMiner={isNewMiner} bpCountedIds={bpCountedIds} imageFor={imageFor}
+                      selected={selected}
+                      onMinerClick={m => setSelectedUid(selectedUid === m.uid ? null : m.uid)}
+                      onSpotClick={row => placeSelected(r.rack.id, row)}
+                      onRemoveRack={() => removeRack(r.rack.id)}
+                    />
+                  ))}
+                  {racksHere.length < ROOM_RACK_SLOTS[n] && <AddRackTile onAdd={(c, b) => addRack(n, c, b)} />}
                 </div>
-              </>
-            )}
-          </div>
-
-          {ok.best.unplaced.length > 0 && (
-            <Card padding="sm">
-              <p className="text-sm font-semibold text-slate-300 mb-2">Stays in inventory ({ok.best.unplaced.length})</p>
-              <div className="flex flex-wrap gap-1.5">
-                {Object.entries(
-                  ok.best.unplaced.reduce<Record<string, { n: number; p: number; b: number }>>((acc, m) => {
-                    const k = `${m.name}|${m.power}`; acc[k] = { n: (acc[k]?.n ?? 0) + 1, p: m.power, b: m.bonus }; return acc
-                  }, {}),
-                ).sort((a, b) => b[1].p - a[1].p).map(([k, { n, p, b }]) => (
-                  <span key={k} className="text-xs rounded-md bg-slate-800/60 border border-slate-700/60 px-2 py-1 text-slate-300">
-                    {n}× {k.split('|')[0]} <span className="text-slate-500 font-mono">{formatHashrate(p)}{b > 0 ? ` · ${b}%` : ''}</span>
-                  </span>
-                ))}
-              </div>
-            </Card>
-          )}
-        </>
+              </section>
+            )
+          })}
+          {rooms.length === 0 && <p className="text-sm text-slate-400">Turn on at least one room in the panel.</p>}
+        </div>
       )}
+    </Card>
+  )
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] gap-5 items-start">
+      {pasteCard}
+      {panel}
+      {roomCard}
     </div>
   )
 }
