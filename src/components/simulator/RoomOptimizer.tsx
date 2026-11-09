@@ -179,7 +179,8 @@ function EmptySpot({ cells, target, onClick }: { cells: number; target: boolean;
   )
 }
 
-function RoomRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onMinerClick, onSpotClick, onRemoveRack }: {
+/** Drawn rack, used when the rack picture can't be loaded or measured. */
+function CssRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onMinerClick, onSpotClick, onRemoveRack }: {
   layout: RackLayout
   isNewMiner: (m: OwnedMiner) => boolean
   bpCountedIds: Set<string>
@@ -236,6 +237,237 @@ function RoomRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, on
         </p>
       </div>
     </div>
+  )
+}
+
+// ── Racks drawn with RollerCoin's own pictures ──
+
+/** Shelf geometry of a rack picture, in its own pixels. */
+interface RackGeo {
+  bars: number[]   // top y of each shelf bar, top to bottom
+  x0: number       // left x of the shelf bars
+  w: number        // shelf bar width
+  h: number        // picture height
+}
+// Regular Rack 8 (126×100): 4 shelf bars 9px thick, 23px apart, 61px wide
+const DEFAULT_RACK_GEO: RackGeo = { bars: [11, 34, 57, 80], x0: 33, w: 61, h: 100 }
+const REGULAR_RACK_ID = '5a4e4aca032ecc8ffe42ed81'
+// Miner pictures share a 126×100 canvas: a 2-cell miner is ~101px wide and stands on y≈72
+const MINER_CANVAS = { w: 126, h: 100, twoCellW: 101, foot: 72 }
+
+const geoCache = new Map<string, Promise<RackGeo | null>>()
+
+/** Find the shelf bars in a rack picture: rows that are opaque across most of the rack's width. */
+function measureRack(url: string): Promise<RackGeo | null> {
+  let p = geoCache.get(url)
+  if (p) return p
+  p = new Promise(resolve => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onerror = () => resolve(null)
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas')
+        c.width = img.naturalWidth; c.height = img.naturalHeight
+        const ctx = c.getContext('2d')
+        if (!ctx) return resolve(null)
+        ctx.drawImage(img, 0, 0)
+        const d = ctx.getImageData(0, 0, c.width, c.height).data
+        const opaque = (x: number, y: number) => d[(y * c.width + x) * 4 + 3] > 20
+        const counts = Array.from({ length: c.height }, (_, y) => {
+          let n = 0; for (let x = 0; x < c.width; x++) if (opaque(x, y)) n++
+          return n
+        })
+        const max = Math.max(...counts)
+        if (max < 10) return resolve(null)
+        const groups: { start: number; end: number }[] = []
+        counts.forEach((n, y) => {
+          if (n < max * 0.6) return
+          const last = groups[groups.length - 1]
+          if (last && last.end === y - 1) last.end = y; else groups.push({ start: y, end: y })
+        })
+        if (groups.length < 1) return resolve(null)
+        const mid = Math.round((groups[0].start + groups[0].end) / 2)
+        let x0 = -1, x1 = -1
+        for (let x = 0; x < c.width; x++) if (opaque(x, mid)) { if (x0 < 0) x0 = x; x1 = x }
+        resolve({ bars: groups.map(g => g.start), x0, w: x1 - x0 + 1, h: c.height })
+      } catch { resolve(null) } // picture not readable (CORS): fall back to the drawn rack
+    }
+    img.src = url
+  })
+  geoCache.set(url, p)
+  return p
+}
+
+function rackPictureId(rack: RoomRack) {
+  if (rack.imageId) return rack.imageId
+  return rack.name === 'Regular Rack 8' && rack.rows === 4 ? REGULAR_RACK_ID : null
+}
+
+/** Geometry for this rack's picture; null means "draw the rack instead". */
+function useRackGeo(rack: RoomRack): { url: string; geo: RackGeo } | null {
+  const id = rackPictureId(rack)
+  const url = id ? RC.rackImage(id) : null
+  const [state, setState] = useState<{ url: string; geo: RackGeo | null } | null>(null)
+  useEffect(() => {
+    if (!url) return
+    let live = true
+    measureRack(url).then(geo => { if (live) setState({ url, geo }) })
+    return () => { live = false }
+  }, [url])
+  if (!url) return null
+  if (state?.url === url) return state.geo && state.geo.bars.length >= rack.rows ? { url, geo: state.geo } : null
+  // still loading: the regular rack's shape avoids a jump for the common case
+  return id === REGULAR_RACK_ID ? { url, geo: DEFAULT_RACK_GEO } : null
+}
+
+function RoomRackView(props: {
+  layout: RackLayout
+  isNewMiner: (m: OwnedMiner) => boolean
+  bpCountedIds: Set<string>
+  imageFor: (m: OwnedMiner) => string[]
+  selected: OwnedMiner | null
+  onMinerClick: (m: OwnedMiner) => void
+  onSpotClick: (row: number) => void
+  onRemoveRack: () => void
+}) {
+  const pic = useRackGeo(props.layout.rack)
+  const [broken, setBroken] = useState(false)
+  if (!pic || broken) return <CssRackView {...props} />
+  const { layout, isNewMiner, bpCountedIds, imageFor, selected, onMinerClick, onSpotClick, onRemoveRack } = props
+  const { rack, rows } = layout
+  const { geo, url } = pic
+  const pitch = geo.bars.length > 1 ? geo.bars[1] - geo.bars[0] : 23
+  const padX = 3
+  const padTop = Math.max(0, pitch - geo.bars[0]) + 6 // room for the top miner above the rack
+  const widthU = geo.w + padX * 2
+  const heightU = padTop + geo.h
+  // everything below is in "u" = one rack-picture pixel, scaled so the rack fills the column
+  const U = (n: number) => `calc(var(--u) * ${n})`
+  // a 2-cell miner is ~80% of the shelf width, as in the game, so it fits between shelves
+  const minerScale = (geo.w * 0.8) / MINER_CANVAS.twoCellW // miner pixels → rack pixels
+  const cellW = geo.w / 2
+
+  return (
+    <div
+      className="group/rack w-full max-w-[150px] min-w-0"
+      style={{ containerType: 'inline-size' }}
+      title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · new rack for an empty slot' : ''}`}
+    >
+      <div className="relative" style={{ '--u': `calc(100cqw / ${widthU})`, height: U(heightU) } as CSSProperties}>
+        <img
+          src={url} alt="" draggable={false} onError={() => setBroken(true)}
+          className="absolute max-w-none pointer-events-none select-none [image-rendering:pixelated]"
+          style={{ left: U(padX - geo.x0), top: U(padTop), height: U(geo.h) }}
+        />
+        {rack.bonus > 0 && (
+          <span className="absolute z-20 px-1 rounded bg-purple-500 text-[8px] font-bold text-white leading-[12px]" style={{ left: 0, top: U(padTop - 4) }}>+{rack.bonus}%</span>
+        )}
+        <button
+          type="button"
+          onClick={onRemoveRack}
+          title="Remove this rack (its miners go back to inventory)"
+          aria-label={`Remove ${rack.name}`}
+          className="absolute z-30 right-0 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity"
+          style={{ top: U(Math.max(0, padTop - 6)) }}
+        >
+          <X className="h-2.5 w-2.5" />
+        </button>
+
+        {rows.map((row, i) => {
+          const barTop = padTop + geo.bars[i]
+          const slotTop = barTop - pitch
+          let cell = 0
+          const free = 2 - cellsOf(row)
+          const fits = !!selected && !row.some(m => m.uid === selected.uid) && Math.min(2, selected.cells) <= free
+          return (
+            <div key={i} className="contents">
+              {row.map(m => {
+                const cells = Math.min(2, m.cells)
+                const left = padX + cell * cellW
+                cell += cells
+                const isNew = isNewMiner(m)
+                const isSel = selected?.uid === m.uid
+                const badge = m.level != null ? LEVEL_BADGE[m.level] : null
+                // corner of the miner picture itself (it is narrower than its spot)
+                const inset = (cells * cellW - (cells >= 2 ? 0.8 : 0.4) * geo.w) / 2
+                return (
+                  <button
+                    key={m.uid}
+                    type="button"
+                    onClick={() => onMinerClick(m)}
+                    title={minerTitle(m, bpCountedIds.has(m.uid), isNew)}
+                    aria-pressed={isSel}
+                    className={cn(
+                      'absolute rounded-md transition-shadow',
+                      isNew && 'bg-purple-500/10 ring-1 ring-purple-400/60',
+                      isSel ? 'z-10 ring-2 ring-fuchsia-300 bg-fuchsia-400/15' : 'hover:ring-1 hover:ring-slate-300/50',
+                    )}
+                    style={{ left: U(left), top: U(slotTop), width: U(cells * cellW), height: U(pitch) }}
+                  >
+                    <MinerSprite
+                      urls={imageFor(m)} name={m.name}
+                      style={{
+                        width: U(MINER_CANVAS.w * minerScale),
+                        height: U(MINER_CANVAS.h * minerScale),
+                        top: U(pitch + 1 - MINER_CANVAS.foot * minerScale),
+                      }}
+                    />
+                    {badge && (
+                      <span className={cn('absolute z-10 px-1 rounded-[3px] text-[8px] font-bold leading-[12px] shadow', badge.cls)} style={{ left: U(inset - 1), top: U(0) }}>
+                        {badge.label}
+                      </span>
+                    )}
+                    {isNew && (
+                      <span className="absolute z-10 px-1 rounded-[3px] bg-purple-500 text-[7px] font-bold uppercase leading-[11px] text-white" style={{ right: U(inset - 1), top: U(0) }}>new</span>
+                    )}
+                  </button>
+                )
+              })}
+              {free > 0 && (
+                <button
+                  type="button"
+                  disabled={!fits}
+                  onClick={() => onSpotClick(i)}
+                  aria-label="Place the selected miner here"
+                  className={cn(
+                    'absolute rounded-md transition-colors',
+                    fits ? 'z-10 border border-dashed border-fuchsia-300/80 bg-fuchsia-400/10 hover:bg-fuchsia-400/25 cursor-pointer' : 'cursor-default',
+                  )}
+                  style={{ left: U(padX + (2 - free) * cellW), top: U(slotTop + 2), width: U(free * cellW), height: U(pitch - 3) }}
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-1 text-center">
+        <p className="text-[11px] font-mono text-purple-300 leading-tight">{formatHashrate(layout.rawPower)}</p>
+        <p className="text-[10px] text-slate-500 leading-tight truncate">
+          {rack.name}{rack.assumed && <span className="italic text-fuchsia-300/80"> · new</span>}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** A miner picture at the game's scale, standing on its shelf; falls back to a name tile. */
+function MinerSprite({ urls, name, style }: { urls: string[]; name: string; style: CSSProperties }) {
+  const [i, setI] = useState(0)
+  if (i >= urls.length) {
+    return (
+      <span className="absolute inset-0.5 flex items-center justify-center rounded bg-slate-700/60 border border-slate-600/60">
+        <span className="text-[9px] leading-tight text-slate-200 text-center px-1 line-clamp-2">{name}</span>
+      </span>
+    )
+  }
+  return (
+    <img
+      src={urls[i]} alt={name} loading="lazy" draggable={false}
+      onError={() => setI(n => n + 1)}
+      className="absolute left-1/2 -translate-x-1/2 max-w-none pointer-events-none [image-rendering:pixelated]"
+      style={style}
+    />
   )
 }
 
