@@ -9,7 +9,7 @@ import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
   diffLayouts, formatHashrate, fillerRacks, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
-  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout,
+  type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal,
 } from '../../lib/roomOptimizer'
 import { UsernameFetch } from '../UsernameFetch'
 import type { RcUserLookup } from '../../lib/rcProfile'
@@ -21,6 +21,13 @@ const LS_INV  = 'roller_toolkit_optimizer_inventory'
 const LS_LEAGUE = 'roller_toolkit_optimizer_league'
 const LS_ROOMS = 'roller_toolkit_optimizer_rooms'
 const LS_FILL = 'roller_toolkit_optimizer_fill_racks'
+const LS_GOAL = 'roller_toolkit_optimizer_goal'
+
+const GOALS: { id: OptimizeGoal; label: string; hint: string }[] = [
+  { id: 'raw',   label: 'Raw power', hint: 'Most miner power; BP kept low (duplicates are fine).' },
+  { id: 'bonus', label: 'Bonus %',   hint: 'Most bonus % (BP) from different miners, then the most power.' },
+  { id: 'total', label: 'Total power', hint: 'Just reach the target: the most total power, raw or BP, whichever gets there.' },
+]
 const LS_EXTRA = 'roller_toolkit_optimizer_extra_power'
 const LS_PROFILE_LEAGUE = 'roller_toolkit_optimizer_profile_league'
 const LS_WORK = 'roller_toolkit_simulator_layout'
@@ -311,6 +318,10 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try { const v = JSON.parse(load(LS_ROOMS) || 'null'); return Array.isArray(v) ? v : null } catch { return null }
   })
   const [fillEmpty, setFillEmpty] = useState(() => load(LS_FILL) !== 'false')
+  const [goal, setGoal] = useState<OptimizeGoal>(() => {
+    const g = load(LS_GOAL); return g === 'bonus' || g === 'total' ? g : 'raw'
+  })
+  const [changesOpen, setChangesOpen] = useState(false)
   // Games + temporary power from a username fetch (null when the room was pasted by hand)
   const [extra, setExtra] = useState<ExtraPower | null>(() => {
     try { const v = JSON.parse(load(LS_EXTRA) || 'null'); return v && typeof v.games === 'number' ? v : null } catch { return null }
@@ -330,6 +341,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   useEffect(() => { save(LS_LEAGUE, league) }, [league])
   useEffect(() => { save(LS_ROOMS, activeRoomsPref ? JSON.stringify(activeRoomsPref) : '') }, [activeRoomsPref])
   useEffect(() => { save(LS_FILL, String(fillEmpty)) }, [fillEmpty])
+  useEffect(() => { save(LS_GOAL, goal) }, [goal])
   useEffect(() => { save(LS_EXTRA, extra ? JSON.stringify(extra) : '') }, [extra])
   useEffect(() => { save(LS_PROFILE_LEAGUE, profileLeague ?? '') }, [profileLeague])
   useEffect(() => { save(LS_WORK, saved ? JSON.stringify(saved) : '') }, [saved])
@@ -495,8 +507,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const racks = [...work.racks, ...(fillEmpty ? rooms.flatMap(n => fillerRacks(n, work.racks)) : [])]
     if (racks.length === 0 || input.all.length === 0) return
     setBusy(true); setSelectedUid(null)
-    const job = { id: Date.now(), racks, miners: input.all, capGh, extra: extra ?? undefined }
-    const label = targetLeague ?? 'No limit'
+    const job = { id: Date.now(), racks, miners: input.all, capGh, extra: extra ?? undefined, goal }
+    const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
       setWork(workFromLayout(r, x => !x.rack.assumed || x.rows.some(row => row.length > 0), racks), label)
@@ -505,10 +517,10 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try {
       const worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e) => { worker.terminate(); if (e.data.result) done(e.data.result); else setBusy(false) }
-      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)) }
+      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra, job.goal)) }
       worker.postMessage(job)
     } catch {
-      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra)), 0)
+      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra, job.goal)), 0)
     }
   }
   const resetToRoom = () => { setSaved(null); setSelectedUid(null) }
@@ -649,6 +661,22 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             })}
           </div>
         </div>
+        <div>
+          <p className="text-[11px] font-semibold text-slate-400 mb-1">Optimize for</p>
+          <div role="radiogroup" aria-label="Optimize for" className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-900/60 border border-slate-700/60">
+            {GOALS.map(g => (
+              <button
+                key={g.id} type="button" role="radio" aria-checked={goal === g.id}
+                onClick={() => setGoal(g.id)} title={g.hint}
+                className={cn(
+                  'rounded-md px-1.5 py-1.5 text-xs font-semibold transition-colors',
+                  goal === g.id ? 'bg-purple-500 text-white shadow' : 'text-slate-400 hover:text-white',
+                )}
+              >{g.label}</button>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500 mt-1">{GOALS.find(g => g.id === goal)?.hint}</p>
+        </div>
         <label className="flex items-start gap-2 text-xs text-slate-300 cursor-pointer select-none">
           <input type="checkbox" checked={fillEmpty} onChange={e => setFillEmpty(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
           <span>Use empty rack slots <span className="text-slate-500">(adds Regular Rack 8s where needed; unused ones are dropped)</span></span>
@@ -666,7 +694,22 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
       {changed && (
         <Card padding="sm" className="space-y-3">
-          <h3 className="font-display font-semibold text-white text-sm">Changes vs your room</h3>
+          <button
+            type="button" onClick={() => setChangesOpen(o => !o)} aria-expanded={changesOpen}
+            className="w-full flex items-center gap-2 text-left"
+          >
+            <h3 className="font-display font-semibold text-white text-sm">Changes vs your room</h3>
+            <span className="text-[11px] text-slate-500 truncate">
+              {[
+                moves.place.length && `+${moves.place.reduce((n, l) => n + l.count, 0)} on`,
+                moves.remove.length && `−${moves.remove.reduce((n, l) => n + l.count, 0)} off`,
+                newRacks.length && `${newRacks.length} new rack${newRacks.length > 1 ? 's' : ''}`,
+                removedRacks.length && `${removedRacks.length} rack${removedRacks.length > 1 ? 's' : ''} down`,
+              ].filter(Boolean).join(' · ')}
+            </span>
+            <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', changesOpen && 'rotate-180')} />
+          </button>
+          {changesOpen && <>
           {newRacks.length > 0 && (
             <p className="text-[11px] text-fuchsia-300 flex items-center gap-1.5">
               <Plus className="h-3.5 w-3.5" />Place {newRacks.length} new rack{newRacks.length > 1 ? 's' : ''}{newRacks.every(r => r.name === 'Regular Rack 8') ? ' (Regular Rack 8)' : ''}
@@ -677,6 +720,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           )}
           <MoveList title="Put on racks" tone="in" icon={<ArrowDownToLine className="h-3.5 w-3.5 text-purple-400" />} lines={moves.place} />
           <MoveList title="Take off (to inventory)" tone="out" icon={<ArrowUpFromLine className="h-3.5 w-3.5 text-slate-400" />} lines={moves.remove} />
+          </>}
         </Card>
       )}
 

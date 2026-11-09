@@ -548,11 +548,11 @@ function groupModels(miners: OwnedMiner[]): Model[] {
   return [...map.values()]
 }
 
-/** Shelves sorted for a capped layout: lowest rack bonus first. */
-function cappedShelves(racks: RoomRack[]) {
+/** Shelves for a layout: lowest rack bonus first under a cap, highest first without one. */
+function cappedShelves(racks: RoomRack[], highFirst = false) {
   return racks
     .flatMap(rack => Array.from({ length: rack.rows }, (_, row) => ({ rack, row })))
-    .sort((a, b) => a.rack.bonus - b.rack.bonus)
+    .sort((a, b) => (highFirst ? b.rack.bonus - a.rack.bonus : a.rack.bonus - b.rack.bonus))
 }
 
 /** Turn counts into shelf units (2-cell miners, or 1-cell miners paired strongest-first). */
@@ -596,7 +596,210 @@ function evaluate(models: Model[], counts: number[], shelfBonus: number[]) {
   unitPowers.sort((a, b) => b - a)
   let rackPow = 0
   unitPowers.forEach((p, i) => { rackPow += p * (shelfBonus[i] / 100) })
-  return { raw, total: totalOf(raw, bp, rackPow) }
+  return { raw, bp, total: totalOf(raw, bp, rackPow) }
+}
+
+/**
+ * What the optimizer aims for (always staying under the target league's limit):
+ *  - raw:   most raw miner power, then the lowest BP (duplicates are fine)
+ *  - bonus: most bonus % (BP), then the most total power
+ *  - total: most total power, however it is made up (raw, BP and rack bonus all count)
+ */
+export type OptimizeGoal = 'raw' | 'bonus' | 'total'
+
+interface Score { raw: number; bp: number; total: number }
+const EPS = 1e-6
+function goalBetter(goal: OptimizeGoal, a: Score, b: Score): boolean {
+  if (goal === 'raw') return a.raw > b.raw + EPS || (Math.abs(a.raw - b.raw) <= EPS && a.total < b.total - EPS)
+  if (goal === 'total') return a.total > b.total + EPS || (Math.abs(a.total - b.total) <= EPS && a.raw > b.raw + EPS)
+  return a.bp > b.bp + 1e-9 || (Math.abs(a.bp - b.bp) <= 1e-9 && a.total > b.total + EPS)
+}
+const scoreOf = (l: Layout): Score => ({ raw: l.rawPower, bp: l.bpPercent, total: l.totalPower })
+
+/** Shelf bonuses both ways round: strongest on the lowest-bonus racks, or on the highest. */
+interface ShelfSets { low: number[]; high: number[] }
+
+/** Score counts with whichever shelf order is better for the goal (and stays under the cap). */
+function evalGoal(goal: OptimizeGoal, models: Model[], counts: number[], sh: ShelfSets, cap: number) {
+  const a = evaluate(models, counts, sh.low)
+  if (!a) return null
+  if (goal === 'raw') return a.total <= cap ? { ...a, highFirst: false } : null
+  const b = evaluate(models, counts, sh.high)!
+  const okA = a.total <= cap, okB = b.total <= cap
+  if (okA && okB) return goalBetter(goal, b, a) ? { ...b, highFirst: true } : { ...a, highFirst: false }
+  if (okA) return { ...a, highFirst: false }
+  if (okB) return { ...b, highFirst: true }
+  return null
+}
+
+/** Small-exchange search on miner counts for any goal (add, swap, 1-for-2, 2-for-1, k-for-j). */
+function improveFor(goal: OptimizeGoal, models: Model[], counts: number[], sh: ShelfSets, cap: number): number[] {
+  counts = [...counts]
+  let cur: Score | null = evalGoal(goal, models, counts, sh, cap)
+  if (!cur) return counts
+  const byPowerDesc = models.map((_, i) => i).sort((a, b) => models[b].power - models[a].power)
+  const byBonusDesc = models.map((_, i) => i).sort((a, b) => models[b].bonus - models[a].bonus || models[a].power - models[b].power)
+  const pick = (list: number[], ok: (i: number) => boolean, n: number) => list.filter(ok).slice(0, n)
+  const union = (a: number[], b: number[]) => [...new Set([...a, ...b])]
+
+  for (let iter = 0; iter < 400; iter++) {
+    const canAdd = (i: number) => counts[i] < models[i].copies.length
+    const canRem = (i: number) => counts[i] > 0
+    const addable = goal === 'raw'
+      ? pick(byPowerDesc, canAdd, 40)
+      : union(pick(byPowerDesc, canAdd, 24), pick(byBonusDesc, canAdd, 24))
+    const removable = goal === 'raw'
+      ? pick([...byPowerDesc].reverse(), canRem, 40)
+      : union(pick([...byPowerDesc].reverse(), canRem, 24), pick([...byBonusDesc].reverse(), canRem, 24))
+
+    let best: { counts: number[]; score: Score } | null = null
+    const tweak = (rem: number[], add: number[]) => {
+      const next = [...counts]
+      for (const r of rem) { if (next[r] <= 0) return; next[r]-- }
+      for (const a of add) { if (next[a] >= models[a].copies.length) return; next[a]++ }
+      const e = evalGoal(goal, models, next, sh, cap)
+      if (!e) return
+      if (goalBetter(goal, e, best ? best.score : cur!)) best = { counts: next, score: e }
+    }
+    for (const a of addable) tweak([], [a])
+    for (const r of removable) {
+      tweak([r], [])
+      for (const a of addable) if (a !== r) tweak([r], [a])
+      for (let i = 0; i < addable.length; i++) for (let j = i; j < addable.length; j++) {
+        if (addable[i] !== r && addable[j] !== r) tweak([r], [addable[i], addable[j]])
+      }
+    }
+    for (let i = 0; i < removable.length; i++) for (let j = i; j < removable.length; j++) {
+      for (const a of addable) if (a !== removable[i] && a !== removable[j]) tweak([removable[i], removable[j]], [a])
+    }
+    for (const r of removable) for (const a of addable) {
+      if (a === r) continue
+      for (let k = 1; k <= 4; k++) for (let j = 1; j <= 4; j++) {
+        if (k === 1 && j <= 2) continue
+        tweak(Array(k).fill(r), Array(j).fill(a))
+      }
+    }
+    if (!best) break
+    const b = best as { counts: number[]; score: Score }
+    counts = b.counts
+    cur = b.score
+  }
+  return counts
+}
+
+/** Add copies in the given order while they fit the shelves and the cap. */
+function greedyAdd(goal: OptimizeGoal, models: Model[], counts: number[], order: number[], sh: ShelfSets, cap: number, oneEach: boolean) {
+  for (const i of order) {
+    const limit = oneEach ? Math.min(1, models[i].copies.length) : models[i].copies.length
+    while (counts[i] < limit) {
+      counts[i]++
+      if (!evalGoal(goal, models, counts, sh, cap)) { counts[i]--; break }
+    }
+  }
+  return counts
+}
+
+/**
+ * Exact search for the bonus / total goals, with pruning. Returns null when it
+ * runs out of its node budget (then the exchange-search result stands).
+ */
+function exactForGoal(goal: 'bonus' | 'total', models: Model[], sh: ShelfSets, cap: number, floor: Score | null, nodeBudget = 2_000_000) {
+  const order = models.map((_, i) => i).sort((a, b) => models[b].power - models[a].power)
+  const maxRack = Math.max(0, ...sh.high) / 100
+  const shelves = sh.low.length
+  const sufRaw = new Array(order.length + 1).fill(0)
+  const sufBp = new Array(order.length + 1).fill(0)
+  for (let k = order.length - 1; k >= 0; k--) {
+    const m = models[order[k]]
+    sufRaw[k] = sufRaw[k + 1] + m.power * m.copies.length
+    sufBp[k] = sufBp[k + 1] + m.bonus
+  }
+  const counts = models.map(() => 0)
+  let best: { counts: number[]; score: Score; highFirst: boolean } | null = null
+  let ref: Score | null = floor
+  let nodes = 0, aborted = false
+
+  const dfs = (k: number, raw: number, bp: number, units2: number, ones: number) => {
+    if (aborted) return
+    if (++nodes > nodeBudget) { aborted = true; return }
+    if (ref) {
+      // optimistic bound: everything left added, all on the best rack, but never above the cap
+      const ubRaw = raw + sufRaw[k], ubBp = bp + sufBp[k]
+      const ub = { raw: ubRaw, bp: ubBp, total: Math.min(cap, totalOf(ubRaw, ubBp, ubRaw * maxRack)) }
+      if (!goalBetter(goal, ub, ref) && !(goal === 'total' && Math.abs(ub.total - ref.total) <= EPS && ub.raw > ref.raw + EPS)) return
+    }
+    if (k === order.length) {
+      const e = evalGoal(goal, models, counts, sh, cap)
+      if (e && (!ref || goalBetter(goal, e, ref))) { best = { counts: [...counts], score: e, highFirst: e.highFirst }; ref = e }
+      return
+    }
+    const i = order[k], m = models[i]
+    for (let c = m.copies.length; c >= 0; c--) {
+      const nRaw = raw + c * m.power
+      const nBp = bp + (c > 0 ? m.bonus : 0)
+      const nUnits2 = units2 + (m.cells >= 2 ? c : 0)
+      const nOnes = ones + (m.cells < 2 ? c : 0)
+      if (nUnits2 + Math.ceil(nOnes / 2) > shelves) continue
+      if (totalOf(nRaw, nBp, 0) > cap) continue // rack bonus only adds to this
+      counts[i] = c
+      dfs(k + 1, nRaw, nBp, nUnits2, nOnes)
+      counts[i] = 0
+      if (aborted) return
+    }
+  }
+  dfs(0, 0, 0, 0, 0)
+  return aborted ? null : best as { counts: number[]; score: Score; highFirst: boolean } | null
+}
+
+const countsToMiners = (models: Model[], counts: number[]) => {
+  const chosen: OwnedMiner[] = []
+  models.forEach((m, i) => { for (let c = 0; c < counts[i]; c++) chosen.push(m.copies[c]) })
+  return chosen
+}
+
+function countsFrom(models: Model[], chosen: OwnedMiner[]) {
+  const index = new Map(models.map((m, i) => [`${m.key}|${m.cells}`, i]))
+  const counts = models.map(() => 0)
+  for (const m of chosen) {
+    const i = index.get(`${m.key}|${Math.min(2, m.cells)}`)
+    if (i != null && counts[i] < models[i].copies.length) counts[i]++
+  }
+  return counts
+}
+
+/** Most bonus % or most total power, under the cap (Infinity = no limit). */
+function optimizeForGoal(goal: 'bonus' | 'total', racks: RoomRack[], miners: OwnedMiner[], capGh: number, rawBest: Layout): Layout {
+  const models = groupModels(miners)
+  const sh: ShelfSets = {
+    low: cappedShelves(racks, false).map(s => s.rack.bonus),
+    high: cappedShelves(racks, true).map(s => s.rack.bonus),
+  }
+  const byPower = models.map((_, i) => i).sort((a, b) => models[b].power - models[a].power)
+  const starts: number[][] = []
+
+  // start 1: the best raw-power layout
+  starts.push(countsFrom(models, rawBest.placed))
+  // start 2: one of every BP miner (most BP per cell first), then the strongest that still fit
+  const byBpPerCell = models.map((_, i) => i).filter(i => models[i].bonus > 0)
+    .sort((a, b) => models[b].bonus / models[b].cells - models[a].bonus / models[a].cells || models[a].power - models[b].power)
+  const s2 = greedyAdd(goal, models, models.map(() => 0), byBpPerCell, sh, capGh, true)
+  starts.push(greedyAdd(goal, models, s2, byPower, sh, capGh, false))
+  // start 3 (total): strongest first, then BP miners
+  if (goal === 'total') starts.push(greedyAdd(goal, models, models.map(() => 0), byPower, sh, capGh, false))
+
+  let best: { counts: number[]; score: Score; highFirst: boolean } | null = null
+  for (const st of starts) {
+    if (!evalGoal(goal, models, st, sh, capGh)) continue
+    const c = improveFor(goal, models, st, sh, capGh)
+    const e = evalGoal(goal, models, c, sh, capGh)
+    if (e && (!best || goalBetter(goal, e, best.score))) best = { counts: c, score: e, highFirst: e.highFirst }
+  }
+  // exact search when the inventory is small enough
+  const exact = exactForGoal(goal, models, sh, capGh, best?.score ?? null)
+  if (exact && (!best || goalBetter(goal, exact.score, best.score))) best = exact
+  if (!best) return rawBest
+  const l = layoutCapped(racks, countsToMiners(models, best.counts), miners, best.highFirst)
+  return l.totalPower <= capGh && goalBetter(goal, scoreOf(l), scoreOf(rawBest)) ? l : rawBest
 }
 
 /**
@@ -656,7 +859,7 @@ function improveCapped(racks: RoomRack[], miners: OwnedMiner[], start: OwnedMine
     if (!best) break
     const b = best as { counts: number[]; raw: number; total: number }
     counts.splice(0, counts.length, ...b.counts)
-    cur = { raw: b.raw, total: b.total }
+    cur = { ...cur, raw: b.raw, total: b.total }
   }
 
   const chosen: OwnedMiner[] = []
@@ -718,12 +921,12 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
   return chosen
 }
 
-/** Lay out a chosen set of miners for a capped league (strongest on lowest-bonus racks). */
-function layoutCapped(racks: RoomRack[], chosen: OwnedMiner[], all: OwnedMiner[]): Layout {
+/** Lay out a chosen set of miners: strongest on the lowest-bonus racks (or highest, with highFirst). */
+function layoutCapped(racks: RoomRack[], chosen: OwnedMiner[], all: OwnedMiner[], highFirst = false): Layout {
   const models = groupModels(chosen)
   const counts = models.map(m => m.copies.length)
   const units = unitsFor(models, counts)
-  const shelves = cappedShelves(racks)
+  const shelves = cappedShelves(racks, highFirst)
   const rowsByRack = new Map(racks.map(r => [r.id, emptyRows(r)]))
   shelves.forEach((s, i) => { if (units[i]) rowsByRack.get(s.rack.id)![s.row] = units[i].miners })
   return buildLayout(racks, rowsByRack, all)
@@ -752,7 +955,7 @@ export interface OptimizeResult extends Layout {
  */
 export function optimizeLayout(
   racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity,
-  extra: ExtraPower = { games: 0, flat: 0 },
+  extra: ExtraPower = { games: 0, flat: 0 }, goal: OptimizeGoal = 'raw',
 ): OptimizeResult {
   EXTRA = extra
   const finish = (l: Layout): OptimizeResult => {
@@ -767,8 +970,15 @@ export function optimizeLayout(
     return { ...l, heldBackForBp: [...held.values()], freeCells: totalCells - usedCells, capGh }
   }
 
+  const rawBest = bestRawLayout(racks, miners, capGh)
+  if (goal === 'raw') return finish(rawBest)
+  return finish(optimizeForGoal(goal, racks, miners, capGh, rawBest))
+}
+
+/** Most raw power under the cap, then the lowest BP. */
+function bestRawLayout(racks: RoomRack[], miners: OwnedMiner[], capGh: number): Layout {
   const unlimited = maxRawLayout(racks, miners, miners)
-  if (!Number.isFinite(capGh) || unlimited.totalPower <= capGh) return finish(unlimited)
+  if (!Number.isFinite(capGh) || unlimited.totalPower <= capGh) return unlimited
 
   const bpKeys = [...new Set(miners.filter(m => m.bonus > 0).map(m => m.key))]
   const excluded = new Set<string>()
@@ -798,7 +1008,7 @@ export function optimizeLayout(
     const ex = layoutCapped(racks, exact, miners)
     if (ex.totalPower <= capGh && better(ex, best)) best = ex
   }
-  return finish(best)
+  return best
 }
 
 export interface MoveLine { name: string; power: number; cells: number; bonus: number; count: number }
