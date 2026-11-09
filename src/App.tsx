@@ -7,7 +7,7 @@ import { PageLoader }   from './components/ui/Spinner'
 
 const Dashboard          = lazy(() => import('./pages/Dashboard'))
 const EarningsCalculator = lazy(() => import('./pages/EarningsCalculator'))
-const PartsCalculator    = lazy(() => import('./pages/PartsCalculator'))
+const Merge              = lazy(() => import('./pages/Merge'))
 const RoomSimulator      = lazy(() => import('./pages/RoomSimulator'))
 const MinerSearch        = lazy(() => import('./pages/MinerSearch'))
 const AdminLogin         = lazy(() => import('./pages/admin/AdminLogin'))
@@ -38,7 +38,8 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/"          element={<Dashboard />}          />
               <Route path="/earnings"  element={<EarningsCalculator />} />
-              <Route path="/parts"     element={<PartsCalculator />}    />
+              <Route path="/merge"     element={<Merge />}              />
+              <Route path="/parts"     element={<Navigate to="/merge" replace />} />
               <Route path="/simulator" element={<RoomSimulator />}      />
               <Route path="/miners"    element={<MinerSearch />}        />
             </Route>

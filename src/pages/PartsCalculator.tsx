@@ -381,7 +381,7 @@ export default function PartsCalculator() {
               <Wrench className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight">Parts & Crafting Optimizer</h1>
+              <h1 className="text-2xl font-bold text-white tracking-tight">Parts Merge Optimizer</h1>
               <p className="text-xs text-slate-400 mt-0.5">
                 Calculate the absolute cheapest way to acquire legendary and epic parts under accurate Forge discounting.
               </p>

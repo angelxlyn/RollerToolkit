@@ -12,7 +12,7 @@ export const APP_VERSION = '2.0.0'
 export const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/' },
   { id: 'earnings', label: 'Earnings Calculator', path: '/earnings' },
-  { id: 'parts', label: 'Parts & Crafting', path: '/parts' },
+  { id: 'parts', label: 'Merge', path: '/merge' },
   { id: 'simulator', label: 'Room Simulator', path: '/simulator' },
   { id: 'miners', label: 'Miner Search', path: '/miners' },
 ] as const

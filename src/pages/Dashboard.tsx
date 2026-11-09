@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Calculator,
-  Wrench,
+  Merge,
   Monitor,
   Search,
   Youtube,
@@ -37,10 +37,10 @@ const TOOLS = [
   },
   {
     id: 'parts',
-    path: '/parts',
-    icon: Wrench,
-    label: 'Parts & Crafting',
-    description: 'Find the cheapest path to upgrade your parts — craft vs. buy analysis with real marketplace prices.',
+    path: '/merge',
+    icon: Merge,
+    label: 'Merge',
+    description: 'Find the cheapest way to merge parts up a rarity — craft vs. buy with real marketplace prices. Miner merging is coming soon.',
     color: 'text-blue-400',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/20',
