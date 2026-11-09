@@ -46,6 +46,7 @@ export interface RoomRack {
   imageId?: string       // rack model id, for the rack picture
   room?: number          // 1-based room number the rack sits in
   assumed?: boolean      // placeholder rack filling an empty slot (not owned)
+  pos?: { x: number; y: number } // spot in the room grid (x = column, y = row), from the room data
 }
 
 export interface ParseResult {
@@ -61,8 +62,51 @@ export const ROOM_RACK_SLOTS: Record<number, number> = { 1: 12, 2: 18, 3: 18, 4:
 export const ROOM_NUMBERS = [1, 2, 3, 4]
 
 /** A Regular Rack 8 used to fill an empty rack slot. */
-export function placeholderRack(room: number, slot: number): RoomRack {
-  return { id: `room${room}_slot${slot}`, name: 'Regular Rack 8', rows: 4, bonus: 0, room, assumed: true }
+export function placeholderRack(room: number, slot: number, pos?: { x: number; y: number }): RoomRack {
+  return {
+    id: pos ? `room${room}_at${pos.x}_${pos.y}` : `room${room}_slot${slot}`,
+    name: 'Regular Rack 8', rows: 4, bonus: 0, room, assumed: true, pos,
+  }
+}
+
+/** Rack grid of a room, as in the game: 3 rows; room 1 is 4 racks wide, rooms 2-4 are 6 wide. */
+export const ROOM_GRID_ROWS = 3
+export const roomGridCols = (room: number) => Math.round((ROOM_RACK_SLOTS[room] ?? 18) / ROOM_GRID_ROWS)
+
+/**
+ * Where each rack of a room is drawn. Racks keep their spot from the room data;
+ * racks without one (or with a clashing one) take the first free spot, row by row.
+ */
+export function rackPositions(room: number, racks: RoomRack[]): Map<string, { x: number; y: number }> {
+  const cols = roomGridCols(room)
+  const out = new Map<string, { x: number; y: number }>()
+  const used = new Set<string>()
+  const here = racks.filter(r => (r.room ?? 1) === room)
+  for (const r of here) {
+    const p = r.pos
+    if (p && p.x >= 0 && p.x < cols && p.y >= 0 && p.y < ROOM_GRID_ROWS && !used.has(`${p.x},${p.y}`)) {
+      used.add(`${p.x},${p.y}`); out.set(r.id, p)
+    }
+  }
+  for (const r of here) {
+    if (out.has(r.id)) continue
+    const spot = freeSpotsFrom(cols, used)[0]
+    if (!spot) break
+    used.add(`${spot.x},${spot.y}`); out.set(r.id, spot)
+  }
+  return out
+}
+
+function freeSpotsFrom(cols: number, used: Set<string>) {
+  const out: { x: number; y: number }[] = []
+  for (let y = 0; y < ROOM_GRID_ROWS; y++) for (let x = 0; x < cols; x++) if (!used.has(`${x},${y}`)) out.push({ x, y })
+  return out
+}
+
+/** Empty rack spots of a room, row by row. */
+export function freeRackSpots(room: number, racks: RoomRack[]) {
+  const used = new Set([...rackPositions(room, racks).values()].map(p => `${p.x},${p.y}`))
+  return freeSpotsFrom(roomGridCols(room), used)
 }
 
 /** Stable ids per paste ("r0", "r1"… for the room, "i0"… for inventory), so a saved layout still matches after a reload. */
@@ -136,6 +180,9 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
       imageId: r.rack_id ? String(r.rack_id) : undefined,
       room: roomNumberById.get(String(r.placement?.user_room_id))
         ?? (Number.isFinite(Number(r.placement?.room_level)) ? Number(r.placement.room_level) + 1 : 1),
+      pos: Number.isFinite(Number(r.placement?.x)) && Number.isFinite(Number(r.placement?.y))
+        ? { x: Number(r.placement.x), y: Number(r.placement.y) }
+        : undefined,
     }
   })
 
@@ -316,14 +363,10 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 export interface ExtraPower { games: number; flat: number }
 /** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
 export function fillerRacks(room: number, existing: RoomRack[]): RoomRack[] {
-  const inRoom = existing.filter(r => (r.room ?? 1) === room).length
   const taken = new Set(existing.map(r => r.id))
-  const out: RoomRack[] = []
-  for (let slot = 0; out.length < ROOM_RACK_SLOTS[room] - inRoom; slot++) {
-    const r = placeholderRack(room, slot)
-    if (!taken.has(r.id)) out.push(r)
-  }
-  return out
+  return freeRackSpots(room, existing)
+    .map((pos, i) => placeholderRack(room, i, pos))
+    .filter(r => !taken.has(r.id))
 }
 
 let EXTRA: ExtraPower = { games: 0, flat: 0 }

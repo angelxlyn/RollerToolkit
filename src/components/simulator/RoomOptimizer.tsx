@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
-  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Warehouse,
+  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap,
 } from 'lucide-react'
 import { Card }   from '../ui/Card'
 import { Button } from '../ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
-  diffLayouts, formatHashrate, fillerRacks, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS,
+  diffLayouts, formatHashrate, fillerRacks, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout,
 } from '../../lib/roomOptimizer'
 import { UsernameFetch } from '../UsernameFetch'
 import type { RcUserLookup } from '../../lib/rcProfile'
-import { LEAGUE_RANGES, leagueMaxGh, leagueForPower } from '../../constants'
+import { LEAGUE_RANGES, LEAGUE_IMAGES, leagueMaxGh, leagueForPower } from '../../constants'
 import type { Miner, Rack } from '../../types'
 
 const LS_ROOM = 'roller_toolkit_optimizer_room'
@@ -24,6 +24,7 @@ const LS_FILL = 'roller_toolkit_optimizer_fill_racks'
 const LS_EXTRA = 'roller_toolkit_optimizer_extra_power'
 const LS_PROFILE_LEAGUE = 'roller_toolkit_optimizer_profile_league'
 const LS_WORK = 'roller_toolkit_simulator_layout'
+const LS_VIEW_ROOM = 'roller_toolkit_simulator_view_room'
 
 /** '' = stay in the current league, 'none' = no limit, otherwise a league name */
 type LeagueChoice = string
@@ -93,16 +94,6 @@ function HowTo({ title, children }: { title: string; children: ReactNode }) {
       </summary>
       <ol className="mt-1.5 ml-5 list-decimal space-y-1 text-xs text-slate-400">{children}</ol>
     </details>
-  )
-}
-
-function Stat({ label, value, sub, accent, tone }: { label: string; value: string; sub?: ReactNode; accent?: boolean; tone?: 'up' | 'down' }) {
-  return (
-    <div className={cn('rounded-xl px-3 py-2.5 border', accent ? 'bg-purple-500/10 border-purple-500/30' : 'bg-slate-800/40 border-slate-700/50')}>
-      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
-      <p className={cn('font-display font-bold text-lg leading-tight mt-0.5', accent ? 'text-purple-300' : 'text-white')}>{value}</p>
-      {sub && <p className={cn('text-[11px] mt-0.5', tone === 'up' ? 'text-emerald-400' : tone === 'down' ? 'text-red-400' : 'text-slate-400')}>{sub}</p>}
-    </div>
   )
 }
 
@@ -243,7 +234,8 @@ function RoomRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, on
 
 const CELL_CHOICES = [4, 6, 8, 10, 12]
 
-function AddRackTile({ onAdd }: { onAdd: (cells: number, bonus: number) => void }) {
+/** An empty spot in the room. Click it to put a rack there. */
+function EmptyRackSlot({ onAdd, style }: { onAdd: (cells: number, bonus: number) => void; style?: CSSProperties }) {
   const [open, setOpen] = useState(false)
   const [cells, setCells] = useState(8)
   const [bonus, setBonus] = useState('0')
@@ -251,15 +243,19 @@ function AddRackTile({ onAdd }: { onAdd: (cells: number, bonus: number) => void 
     return (
       <button
         type="button"
+        style={style}
         onClick={() => setOpen(true)}
-        className="w-full max-w-[150px] min-h-[120px] rounded-xl border-2 border-dashed border-slate-700 text-slate-500 hover:text-purple-300 hover:border-purple-500/60 flex flex-col items-center justify-center gap-1 text-xs"
+        title="Empty rack spot: click to add a rack"
+        className="group/slot w-full max-w-[150px] min-h-[150px] h-full rounded-lg border border-dashed border-slate-700/60 bg-black/10 text-slate-600 hover:text-purple-300 hover:border-purple-500/60 hover:bg-purple-500/5 flex flex-col items-center justify-center gap-1 text-[11px] transition-colors"
       >
-        <Plus className="h-5 w-5" />Add rack
+        <Plus className="h-5 w-5 opacity-40 group-hover/slot:opacity-100" />
+        <span className="opacity-0 group-hover/slot:opacity-100">Add rack</span>
       </button>
     )
   }
   return (
-    <div className="w-full max-w-[150px] rounded-xl border border-purple-500/40 bg-slate-900/70 p-2.5 space-y-2 text-xs">
+    <div style={style} className="w-full max-w-[150px] self-start rounded-xl border border-purple-500/40 bg-slate-900/90 p-2.5 space-y-2 text-xs">
+      <p className="text-[11px] font-semibold text-slate-300">New rack</p>
       <label className="flex items-center justify-between gap-2 text-slate-400">
         Cells
         <select value={cells} onChange={e => setCells(+e.target.value)} className="bg-[#0f0b17] border border-slate-700 rounded-md px-1 py-0.5 text-white">
@@ -327,6 +323,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const [pasteOpen, setPasteOpen] = useState(() => !(load(LS_ROOM) || load(LS_INV)))
   const [selectedUid, setSelectedUid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [viewRoomPref, setViewRoom] = useState<number>(() => Number(load(LS_VIEW_ROOM)) || 1)
 
   useEffect(() => { save(LS_ROOM, roomText) }, [roomText])
   useEffect(() => { save(LS_INV, invText) }, [invText])
@@ -336,6 +333,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   useEffect(() => { save(LS_EXTRA, extra ? JSON.stringify(extra) : '') }, [extra])
   useEffect(() => { save(LS_PROFILE_LEAGUE, profileLeague ?? '') }, [profileLeague])
   useEffect(() => { save(LS_WORK, saved ? JSON.stringify(saved) : '') }, [saved])
+  useEffect(() => { save(LS_VIEW_ROOM, String(viewRoomPref)) }, [viewRoomPref])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedUid(null) }
     window.addEventListener('keydown', onKey)
@@ -389,6 +387,9 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     () => [...(activeRoomsPref ?? input.room.ownedRooms ?? [1])].sort((a, b) => a - b),
     [activeRoomsPref, input.room.ownedRooms],
   )
+
+  // Only one room is shown at a time, like the game
+  const viewRoom = rooms.includes(viewRoomPref) ? viewRoomPref : rooms[0] ?? 1
 
   /** Your room as it is now, limited to the rooms that are turned on. */
   const baseline = useMemo((): Work => {
@@ -458,11 +459,11 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const rows = { ...work.rows }; delete rows[id]
     setWork({ racks: work.racks.filter(r => r.id !== id), rows })
   }
-  const addRack = (room: number, cells: number, bonus: number) => {
+  const addRack = (room: number, cells: number, bonus: number, pos: { x: number; y: number }) => {
     const rack: RoomRack = {
       id: `added_${room}_${Date.now()}`,
       name: cells === 8 && bonus === 0 ? 'Regular Rack 8' : `Rack ${cells}${bonus ? ` +${bonus}%` : ''}`,
-      rows: cells / 2, bonus, room,
+      rows: cells / 2, bonus, room, pos,
     }
     // keep each room's racks together, in room order
     const at = work.racks.findIndex(r => (r.room ?? 1) > room)
@@ -473,6 +474,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const on = rooms.includes(n)
     const nextRooms = on ? rooms.filter(x => x !== n) : [...rooms, n].sort((a, b) => a - b)
     setActiveRooms(nextRooms)
+    if (!on) setViewRoom(n) // show the room you just turned on
     if (on) {
       // the room's miners go back to inventory
       const racks = work.racks.filter(r => (r.room ?? 1) !== n)
@@ -599,21 +601,6 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const panel = (
     <aside className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto space-y-4 lg:pr-1">
       <Card padding="sm" className="space-y-3">
-        <div className="grid grid-cols-2 gap-2">
-          <Stat
-            label="Raw power" accent value={formatHashrate(layout.rawPower)}
-            sub={changed ? `${gain >= 0 ? '+' : '−'}${formatHashrate(Math.abs(gain))} vs your room` : 'your room'}
-            tone={changed ? (gain > 0 ? 'up' : gain < 0 ? 'down' : undefined) : undefined}
-          />
-          <Stat label="BP (placed)" value={`${layout.bpPercent.toFixed(2)}%`} sub={changed ? `now ${input.original.bpPercent.toFixed(2)}%` : undefined} />
-          <div className="col-span-2">
-            <Stat
-              label="Total power" value={formatHashrate(layout.totalPower)}
-              sub={<>{changed ? leagueForPower(layout.totalPower) : currentLeague ?? leagueForPower(layout.totalPower)}{extra ? ` · incl. games ${formatHashrate(extra.games)}` : ''}</>}
-            />
-          </div>
-        </div>
-
         <label className="block">
           <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
           <select
@@ -643,7 +630,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
         )}
 
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 mb-1">Rooms</p>
+          <p className="text-[11px] font-semibold text-slate-400 mb-1">Rooms you have <span className="font-normal text-slate-500">(click to turn on/off)</span></p>
           <div className="flex gap-1.5">
             {ROOM_NUMBERS.map(n => {
               const on = rooms.includes(n)
@@ -741,12 +728,75 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     </aside>
   )
 
+  const roomLeague = changed ? leagueForPower(layout.totalPower) : (currentLeague ?? leagueForPower(layout.totalPower))
+  const leagueImage = (LEAGUE_IMAGES as Record<string, string>)[roomLeague.toUpperCase()]
+  const cols = roomGridCols(viewRoom)
+  const viewRacks = layout.racks.filter(r => (r.rack.room ?? 1) === viewRoom)
+  const positions = rackPositions(viewRoom, work.racks)
+  const rackAt = new Map(viewRacks.map(r => {
+    const p = positions.get(r.rack.id)
+    return [p ? `${p.x},${p.y}` : r.rack.id, r] as const
+  }))
+  const roomPower = (n: number) => layout.racks.filter(r => (r.rack.room ?? 1) === n).reduce((sum, r) => sum + r.rawPower, 0)
+
   const roomCard = (
-    <Card padding="sm" className="lg:col-start-1 overflow-x-auto min-w-0">
-      <div className="flex items-center gap-2 mb-1 flex-wrap">
-        <Warehouse className="h-4 w-4 text-purple-400" />
-        <h3 className="font-display font-semibold text-white">Room</h3>
-        <span className="text-xs text-slate-500">Click a miner to move or remove it · <span className="text-purple-300">new</span> = from inventory · hover for details</span>
+    <Card padding="none" className="lg:col-start-1 lg:row-start-2 min-w-0 overflow-hidden">
+      {/* My power (like the top of the game screen) */}
+      <div className="p-3 sm:p-4 border-b border-slate-700/50 bg-gradient-to-r from-[#1c1733] via-[#16122a] to-[#120e20]">
+        <div className="inline-flex max-w-full items-center gap-3 rounded-xl border border-cyan-400/40 bg-[#1f2038]/90 pl-2 pr-4 py-2 shadow-[0_0_16px_rgba(34,211,238,0.12)]">
+          <div className="h-12 w-12 shrink-0 flex items-center justify-center">
+            {leagueImage
+              ? <img src={leagueImage} alt={roomLeague} title={roomLeague} className="max-h-full max-w-full [image-rendering:pixelated]" />
+              : <Zap className="h-7 w-7 text-purple-300" />}
+          </div>
+          <div className="min-w-0">
+            <p className="font-display font-bold text-sm tracking-wider uppercase text-purple-200">My power</p>
+            <p className="text-sm text-slate-300 whitespace-nowrap">
+              Total: <b className="text-white">{formatHashrate(layout.totalPower)}</b>
+              <span className="text-slate-600 mx-1.5">|</span>
+              Bonus: <b className="text-white">+{layout.bpPercent.toFixed(2)}%</b>
+            </p>
+            <p className="text-[11px] text-slate-400 truncate">
+              Miners {formatHashrate(layout.rawPower)}
+              {changed && gain !== 0 && (
+                <span className={gain > 0 ? 'text-emerald-400' : 'text-red-400'}> ({gain > 0 ? '+' : '−'}{formatHashrate(Math.abs(gain))} vs your room)</span>
+              )}
+              {' · '}{roomLeague}
+              {extra ? ` · games ${formatHashrate(extra.games)}` : ''}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Room numbers */}
+      <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-[#151126]">
+        <span className="font-display font-semibold text-slate-400 mr-1">Rooms:</span>
+        <div role="tablist" aria-label="Rooms" className="flex gap-2">
+          {ROOM_NUMBERS.map(n => {
+            const on = rooms.includes(n)
+            const active = on && n === viewRoom
+            return (
+              <button
+                key={n} type="button" role="tab" aria-selected={active} disabled={!on}
+                onClick={() => { setViewRoom(n); setSelectedUid(null) }}
+                title={on ? `Room ${n} · ${formatHashrate(roomPower(n))}` : `Room ${n} is off. Turn it on in the panel.`}
+                className={cn(
+                  'h-10 w-11 rounded-lg border-2 font-display font-bold text-base transition-all',
+                  active
+                    ? 'bg-slate-600/70 border-slate-300/70 text-white shadow-[inset_0_-3px_0_rgba(0,0,0,0.35)]'
+                    : on
+                      ? 'bg-slate-800/60 border-slate-600 text-slate-300 hover:border-slate-400 hover:text-white'
+                      : 'bg-slate-900/40 border-slate-800 text-slate-700 cursor-not-allowed',
+                )}
+              >{n}</button>
+            )
+          })}
+        </div>
+        {rooms.length > 0 && (
+          <span className="ml-auto text-xs text-slate-500">
+            {viewRacks.length}/{ROOM_RACK_SLOTS[viewRoom]} racks · <span className="font-mono text-purple-300">{formatHashrate(roomPower(viewRoom))}</span>
+          </span>
+        )}
       </div>
 
       {selected && (
@@ -762,50 +812,55 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
         </div>
       )}
 
-      {!hasData ? (
-        <p className="text-sm text-slate-400 py-8 text-center">Fetch or paste your room and inventory to start.</p>
-      ) : (
-        <div className="space-y-8 mt-4">
-          {rooms.map(n => {
-            const racksHere = layout.racks.filter(r => (r.rack.room ?? 1) === n)
-            const raw = racksHere.reduce((sum, r) => sum + r.rawPower, 0)
-            return (
-              <section key={n}>
-                <div className="flex items-baseline gap-3 mb-3 border-b border-slate-700/50 pb-2">
-                  <h4 className="font-display font-bold text-white">Room {n}</h4>
-                  <span className="text-xs text-slate-500">{racksHere.length}/{ROOM_RACK_SLOTS[n]} racks</span>
-                  <span className="ml-auto text-xs font-mono text-purple-300">{formatHashrate(raw)}</span>
-                </div>
-                <div
-                  // same grid as the game: room 1 is 4 racks wide, rooms 2-4 are 6 wide (3 rows); racks shrink to fit
-                  className="grid grid-cols-2 sm:grid-cols-3 md:[grid-template-columns:repeat(var(--cols),minmax(104px,150px))] gap-x-4 gap-y-6 pt-2"
-                  style={{ '--cols': ROOM_RACK_SLOTS[n] / 3 } as CSSProperties}
-                >
-                  {racksHere.map(r => (
+      {/* The room */}
+      <div className="p-3 sm:p-5 overflow-x-auto bg-[radial-gradient(ellipse_at_top,rgba(124,58,237,0.10),transparent_60%)]">
+        {!hasData ? (
+          <p className="text-sm text-slate-400 py-10 text-center">Fetch or paste your room and inventory to start.</p>
+        ) : rooms.length === 0 ? (
+          <p className="text-sm text-slate-400 py-10 text-center">Turn on at least one room in the panel.</p>
+        ) : (
+          <>
+            <p className="text-[11px] text-slate-500 mb-4">
+              Click a miner to move or remove it · <span className="text-purple-300">new</span> = from inventory · click an empty spot to add a rack · hover for details
+            </p>
+            <div
+              className="grid gap-x-3 sm:gap-x-4 gap-y-5 w-full mx-auto items-start justify-items-center"
+              // the game's rack grid: 3 rows, 4 racks wide in room 1 and 6 wide in rooms 2-4; racks shrink to fit
+              style={{
+                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                maxWidth: cols * 150 + (cols - 1) * 16,
+                minWidth: cols * 92 + (cols - 1) * 12,
+              }}
+            >
+              {Array.from({ length: ROOM_GRID_ROWS * cols }, (_, i) => {
+                const x = i % cols, y = Math.floor(i / cols)
+                const spot = { gridColumn: x + 1, gridRow: y + 1 }
+                const r = rackAt.get(`${x},${y}`)
+                if (!r) return <EmptyRackSlot key={`${viewRoom}-${x}-${y}`} style={spot} onAdd={(c, b) => addRack(viewRoom, c, b, { x, y })} />
+                return (
+                  <div key={r.rack.id} style={spot} className="w-full flex justify-center">
                     <RoomRackView
-                      key={r.rack.id} layout={r} isNewMiner={isNewMiner} bpCountedIds={bpCountedIds} imageFor={imageFor}
+                      layout={r} isNewMiner={isNewMiner} bpCountedIds={bpCountedIds} imageFor={imageFor}
                       selected={selected}
                       onMinerClick={m => setSelectedUid(selectedUid === m.uid ? null : m.uid)}
                       onSpotClick={row => placeSelected(r.rack.id, row)}
                       onRemoveRack={() => removeRack(r.rack.id)}
                     />
-                  ))}
-                  {racksHere.length < ROOM_RACK_SLOTS[n] && <AddRackTile onAdd={(c, b) => addRack(n, c, b)} />}
-                </div>
-              </section>
-            )
-          })}
-          {rooms.length === 0 && <p className="text-sm text-slate-400">Turn on at least one room in the panel.</p>}
-        </div>
-      )}
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </div>
     </Card>
   )
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] gap-5 items-start">
       {pasteCard}
-      {panel}
       {roomCard}
+      {panel}
     </div>
   )
 }

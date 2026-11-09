@@ -3,7 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
   Calculator,
-  Wrench,
+  Merge,
   Monitor,
   Search,
 } from 'lucide-react'
@@ -13,7 +13,7 @@ import { NAV_ITEMS } from '../../constants'
 const ICONS: Record<string, React.ElementType> = {
   dashboard: LayoutDashboard,
   earnings:  Calculator,
-  parts:     Wrench,
+  parts:     Merge,
   simulator: Monitor,
   miners:    Search,
 }
