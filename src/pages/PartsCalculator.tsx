@@ -120,14 +120,14 @@ function parseBulkPaste(text: string): Partial<PartPrices> {
   return result
 }
 
-export default function PartsCalculator() {
+/** Parts merge optimizer. The forge level is chosen on the Merge page, next to the Parts / Miners tabs. */
+export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) {
   const [prices,       setPrices]       = useState<PartPrices>(DEFAULT_PRICES)
   const [selectedPart, setSelectedPart] = useState<PartType>('fan')
   const [showPaste,    setShowPaste]    = useState(false)
   const [pasteText,    setPasteText]    = useState('')
   const [pasteError,   setPasteError]   = useState('')
   const [dbLoaded,     setDbLoaded]     = useState(false)
-  const [forgeLevel,   setForgeLevel]   = useState<number>(1)
   const [targetRarity, setTargetRarity] = useState<Exclude<PartRarity, 'common'>>('legendary')
   const [targetQty,    setTargetQty]    = useState<number>(1)
   const [activePathway, setActivePathway] = useState<PartRarity | null>(null)
@@ -145,12 +145,6 @@ export default function PartsCalculator() {
       }
       setDbLoaded(true)
     })
-
-    const savedForge = localStorage.getItem('roller_forge_level')
-    if (savedForge) {
-      const parsed = parseInt(savedForge)
-      if (parsed >= 1 && parsed <= 5) setForgeLevel(parsed)
-    }
 
     const savedTarget = localStorage.getItem('roller_parts_target_rarity')
     if (savedTarget && ['uncommon', 'rare', 'epic', 'legendary'].includes(savedTarget)) {
@@ -202,11 +196,6 @@ export default function PartsCalculator() {
   const handleReset = () => {
     setPrices(DEFAULT_PRICES)
     localStorage.removeItem(LS_KEYS.PARTS_PRICES)
-  }
-
-  const handleForgeLevelChange = (level: number) => {
-    setForgeLevel(level)
-    localStorage.setItem('roller_forge_level', level.toString())
   }
 
   const handleTargetRarityChange = (r: Exclude<PartRarity, 'common'>) => {
@@ -492,43 +481,10 @@ export default function PartsCalculator() {
               </div>
             </div>
 
-            {/* Forge Level discounts config */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                  2. Forge Level Discount
-                </span>
-                {FORGE_DISCOUNTS[forgeLevel] > 0 && (
-                  <span className="text-[10px] font-mono font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/30">
-                    -{(FORGE_DISCOUNTS[forgeLevel] * 100).toFixed(0)}% OFF BOTH PARTS & MERGES
-                  </span>
-                )}
-              </div>
-              <div className="flex bg-[#07050b] p-1 rounded-xl border border-slate-800">
-                {[1, 2, 3, 4, 5].map(lvl => {
-                  const discountPct = FORGE_DISCOUNTS[lvl] * 100
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => handleForgeLevelChange(lvl)}
-                      className={`flex-1 text-center py-2 text-xs font-bold rounded-lg transition-all ${
-                        forgeLevel === lvl
-                          ? 'bg-purple-500 text-white shadow-md'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      Lvl {lvl}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
             {/* Raw Prices Input Field Bay */}
             <div className="space-y-3 pt-1">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">
-                3. Market Price Inputs ({PART_LABELS[selectedPart]})
+                2. Market Price Inputs ({PART_LABELS[selectedPart]})
               </span>
               <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
                 {RARITIES.map(rarity => {
@@ -572,7 +528,7 @@ export default function PartsCalculator() {
             {/* Target Configuration (Rarity & Quantity) */}
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">
-                4. Select Target Goal
+                3. Select Target Goal
               </span>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
