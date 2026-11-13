@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Palette, ArrowDownAZ } from 'lucide-react'
+import { Palette, ArrowDownAZ, RefreshCw } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
 import { DesktopIcons, cellsByName } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
@@ -38,6 +38,8 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const navigate = useNavigate()
   const compact = useCompact()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  // "Refresh" redraws the wallpaper and icons (open apps are left alone)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [, setCells] = usePref(PREF_ICON_CELLS, {})
   const started = useRef(false)
 
@@ -70,8 +72,10 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         setMenu({ x: e.clientX, y: e.clientY })
       }}
     >
-      <WallpaperLayer />
-      <DesktopIcons onOpen={wm.open} />
+      <div key={refreshKey} className={refreshKey ? 'absolute inset-0 animate-fade-in' : 'absolute inset-0'}>
+        <WallpaperLayer />
+        <DesktopIcons onOpen={wm.open} />
+      </div>
 
       {/* Windows layer */}
       <div className="absolute inset-x-0 top-0 z-20 pointer-events-none" style={{ bottom: TASKBAR_H }}>
@@ -88,12 +92,13 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         <div
           role="menu"
           className="fixed z-[1100] w-52 rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1 shadow-2xl"
-          style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - TASKBAR_H - 90) }}
+          style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - TASKBAR_H - 130) }}
           onPointerDown={e => e.stopPropagation()}
         >
           {[
-            { label: 'Personalize…', icon: Palette, run: () => wm.open('personalize') },
             { label: 'Sort icons by name', icon: ArrowDownAZ, run: () => setCells(cellsByName()) },
+            { label: 'Refresh', icon: RefreshCw, run: () => setRefreshKey(k => k + 1) },
+            { label: 'Personalize…', icon: Palette, run: () => wm.open('personalize') },
           ].map(item => (
             <button key={item.label} role="menuitem" type="button" onClick={() => { item.run(); setMenu(null) }}
               className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10">
