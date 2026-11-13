@@ -32,3 +32,6 @@ export function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
 export const PREF_WALLPAPER = 'rt_desktop_wallpaper'
 export const PREF_SHOW_WELCOME = 'rt_desktop_show_welcome'
 export const PREF_ICON_CELLS = 'rt_desktop_icon_cells'
+/** 'fit' = whole picture visible (sides blurred if the screen shape differs), 'fill' = cover the screen */
+export const PREF_WALLPAPER_FIT = 'rt_desktop_wallpaper_fit'
+export type WallpaperFit = 'fit' | 'fill'

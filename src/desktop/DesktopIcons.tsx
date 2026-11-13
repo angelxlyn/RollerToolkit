@@ -47,6 +47,13 @@ function layoutCells(saved: Partial<Record<AppId, Cell>>, rows: number): Record<
   return out
 }
 
+/** Every shortcut in A–Z order, filling columns top to bottom (for "Sort icons by name"). */
+export function cellsByName(): Partial<Record<AppId, Cell>> {
+  const rows = Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / CELL_H))
+  const sorted = [...DESKTOP_APPS].sort((a, b) => (a.label ?? a.title).localeCompare(b.label ?? b.title))
+  return Object.fromEntries(sorted.map((a, i) => [a.id, { c: Math.floor(i / rows), r: i % rows }]))
+}
+
 export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id: AppId) => void }) {
   const rows = useDeskRows()
   const [saved, setSaved] = usePref<Partial<Record<AppId, Cell>>>(PREF_ICON_CELLS, {})
