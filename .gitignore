@@ -44,3 +44,6 @@ Thumbs.db
 service-account*.json
 
 .vercel
+
+# Full-size originals of converted assets (not part of the site)
+_originals/
