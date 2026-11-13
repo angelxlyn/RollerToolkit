@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { Cpu, Puzzle, Hourglass, Flame } from 'lucide-react'
 import { FORGE_DISCOUNTS } from '../constants'
 import { cn } from '../lib/utils'
@@ -20,8 +19,8 @@ function loadForge() {
 
 /** Merge page: parts merging today, miner merging once the recipe data is in. */
 export default function Merge() {
-  const [params, setParams] = useSearchParams()
-  const tab: TabId = params.get('tab') === 'miners' ? 'miners' : 'parts'
+  // each Merge window keeps its own tab
+  const [tab, setTab] = useState<TabId>('parts')
   // Shared by parts and miner merging
   const [forgeLevel, setForgeLevel] = useState(loadForge)
   const changeForge = (lvl: number) => {
@@ -43,7 +42,7 @@ export default function Merge() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setParams(t.id === 'parts' ? {} : { tab: t.id }, { replace: true })}
+                onClick={() => setTab(t.id)}
                 className={cn(
                   'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
                   active

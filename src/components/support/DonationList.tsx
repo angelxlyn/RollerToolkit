@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Heart, X, QrCode, Copy, Check, Info } from 'lucide-react'
+import { X, QrCode, Copy, Check, Info } from 'lucide-react'
 import { RC } from '../../lib/utils'
 
 // ── Donation options ──────────────────────────
@@ -70,8 +70,8 @@ function formatAddress(addr: string): string {
   return `${addr.slice(0, 8)}...${addr.slice(-8)}`
 }
 
-// ── Support Modal ─────────────────────────────
-function SupportModal({ onClose }: { onClose: () => void }) {
+/** Donation addresses with copy buttons and QR codes (used by the Support app). */
+export function DonationList() {
   const [copiedId,   setCopiedId]   = useState<string | null>(null)
   const [selectedQr, setSelectedQr] = useState<DonationOption | null>(null)
 
@@ -84,47 +84,9 @@ function SupportModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm"
-      />
-
-      {/* Panel */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        className="relative w-full max-w-md bg-[#1a1328] border border-slate-700/50 rounded-3xl p-8 shadow-2xl overflow-hidden"
-      >
-        <div className="absolute -top-24 -right-24 w-48 h-48 bg-fuchsia-500/10 blur-3xl rounded-full" />
-
-        <div className="relative">
-          {/* Header */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/20 flex items-center justify-center">
-                <Heart className="w-5 h-5 text-fuchsia-400" />
-              </div>
-              <div>
-                <h3 className="font-display font-bold text-xl text-white">Support Project</h3>
-                <p className="text-xs text-slate-400">Completely optional but appreciated ❣️</p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-2 hover:bg-slate-800 rounded-full text-slate-400 hover:text-white transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
+    <>
           {/* Donation list */}
-          <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1 scrollbar-thin">
+          <div className="space-y-1 ">
             {DONATION_OPTIONS.map(opt => (
               <div
                 key={opt.id}
@@ -184,8 +146,6 @@ function SupportModal({ onClose }: { onClose: () => void }) {
               </div>
             ))}
           </div>
-        </div>
-      </motion.div>
 
       {/* QR Modal */}
       <AnimatePresence>
@@ -235,70 +195,6 @@ function SupportModal({ onClose }: { onClose: () => void }) {
               </p>
             </motion.div>
           </div>
-        )}
-      </AnimatePresence>
-    </div>
-  )
-}
-
-// ── Footer ────────────────────────────────────
-export function Footer() {
-  const [showSupport, setShowSupport] = useState(false)
-
-  return (
-    <>
-      <footer className="py-4 px-6 border-t border-slate-800 bg-[#0f0b17] mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          {/* Left */}
-          <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
-            <img
-              src="/icons/logo-128.png"
-              alt="RollerCoin Toolkit"
-              className="w-7 h-7 object-contain"
-              onError={e => { (e.target as HTMLImageElement).style.display = 'none' }}
-            />
-            <span className="text-sm text-white font-medium">RollerToolkit</span>
-            <span className="text-slate-700">|</span>
-            <span className="text-xs text-slate-400">
-              Built for Rollers by{' '}
-              <a
-                href="https://rollercoin.com/p/johann"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-fuchsia-400 hover:text-fuchsia-300 transition-colors"
-              >
-                @notrllyanangel
-              </a>
-            </span>
-            <span className="text-slate-700">|</span>
-            <button
-              onClick={() => setShowSupport(true)}
-              className="flex items-center gap-1 text-xs font-semibold text-fuchsia-500/70 hover:text-fuchsia-400 transition-all group"
-            >
-              <Heart className="w-3 h-3 fill-fuchsia-500/20 group-hover:fill-fuchsia-400 transition-all" />
-              Support
-            </button>
-          </div>
-
-          {/* Right */}
-          <p className="text-xs text-slate-500 text-center sm:text-right">
-            For suggestions or issues, find me in the general or Pilipino channel on{' '}
-            <a
-              href="https://discord.gg/rollercoin"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-violet-300 hover:text-violet-200 transition-colors"
-            >
-              Discord
-            </a>
-          </p>
-        </div>
-      </footer>
-
-      {/* Support modal */}
-      <AnimatePresence>
-        {showSupport && (
-          <SupportModal onClose={() => setShowSupport(false)} />
         )}
       </AnimatePresence>
     </>
