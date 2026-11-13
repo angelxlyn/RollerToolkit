@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useOptionalWindowManager } from '../desktop/windowStore'
+import type { AppId } from '../desktop/apps'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Calculator,
@@ -24,7 +25,7 @@ import type { Video } from '../types'
 const TOOLS = [
   {
     id: 'earnings',
-    path: '/earnings',
+    app: 'earnings' as AppId,
     icon: Calculator,
     label: 'Earnings Calculator',
     description: 'Simulate your crypto earnings per block, day, month, and year based on your mining power and league.',
@@ -37,7 +38,7 @@ const TOOLS = [
   },
   {
     id: 'parts',
-    path: '/merge',
+    app: 'merge' as AppId,
     icon: Merge,
     label: 'Merge',
     description: 'Find the cheapest way to merge parts up a rarity — craft vs. buy with real marketplace prices. Miner merging is coming soon.',
@@ -50,10 +51,10 @@ const TOOLS = [
   },
   {
     id: 'simulator',
-    path: '/simulator',
+    app: 'simulator' as AppId,
     icon: Monitor,
     label: 'Room Simulator',
-    description: 'Plan your mining room layout visually. Detect set bonuses and calculate total power in real time.',
+    description: 'Fetch or paste your room and inventory, optimize it for your league, then fine-tune it by hand.',
     color: 'text-purple-400',
     bg: 'bg-purple-500/10',
     border: 'border-purple-500/20',
@@ -63,7 +64,7 @@ const TOOLS = [
   },
   {
     id: 'miners',
-    path: '/miners',
+    app: 'miners' as AppId,
     icon: Search,
     label: 'Miner Search',
     description: 'Browse every miner in the game. Search by name, upload a screenshot for AI identification, and find marketplace links.',
@@ -358,7 +359,7 @@ function VideoCard({
 
 // ── Dashboard ─────────────────────────────────
 export default function Dashboard() {
-  const navigate = useNavigate()
+  const windows = useOptionalWindowManager()
   const { videos, loading: videosLoading, error: videosError, refetch: refetchVideos } = useVideos()
   const [activeVideo, setActiveVideo] = useState<Video | null>(null)
   const [videoStartSeconds, setVideoStartSeconds] = useState(0)
@@ -503,7 +504,7 @@ export default function Dashboard() {
                     <Card
                       hover
                       className={`cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300 h-full`}
-                      onClick={() => navigate(tool.path)}
+                      onClick={() => windows?.open(tool.app)}
                     >
                       <div className="flex flex-col h-full gap-3.5 p-5">
                         <div className="flex items-center gap-3">
@@ -687,4 +688,4 @@ export default function Dashboard() {
       )}
     </div>
   )
-}
+}

@@ -843,7 +843,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   )
 
   const panel = (
-    <aside className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto space-y-4 lg:pr-1">
+    <aside className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-0 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto space-y-4 lg:pr-1">
       <Card padding="sm" className="space-y-3">
         <label className="block">
           <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
@@ -1076,7 +1076,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
       </div>
 
       {selected && (
-        <div role="status" className="fixed z-50 bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-1.5rem)] flex flex-wrap items-center gap-2 rounded-xl border border-fuchsia-400/50 bg-[#1d1230]/95 backdrop-blur px-3 py-2 text-xs shadow-[0_8px_30px_rgba(0,0,0,0.6)]">
+        <div role="status" className="fixed z-50 bottom-20 left-1/2 -translate-x-1/2 w-max max-w-[calc(100vw-1.5rem)] flex flex-wrap items-center gap-2 rounded-xl border border-fuchsia-400/50 bg-[#1d1230]/95 backdrop-blur px-3 py-2 text-xs shadow-[0_8px_30px_rgba(0,0,0,0.6)]">
           <MousePointerClick className="h-4 w-4 text-fuchsia-300 shrink-0" />
           <span className="text-white font-medium">{selected.name}</span>
           <span className="font-mono text-slate-300">{formatHashrate(selected.power)} · {selected.bonus}% · {selected.cells} cell{selected.cells > 1 ? 's' : ''}</span>
