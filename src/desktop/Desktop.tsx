@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Palette, ArrowDownAZ, Sparkles } from 'lucide-react'
+import { Palette, ArrowDownAZ } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
 import { DesktopIcons, cellsByName } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
@@ -88,13 +88,12 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         <div
           role="menu"
           className="fixed z-[1100] w-52 rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1 shadow-2xl"
-          style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - TASKBAR_H - 120) }}
+          style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - TASKBAR_H - 90) }}
           onPointerDown={e => e.stopPropagation()}
         >
           {[
             { label: 'Personalize…', icon: Palette, run: () => wm.open('personalize') },
             { label: 'Sort icons by name', icon: ArrowDownAZ, run: () => setCells(cellsByName()) },
-            { label: 'Welcome', icon: Sparkles, run: () => wm.open('welcome') },
           ].map(item => (
             <button key={item.label} role="menuitem" type="button" onClick={() => { item.run(); setMenu(null) }}
               className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10">

@@ -92,21 +92,6 @@ export const Taskbar = memo(function Taskbar() {
     <div ref={barRef} className="absolute inset-x-0 bottom-0 z-[1000]" style={{ height: TASKBAR_H }}>
       {startOpen && <StartMenu onClose={() => setStartOpen(false)} />}
 
-      {searchFocused && query.trim() && (
-        <div role="listbox" aria-label="Search results"
-          className="absolute left-2 sm:left-[150px] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1.5 shadow-2xl"
-          style={{ bottom: TASKBAR_H + 8 }}>
-          {results.length === 0
-            ? <p className="px-3 py-2 text-xs text-slate-400">No apps match "{query}".</p>
-            : results.map((a, i) => (
-              <button key={a.id} role="option" aria-selected={i === 0} type="button" onClick={() => openApp(a.id)}
-                className={cn('w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-white hover:bg-white/10', i === 0 && 'bg-white/5')}>
-                <AppIcon id={a.id} size={26} />{a.title}
-              </button>
-            ))}
-        </div>
-      )}
-
       <div className="h-full flex items-center gap-1.5 px-2 bg-[#1a0f30]/90 backdrop-blur-xl border-t border-fuchsia-400/40 shadow-[0_-4px_24px_rgba(124,58,237,0.35)]">
         {/* Start */}
         <button
@@ -122,8 +107,22 @@ export const Taskbar = memo(function Taskbar() {
           <img src="/icons/logo-128.png" alt="" className="h-9 w-9 object-contain" />
         </button>
 
-        {/* Search */}
-        <label className="hidden md:flex h-9 w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
+        {/* Search (results open right above the box) */}
+        <div className="relative hidden md:block">
+        {searchFocused && query.trim() && (
+          <div role="listbox" aria-label="Search results"
+            className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1.5 shadow-2xl">
+            {results.length === 0
+              ? <p className="px-3 py-2 text-xs text-slate-400">No apps match "{query}".</p>
+              : results.map((a, i) => (
+                <button key={a.id} role="option" aria-selected={i === 0} type="button" onClick={() => openApp(a.id)}
+                  className={cn('w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-white hover:bg-white/10', i === 0 && 'bg-white/5')}>
+                  <AppIcon id={a.id} size={26} />{a.title}
+                </button>
+              ))}
+          </div>
+        )}
+        <label className="flex h-9 w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
           <Search className="h-4 w-4 text-purple-200/70 shrink-0" />
           <input
             value={query}
@@ -135,6 +134,7 @@ export const Taskbar = memo(function Taskbar() {
             className="w-full bg-transparent text-sm text-white placeholder:text-purple-200/50 focus:outline-none"
           />
         </label>
+        </div>
 
         {/* Running apps */}
         <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">

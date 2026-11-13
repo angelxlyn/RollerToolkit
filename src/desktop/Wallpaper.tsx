@@ -2,12 +2,20 @@ import { memo, useMemo } from 'react'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from './assets'
 import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from './prefs'
 import { TASKBAR_H } from './windowStore'
+import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 
 /** Bottom layer: only the picture. Nothing else on the desktop depends on it. */
 export const WallpaperLayer = memo(function WallpaperLayer() {
   const [id] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
   const [fit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
-  const wp = WALLPAPERS.find(w => w.id === id) ?? WALLPAPERS.find(w => w.id === DEFAULT_WALLPAPER_ID)!
+  const user = useUserWallpapers()
+  const isUser = id.startsWith(USER_PREFIX)
+  // an uploaded wallpaper (kept in this browser), or one of the included ones
+  const userUrl = isUser ? user.list.find(w => w.id === id)?.url ?? null : null
+  const waiting = isUser && !user.ready
+  const included = WALLPAPERS.find(w => w.id === id) ?? WALLPAPERS.find(w => w.id === DEFAULT_WALLPAPER_ID)!
+  const wp = userUrl ? { url: userUrl } : included
+  if (waiting) return <div className="absolute inset-0 z-0 bg-[#140a2e]" aria-hidden="true" />
   return (
     <div className="absolute inset-0 z-0 overflow-hidden bg-[#140a2e]" aria-hidden="true">
       {wp.url
