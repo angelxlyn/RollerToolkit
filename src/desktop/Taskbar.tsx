@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Wifi, Volume2, Palette, LayoutGrid, Sparkles } from 'lucide-react'
+import { Search, Palette, ArrowDownAZ, Sparkles } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APPS, APP_BY_ID, type AppId } from './apps'
 import { AppIcon } from './AppIcon'
 import { TASKBAR_H, useWindowManager } from './windowStore'
 import { PREF_ICON_CELLS, usePref } from './prefs'
+import { cellsByName } from './DesktopIcons'
 
 function useClock() {
   const [now, setNow] = useState(() => new Date())
@@ -35,10 +36,7 @@ function StartMenu({ onClose }: { onClose: () => void }) {
     >
       <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-[#5b21b6]/70 to-[#a21caf]/50 border-b border-fuchsia-300/20">
         <img src="/icons/logo-128.png" alt="" className="h-10 w-10 object-contain" />
-        <div>
-          <p className="font-display font-bold text-lg leading-none text-white">Roller<span className="text-fuchsia-300">Toolkit</span></p>
-          <p className="text-[11px] text-purple-200/80 mt-0.5">RollerCoin tools, all in one desktop</p>
-        </div>
+        <p className="font-display font-bold text-lg leading-none text-white">Roller<span className="text-fuchsia-300">Toolkit</span></p>
       </div>
       <div className="grid grid-cols-4 gap-1 p-3">
         {APPS.filter(a => a.onDesktop).map(a => (
@@ -54,9 +52,9 @@ function StartMenu({ onClose }: { onClose: () => void }) {
           className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10">
           <Palette className="h-4 w-4 text-fuchsia-300" />Change wallpaper
         </button>
-        <button role="menuitem" type="button" onClick={() => { setCells({}); onClose() }}
+        <button role="menuitem" type="button" onClick={() => { setCells(cellsByName()); onClose() }}
           className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10">
-          <LayoutGrid className="h-4 w-4 text-fuchsia-300" />Arrange icons
+          <ArrowDownAZ className="h-4 w-4 text-fuchsia-300" />Sort icons by name
         </button>
         <button role="menuitem" type="button" onClick={() => open('welcome')}
           className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10">
@@ -117,24 +115,23 @@ export const Taskbar = memo(function Taskbar() {
           aria-label="Start"
           onClick={() => { setStartOpen(o => !o); setSearchFocused(false) }}
           className={cn(
-            'h-10 flex items-center gap-1.5 rounded-xl pl-1 pr-3 transition-colors',
+            'h-10 w-11 flex items-center justify-center rounded-xl transition-colors',
             startOpen ? 'bg-fuchsia-500/25' : 'hover:bg-white/10',
           )}
         >
           <img src="/icons/logo-128.png" alt="" className="h-9 w-9 object-contain" />
-          <span className="hidden sm:inline font-display italic font-bold text-xl bg-gradient-to-r from-fuchsia-300 to-purple-200 bg-clip-text text-transparent">Start</span>
         </button>
 
         {/* Search */}
-        <label className="hidden md:flex h-9 w-56 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
+        <label className="hidden md:flex h-9 w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
           <Search className="h-4 w-4 text-purple-200/70 shrink-0" />
           <input
             value={query}
             onChange={e => { setQuery(e.target.value); setSearchFocused(true) }}
             onFocus={() => { setSearchFocused(true); setStartOpen(false) }}
             onKeyDown={e => { if (e.key === 'Enter' && results[0]) openApp(results[0].id) }}
-            placeholder="Search apps"
-            aria-label="Search apps"
+            placeholder="Search"
+            aria-label="Search"
             className="w-full bg-transparent text-sm text-white placeholder:text-purple-200/50 focus:outline-none"
           />
         </label>
@@ -167,9 +164,6 @@ export const Taskbar = memo(function Taskbar() {
 
         {/* Tray */}
         <div className="flex items-center gap-3 pl-2 pr-1 text-purple-100">
-          <span className="hidden sm:flex items-center gap-2 text-purple-200/80" aria-hidden="true">
-            <Wifi className="h-4 w-4" /><Volume2 className="h-4 w-4" />
-          </span>
           <time dateTime={now.toISOString()} title={now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             className="text-right leading-tight">
             <span className="block text-sm font-semibold">{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>

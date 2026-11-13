@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Palette, LayoutGrid, Sparkles } from 'lucide-react'
+import { Palette, ArrowDownAZ, Sparkles } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
-import { DesktopIcons } from './DesktopIcons'
+import { DesktopIcons, cellsByName } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
 import { Taskbar } from './Taskbar'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
@@ -93,7 +93,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         >
           {[
             { label: 'Personalize…', icon: Palette, run: () => wm.open('personalize') },
-            { label: 'Arrange icons', icon: LayoutGrid, run: () => setCells({}) },
+            { label: 'Sort icons by name', icon: ArrowDownAZ, run: () => setCells(cellsByName()) },
             { label: 'Welcome', icon: Sparkles, run: () => wm.open('welcome') },
           ].map(item => (
             <button key={item.label} role="menuitem" type="button" onClick={() => { item.run(); setMenu(null) }}

@@ -1,16 +1,26 @@
 import { Check, ImagePlus } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from '../assets'
-import { PREF_WALLPAPER, usePref } from '../prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from '../prefs'
 import { PurpleNight } from '../Wallpaper'
 
 export default function PersonalizeApp() {
   const [current, setCurrent] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
+  const [fit, setFit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
   return (
     <div className="space-y-4">
       <div>
         <h2 className="font-display font-bold text-xl text-white">Wallpaper</h2>
         <p className="text-xs text-slate-400">Pick a background. Your windows and icons stay as they are.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-slate-400">Picture size:</span>
+        {([['fit', 'Fit (whole picture)'], ['fill', 'Fill screen (crops edges)']] as const).map(([v, label]) => (
+          <button
+            key={v} type="button" onClick={() => setFit(v)} aria-pressed={fit === v}
+            className={cn('rounded-lg px-2.5 py-1.5 border transition-colors', fit === v ? 'bg-purple-500 border-purple-400 text-white' : 'border-slate-700 text-slate-300 hover:border-purple-400')}
+          >{label}</button>
+        ))}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {WALLPAPERS.map(w => {

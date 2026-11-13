@@ -1,15 +1,26 @@
 import { memo, useMemo } from 'react'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from './assets'
-import { PREF_WALLPAPER, usePref } from './prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from './prefs'
+import { TASKBAR_H } from './windowStore'
 
 /** Bottom layer: only the picture. Nothing else on the desktop depends on it. */
 export const WallpaperLayer = memo(function WallpaperLayer() {
   const [id] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
+  const [fit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
   const wp = WALLPAPERS.find(w => w.id === id) ?? WALLPAPERS.find(w => w.id === DEFAULT_WALLPAPER_ID)!
   return (
     <div className="absolute inset-0 z-0 overflow-hidden bg-[#140a2e]" aria-hidden="true">
       {wp.url
-        ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none" />
+        ? fit === 'fill'
+          ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none" />
+          : (
+            <>
+              {/* the same picture, blurred, fills any gap when the screen is a different shape */}
+              <img src={wp.url} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-70 select-none" />
+              {/* whole picture, above the taskbar */}
+              <img src={wp.url} alt="" draggable={false} className="absolute inset-x-0 top-0 w-full object-contain select-none" style={{ height: `calc(100% - ${TASKBAR_H}px)` }} />
+            </>
+          )
         : <PurpleNight />}
     </div>
   )
