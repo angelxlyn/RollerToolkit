@@ -15,7 +15,12 @@ import {
   X,
   History,
   Clock,
-  Settings
+  Settings,
+  Camera,
+  Plus,
+  User,
+  SlidersHorizontal,
+  PieChart,
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -23,6 +28,8 @@ import { Spinner } from '../../components/ui/Spinner'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
+import { renderEarningsImage, shareEarningsImage } from './earningsImage'
+import { PowerSplit, splitTotals, type PowerSplitValue, type SplitCoin } from './PowerSplit'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -34,9 +41,42 @@ import type { CurrencyKey } from '../../types'
 type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s'
 const POWER_UNITS: PowerUnit[] = ['Gh/s', 'Th/s', 'Ph/s', 'Eh/s', 'Zh/s']
 
+// Market coins first; in-game coins (RLT, RST, HMT) always last
 const CURRENCY_ORDER: CurrencyKey[] = [
-  'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt',
+  'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt',
 ]
+
+// ── Custom period: one or more parts, e.g. 5 days + 3 hours ──
+type PeriodUnit = 'hours' | 'days' | 'weeks' | 'months'
+interface PeriodPart { value: number; unit: PeriodUnit }
+const PERIOD_UNITS: { unit: PeriodUnit; one: string; many: string; days: number }[] = [
+  { unit: 'hours', one: 'hour', many: 'hours', days: 1 / 24 },
+  { unit: 'days', one: 'day', many: 'days', days: 1 },
+  { unit: 'weeks', one: 'week', many: 'weeks', days: 7 },
+  { unit: 'months', one: 'month', many: 'months', days: 30 },
+]
+const LS_PERIOD = 'roller_toolkit_custom_period_parts'
+function loadPeriodParts(): PeriodPart[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_PERIOD) || 'null')
+    if (Array.isArray(v) && v.length) return v.filter(x => PERIOD_UNITS.some(u => u.unit === x?.unit)).map(x => ({ value: Math.max(0, Number(x.value) || 0), unit: x.unit }))
+  } catch { /* fall through */ }
+  // earlier single value + unit settings
+  const val = parseFloat(localStorage.getItem('roller_toolkit_custom_period_val') ?? '')
+  const unit = localStorage.getItem('roller_toolkit_custom_period_unit') as PeriodUnit | null
+  return [{ value: val > 0 ? val : 12, unit: unit && PERIOD_UNITS.some(u => u.unit === unit) ? unit : 'hours' }]
+}
+const periodDays = (parts: PeriodPart[]) => parts.reduce((s, p) => s + p.value * (PERIOD_UNITS.find(u => u.unit === p.unit)?.days ?? 0), 0)
+function periodLabel(parts: PeriodPart[]) {
+  const txt = parts.filter(p => p.value > 0).map(p => {
+    const u = PERIOD_UNITS.find(x => x.unit === p.unit)!
+    return `${p.value} ${p.value === 1 ? u.one : u.many}`
+  }).join(' ')
+  return txt || '0 hours'
+}
+
+const LS_MODE = 'roller_toolkit_earnings_mode'
+const LS_SPLIT = 'roller_toolkit_power_split'
 
 // League minimums come from the shared league table (constants/LEAGUE_RANGES)
 const LEAGUE_MIN_POWER_GH: Record<string, number> = Object.fromEntries(
@@ -361,6 +401,8 @@ export default function EarningsCalculator() {
     const { value, unit: u } = ghToDisplay(data.power.current_power)
     setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
     setUnit(u)
+    setFetchedName(data.profile.name || data.profileName)
+    setInputOpen(false) // fetched: fold the input away and show the results
   }
 
   const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number; blockTime?: number }>>>({})
@@ -381,14 +423,31 @@ export default function EarningsCalculator() {
     }
   })
 
-  // Custom period selection settings
-  const [customPeriodValue, setCustomPeriodValue] = useState<number>(() => {
-    const saved = localStorage.getItem('roller_toolkit_custom_period_val')
-    return saved ? parseFloat(saved) : 12
+  // Custom period (e.g. 5 days + 3 hours)
+  const [periodParts, setPeriodPartsState] = useState<PeriodPart[]>(loadPeriodParts)
+  const setPeriodParts = (parts: PeriodPart[]) => {
+    setPeriodPartsState(parts)
+    localStorage.setItem(LS_PERIOD, JSON.stringify(parts))
+  }
+  const customDays = periodDays(periodParts)
+  const customLabel = periodLabel(periodParts)
+
+  // Input: Automatic (fetch by username) or Manual (league + power); collapsible
+  const [inputMode, setInputModeState] = useState<'auto' | 'manual'>(() => (localStorage.getItem(LS_MODE) === 'manual' ? 'manual' : 'auto'))
+  const setInputMode = (m: 'auto' | 'manual') => { setInputModeState(m); localStorage.setItem(LS_MODE, m); setInputOpen(true) }
+  const [inputOpen, setInputOpen] = useState(true)
+  const [fetchedName, setFetchedName] = useState<string | null>(null)
+
+  // Power split simulation (% of power per coin)
+  const [split, setSplitState] = useState<PowerSplitValue>(() => {
+    try { return JSON.parse(localStorage.getItem(LS_SPLIT) || '{}') } catch { return {} }
   })
-  const [customPeriodUnit, setCustomPeriodUnit] = useState<'hours' | 'days' | 'weeks' | 'months'>(() => {
-    return (localStorage.getItem('roller_toolkit_custom_period_unit') as any) || 'hours'
-  })
+  const setSplit = (v: PowerSplitValue) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
+  const [splitOpen, setSplitOpen] = useState(() => Object.keys(split).length > 0)
+
+  // Screenshot
+  const [shotBusy, setShotBusy] = useState(false)
+  const [shotMsg, setShotMsg] = useState<string | null>(null)
 
   // Active currencies selection settings
   const [visibleCurrencies, setVisibleCurrencies] = useState<CurrencyKey[]>(() => {
@@ -526,16 +585,6 @@ export default function EarningsCalculator() {
   const timeRow = times.find(t => t.league === selectedLeague)
   const userPowerGh = toGh(parseFloat(power || '0') || 0, unit)
 
-  const getCustomMultiplier = (val: number, u: 'hours' | 'days' | 'weeks' | 'months'): number => {
-    switch (u) {
-      case 'hours': return val / 24
-      case 'days': return val
-      case 'weeks': return val * 7
-      case 'months': return val * 30
-      default: return val
-    }
-  }
-
   // ── Build earnings rows ──
   const earnings = (() => {
     const prices = priceData?.prices as unknown as Record<string, number> ?? {}
@@ -565,8 +614,7 @@ export default function EarningsCalculator() {
       const perMonth = perDay * 30
       const perYear = perDay * 365
 
-      const customMultiplier = getCustomMultiplier(customPeriodValue, customPeriodUnit)
-      const perCustom = perDay * customMultiplier
+      const perCustom = perDay * customDays
 
       const cfg = CURRENCY_CONFIG[currency]
       const usdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * perDay
@@ -586,8 +634,62 @@ export default function EarningsCalculator() {
       })
     }
 
-    return rows
+    // in-game coins (RLT, RST, HMT) always last, also when sorted by USD
+    return [
+      ...rows.filter(r => !CURRENCY_CONFIG[r.currency].inGame),
+      ...rows.filter(r => CURRENCY_CONFIG[r.currency].inGame),
+    ]
   })()
+
+  // ── Power split + screenshot ──
+  const powerText = `${power} ${unit}`
+  const splitCoins: SplitCoin[] = earnings.map(r => ({
+    currency: r.currency,
+    symbol: CURRENCY_CONFIG[r.currency].symbol,
+    label: CURRENCY_CONFIG[r.currency].label,
+    icon: RC.currencyIcon(r.currency),
+    inGame: !!CURRENCY_CONFIG[r.currency].inGame,
+    perDay: r.perDay,
+    usdPerDay: r.usdPerDay,
+  }))
+  const splitInfo = splitTotals(splitCoins, split)
+
+  const takeScreenshot = async () => {
+    setShotBusy(true); setShotMsg(null)
+    try {
+      const custom = visibleCols.includes('perCustom')
+      const blob = await renderEarningsImage({
+        league: selectedLeague,
+        leagueIcon: LEAGUE_IMAGES[selectedLeague as League],
+        power: powerText + (fetchedName && inputMode === 'auto' ? `  ·  ${fetchedName}` : ''),
+        subtitle: pasteApplied && pasteTime
+          ? `Network stats: pasted ${formatTs(pasteTime)}`
+          : live.data ? `Network stats: RollerCoin daily average (${live.data.date}, UTC)` : undefined,
+        customLabel: custom ? customLabel : undefined,
+        rows: earnings.map(r => {
+          const cfg = CURRENCY_CONFIG[r.currency]
+          return {
+            symbol: cfg.symbol, label: cfg.label, icon: RC.currencyIcon(r.currency), inGame: !!cfg.inGame,
+            daily: formatCrypto(r.perDay, r.currency),
+            weekly: formatCrypto(r.perWeek, r.currency),
+            monthly: formatCrypto(r.perMonth, r.currency),
+            custom: custom ? formatCrypto(r.perCustom, r.currency) : undefined,
+            usdDaily: r.usdPerDay != null ? `${formatUSD(r.usdPerDay)}/day` : undefined,
+          }
+        }),
+        splitNote: splitInfo.lines.length
+          ? `Power split: ${splitInfo.lines.map(l => `${l.symbol} ${l.pct}%`).join(' · ')}  →  ${formatUSD(splitInfo.usd)}/day`
+          : undefined,
+      })
+      const how = await shareEarningsImage(blob, `rollertoolkit-earnings-${selectedLeague.toLowerCase().replace(/\s+/g, '-')}.png`)
+      setShotMsg(how === 'copied' ? 'Copied to clipboard and downloaded' : 'Downloaded')
+    } catch (e) {
+      setShotMsg(e instanceof Error ? e.message : 'Could not create the screenshot')
+    } finally {
+      setShotBusy(false)
+      setTimeout(() => setShotMsg(null), 4000)
+    }
+  }
 
   const overrideCount = Object.keys(overrides).length
   const isLoading = settingsLoading && !live.data && !live.loading
@@ -602,12 +704,48 @@ export default function EarningsCalculator() {
 
       {/* ── First container (Consists ONLY of: League, Your Mining Power, and Network Power) ── */}
       <Card>
-        {/* Fetch league + power from a public RollerCoin profile */}
-        <div className="p-2 pb-4 mb-2 border-b border-slate-700/50">
-          <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Fetch from RollerCoin</label>
-          <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still choose the league and type your power below." />
+        {/* Automatic (fetch by RollerCoin name) or Manual (league + power); folds away after a fetch */}
+        <div className="flex flex-wrap items-center gap-3 p-2">
+          <div role="tablist" aria-label="How to enter your power" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+            {([['auto', 'Automatic', 'username', User], ['manual', 'Manual', 'power', SlidersHorizontal]] as const).map(([id, label, hint, Icon]) => (
+              <button
+                key={id} type="button" role="tab" aria-selected={inputMode === id}
+                onClick={() => setInputMode(id)}
+                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${inputMode === id
+                  ? 'bg-purple-500/20 text-white border border-purple-400/50'
+                  : 'text-slate-400 hover:text-white border border-transparent'}`}
+              >
+                <Icon className="h-4 w-4" />{label}
+                <span className="hidden sm:inline text-[11px] text-slate-500">({hint})</span>
+              </button>
+            ))}
+          </div>
+          {!inputOpen && (
+            <button type="button" onClick={() => setInputOpen(true)} className="flex items-center gap-2 min-w-0 text-left" title="Show input">
+              {LEAGUE_IMAGES[selectedLeague as League] && (
+                <img src={LEAGUE_IMAGES[selectedLeague as League]} alt="" className="h-7 w-7 object-contain shrink-0" referrerPolicy="no-referrer" />
+              )}
+              <span className="text-sm text-white font-semibold truncate">{selectedLeague}</span>
+              <span className="text-sm font-mono text-purple-300">{powerText}</span>
+              {inputMode === 'auto' && fetchedName && <span className="text-xs text-slate-500 truncate">· {fetchedName}</span>}
+            </button>
+          )}
+          <button
+            type="button" onClick={() => setInputOpen(o => !o)} aria-expanded={inputOpen}
+            className="ml-auto p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
+          >
+            {inputOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
         </div>
+
+        {inputOpen && (<>
+        {inputMode === 'auto' && (
+          <div className="p-2 pb-4 mb-2 border-b border-slate-700/50">
+            <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-2">
+          {inputMode === 'manual' ? (<>
           {/* 1. League */}
           <div className="relative">
             <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League</label>
@@ -694,6 +832,26 @@ export default function EarningsCalculator() {
             </div>
           </div>
 
+          </>) : (<>
+            {/* Automatic: league + power come from the fetched profile */}
+            <div>
+              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League</label>
+              <div className="h-[46px] flex items-center gap-2.5 px-3.5 rounded-xl border border-slate-700 bg-[#0f0b17]">
+                {LEAGUE_IMAGES[selectedLeague as League] && (
+                  <img src={LEAGUE_IMAGES[selectedLeague as League]} alt="" className="h-8 w-8 object-contain shrink-0" referrerPolicy="no-referrer" />
+                )}
+                <span className="text-xs font-semibold tracking-wide text-slate-200">{fetchedName ? selectedLeague : '—'}</span>
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Your Mining Power</label>
+              <div className="h-[46px] flex items-center px-4 rounded-xl border border-slate-700 bg-[#0f0b17] text-sm font-mono text-white">
+                {fetchedName ? powerText : '—'}
+              </div>
+              <p className="text-xs text-slate-500 mt-1">{fetchedName ? 'From your profile (all boosts included). Use Manual to change it.' : 'Fetch your profile above.'}</p>
+            </div>
+          </>)}
+
           {/* 3. League network power */}
           <div>
             <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League Network Power</label>
@@ -752,6 +910,7 @@ export default function EarningsCalculator() {
             </p>
           </div>
         </div>
+        </>)}
       </Card>
 
       {/* ── Paste modal ── */}
@@ -903,36 +1062,47 @@ export default function EarningsCalculator() {
                   </div>
 
                   {visibleCols.includes('perCustom') && (
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-slate-900/20 p-4 rounded-xl border border-slate-800/80">
-                      <div className="text-xs font-medium text-slate-300">Set Custom Target Rate:</div>
-                      <div className="flex items-center gap-2 flex-1 max-w-sm">
-                        <input
-                          type="number"
-                          min="1"
-                          step="any"
-                          value={customPeriodValue}
-                          onChange={e => {
-                            const val = parseFloat(e.target.value) || 1
-                            setCustomPeriodValue(val)
-                            localStorage.setItem('roller_toolkit_custom_period_val', String(val))
-                          }}
-                          className="w-20 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
-                        />
-                        <select
-                          value={customPeriodUnit}
-                          onChange={e => {
-                            const unitVal = e.target.value as any
-                            setCustomPeriodUnit(unitVal)
-                            localStorage.setItem('roller_toolkit_custom_period_unit', unitVal)
-                          }}
-                          className="bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
-                        >
-                          <option value="hours" className="bg-[#1a1328]">Hour(s)</option>
-                          <option value="days" className="bg-[#1a1328]">Day(s)</option>
-                          <option value="weeks" className="bg-[#1a1328]">Week(s)</option>
-                          <option value="months" className="bg-[#1a1328]">Month(s)</option>
-                        </select>
+                    <div className="space-y-2 bg-slate-900/20 p-4 rounded-xl border border-slate-800/80">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-300">Custom period: <b className="text-white">{customLabel}</b></span>
+                        <span className="text-[11px] text-slate-500">{customDays.toFixed(customDays < 1 ? 3 : 2)} days</span>
                       </div>
+                      {periodParts.map((part, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          {idx > 0 && <Plus className="h-3.5 w-3.5 text-slate-500 shrink-0" />}
+                          <input
+                            type="number" min="0" step="any" value={part.value}
+                            onChange={e => setPeriodParts(periodParts.map((p, k) => (k === idx ? { ...p, value: Math.max(0, parseFloat(e.target.value) || 0) } : p)))}
+                            aria-label="Amount"
+                            className="w-20 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+                          />
+                          <select
+                            value={part.unit}
+                            onChange={e => setPeriodParts(periodParts.map((p, k) => (k === idx ? { ...p, unit: e.target.value as PeriodUnit } : p)))}
+                            aria-label="Unit"
+                            className="bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+                          >
+                            {PERIOD_UNITS.map(u => <option key={u.unit} value={u.unit} className="bg-[#1a1328]">{u.many[0].toUpperCase() + u.many.slice(1)}</option>)}
+                          </select>
+                          {periodParts.length > 1 && (
+                            <button type="button" onClick={() => setPeriodParts(periodParts.filter((_, k) => k !== idx))} title="Remove"
+                              className="p-1 rounded-md text-slate-500 hover:text-red-400 hover:bg-slate-800">
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const used = new Set(periodParts.map(p => p.unit))
+                          const next = PERIOD_UNITS.find(u => !used.has(u.unit))?.unit ?? 'hours'
+                          setPeriodParts([...periodParts, { value: 1, unit: next }])
+                        }}
+                        className="flex items-center gap-1.5 text-xs text-purple-300 hover:text-purple-200"
+                      >
+                        <Plus className="h-3.5 w-3.5" />Add time (e.g. 5 days + 3 hours)
+                      </button>
                     </div>
                   )}
                 </div>
@@ -1061,7 +1231,7 @@ export default function EarningsCalculator() {
               <div>
                 <h3 className="font-display font-semibold text-white">Results — {selectedLeague}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {power} {unit} mining power
+                  {power} {unit} mining power · each coin assumes all of it
                   {pasteApplied && <span className="text-green-400 ml-1">· Pasted network data applied ✓</span>}
                   {!pasteApplied && live.data && <span className="text-green-400 ml-1">· RollerCoin league stats ✓</span>}
                   {overrideCount > 0 && <span className="text-purple-400 ml-1">· {overrideCount} custom override{overrideCount > 1 ? 's' : ''}</span>}
@@ -1080,6 +1250,17 @@ export default function EarningsCalculator() {
                   </Button>
                 </div>
               )}
+
+              {/* Screenshot: league + power + earnings as an image */}
+              <button
+                onClick={takeScreenshot}
+                disabled={shotBusy || earnings.length === 0}
+                className="flex items-center gap-2 px-3 py-2 text-xs font-semibold border rounded-xl transition-all shadow-md bg-slate-800/40 border-slate-700 text-slate-300 hover:text-white disabled:opacity-50"
+                title="Save the league, power and earnings as an image (copied + downloaded)"
+              >
+                <Camera className={`h-3.5 w-3.5 ${shotBusy ? 'animate-pulse' : ''}`} />
+                <span>{shotMsg ?? 'Screenshot'}</span>
+              </button>
 
               {/* Sort by USD toggle */}
               <button
@@ -1135,7 +1316,7 @@ export default function EarningsCalculator() {
                   )}
                   {visibleCols.includes('perCustom') && (
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">
-                      Per {customPeriodValue} {customPeriodValue === 1 ? customPeriodUnit.slice(0, -1) : customPeriodUnit}
+                      Per {customLabel}
                     </th>
                   )}
                 </tr>
@@ -1206,7 +1387,7 @@ export default function EarningsCalculator() {
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perCustom, row.currency)}</p>
                           {usdPerDay != null && (
                             <p className="text-xs text-green-400 font-medium">
-                              {formatUSD(usdPerDay * getCustomMultiplier(customPeriodValue, customPeriodUnit))}
+                              {formatUSD(usdPerDay * customDays)}
                             </p>
                           )}
                         </td>
@@ -1218,6 +1399,27 @@ export default function EarningsCalculator() {
             </table>
           </div>
 
+        </Card>
+      )}
+
+      {/* ── Power split simulation ── */}
+      {earnings.length > 0 && (
+        <Card>
+          <button type="button" onClick={() => setSplitOpen(o => !o)} aria-expanded={splitOpen} className="w-full flex items-center gap-2 p-1 text-left">
+            <PieChart className="h-5 w-5 text-purple-400" />
+            <h3 className="font-display font-semibold text-white">Simulate a power split</h3>
+            {splitInfo.lines.length > 0 && (
+              <span className="text-xs text-slate-400 truncate">
+                {splitInfo.lines.map(l => `${l.symbol} ${l.pct}%`).join(' · ')} → <b className="text-green-400">{formatUSD(splitInfo.usd)}/day</b>
+              </span>
+            )}
+            {splitOpen ? <ChevronUp className="ml-auto h-4 w-4 text-slate-400" /> : <ChevronDown className="ml-auto h-4 w-4 text-slate-400" />}
+          </button>
+          {splitOpen && (
+            <div className="mt-4">
+              <PowerSplit coins={splitCoins} split={split} onChange={setSplit} powerLabel={powerText} />
+            </div>
+          )}
         </Card>
       )}
 

@@ -27,7 +27,7 @@ async function fetchFromBinance(): Promise<CryptoPrices> {
         btc: map['BTCUSDT'] ?? 0,
         ltc: map['LTCUSDT'] ?? 0,
         bnb: map['BNBUSDT'] ?? 0,
-        pol: map['MATICUSDT'] ?? 0,
+        pol: map['POLUSDT'] ?? 0,
         xrp: map['XRPUSDT'] ?? 0,
         doge: map['DOGEUSDT'] ?? 0,
         eth: map['ETHUSDT'] ?? 0,
