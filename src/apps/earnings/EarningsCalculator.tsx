@@ -418,7 +418,11 @@ export default function EarningsCalculator() {
     setInputOpen(false) // fetched: fold the input away and show the results
   }
 
-  const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number; blockTime?: number }>>>({})
+  const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number | null; blockTime?: number | null }>>>({}) // null = field cleared while typing
+  // Block reward + block time: Auto = fetched from RollerCoin (or pasted), Manual = your values
+  const [blockMode, setBlockModeState] = useState<'auto' | 'manual'>(() => (localStorage.getItem('roller_toolkit_block_mode') === 'manual' ? 'manual' : 'auto'))
+  const setBlockMode = (m: 'auto' | 'manual') => { setBlockModeState(m); localStorage.setItem('roller_toolkit_block_mode', m) }
+  const manual = blockMode === 'manual' ? overrides : {}
 
   // Preferred API selection
   const [preferredApi, setPreferredApi] = useState<string>(() => {
@@ -586,8 +590,12 @@ export default function EarningsCalculator() {
       const fromRc = live.data?.currencies[currency]
       // with RollerCoin data, a currency it doesn't list isn't mined in this league
       if (live.data && !fromRc && !pasted) continue
-      const reward = overrides[currency]?.reward ?? pasted?.perBlock ?? fromRc?.perBlock ?? dbReward
-      const blockTime = overrides[currency]?.blockTime ?? fromRc?.blockTimeSec ?? dbBlockTime
+      const autoReward = pasted?.perBlock ?? fromRc?.perBlock ?? dbReward
+      const autoBlockTime = fromRc?.blockTimeSec ?? dbBlockTime
+      // (a half-typed manual value like 0 block time falls back to the fetched one)
+      const mReward = manual[currency]?.reward, mTime = manual[currency]?.blockTime
+      const reward = mReward != null && mReward >= 0 ? mReward : autoReward
+      const blockTime = mTime != null && mTime > 0 ? mTime : autoBlockTime
       if (reward == null || blockTime == null || !(blockTime > 0)) continue
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
@@ -621,7 +629,9 @@ export default function EarningsCalculator() {
       rows.push({
         currency, reward, blockTime, netPowerGh,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
-        fromPaste: !!pasted, fromLive: !pasted && !!fromRc, hasOverride: !!overrides[currency],
+        autoReward, autoBlockTime,
+        fromPaste: !!pasted, fromLive: !pasted && !!fromRc,
+        hasOverride: manual[currency]?.reward != null || manual[currency]?.blockTime != null,
       })
     }
 
@@ -692,12 +702,12 @@ export default function EarningsCalculator() {
     }
   }
 
-  const overrideCount = Object.keys(overrides).length
+  const overrideCount = earnings.filter(r => r.hasOverride).length
   const isLoading = settingsLoading && !live.data && !live.loading
   const marketCurrencies: CurrencyKey[] = ['btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt']
 
   const handleOverrideChange = useCallback((c: CurrencyKey, f: 'reward' | 'blockTime', v: string) => {
-    setOverrides(prev => ({ ...prev, [c]: { ...prev[c], [f]: v === '' ? undefined : parseFloat(v) } }))
+    setOverrides(prev => ({ ...prev, [c]: { ...prev[c], [f]: v === '' ? null : parseFloat(v) } }))
   }, [])
 
   return (
@@ -1067,61 +1077,74 @@ export default function EarningsCalculator() {
                   )}
                 </div>
 
-                {/* 4. Manual Overrides (Side-only adjustments) */}
-                {rewardRow && timeRow && (
-                  <div className="space-y-3 pt-4 border-t border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <label className="text-sm font-semibold text-white block">Manual Overrides (Your Side Only)</label>
-                      {Object.keys(overrides).length > 0 && (
-                        <button
-                          onClick={() => setOverrides({})}
-                          className="text-xs text-red-400 hover:text-red-300 transition-colors"
-                        >
-                          Clear all overrides
-                        </button>
-                      )}
+                {/* 3. Block reward + block time per coin (Auto = fetched, Manual = yours) */}
+                <div className="space-y-3 pt-4 border-t border-slate-800">
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <div>
+                      <label className="text-sm font-semibold text-white block">Block Reward &amp; Block Time</label>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        {blockMode === 'auto' ? 'Using what was fetched from RollerCoin for ' + selectedLeague + '.' : 'Using your values. Empty or untouched fields keep the fetched value.'}
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-400">Adjust timings and rewards dynamically. These parameters are not saved to Supabase.</p>
-                    <div className="max-h-[30vh] overflow-y-auto border border-slate-800 rounded-xl divide-y divide-slate-800 bg-slate-900/30">
-                      {CURRENCY_ORDER.filter(c => rewardRow[c] != null).map(currency => {
-                        const cfg = CURRENCY_CONFIG[currency]
-                        const customReward = overrides[currency]?.reward
-                        const customBlockTime = overrides[currency]?.blockTime
-                        return (
-                          <div key={currency} className="p-3 flex items-center justify-between gap-4 flex-wrap">
-                            <div className="flex items-center gap-2.5">
-                              <img src={RC.currencyIcon(currency)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                              <span className="text-xs font-bold text-white">{cfg.symbol}</span>
-                            </div>
-                            <div className="flex items-center gap-2 mt-1 sm:mt-0">
-                              <div>
-                                <span className="text-[10px] text-slate-500 uppercase block mb-0.5">Reward</span>
-                                <input
-                                  type="number"
-                                  step="any"
-                                  placeholder={String(rewardRow[currency] ?? '')}
-                                  value={customReward ?? ''}
-                                  onChange={e => handleOverrideChange(currency, 'reward', e.target.value)}
-                                  className="w-24 bg-[#0a0710] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500"
-                                />
-                              </div>
-                              <div>
-                                <span className="text-[10px] text-slate-500 uppercase block mb-0.5">Block Time</span>
-                                <input
-                                  type="number"
-                                  placeholder={String(timeRow[currency] ?? '')}
-                                  value={customBlockTime ?? ''}
-                                  onChange={e => handleOverrideChange(currency, 'blockTime', e.target.value)}
-                                  className="w-24 bg-[#0a0710] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })}
+                    <div role="tablist" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+                      {(['auto', 'manual'] as const).map(m => (
+                        <button
+                          key={m} type="button" role="tab" aria-selected={blockMode === m} onClick={() => setBlockMode(m)}
+                          className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all ${blockMode === m ? 'bg-purple-500/20 text-white border border-purple-400/50' : 'text-slate-400 hover:text-white border border-transparent'}`}
+                        >
+                          {m === 'auto' ? 'Auto' : 'Manual'}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                )}
+                  <div className="max-h-[40vh] overflow-y-auto border border-slate-800 rounded-xl bg-slate-900/30">
+                    <table className="w-full">
+                      <thead className="sticky top-0 bg-[#16111f]">
+                        <tr className="border-b border-slate-800">
+                          <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Currency</th>
+                          <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Block Reward</th>
+                          <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Block Time (s)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {earnings.length === 0 && (
+                          <tr><td colSpan={3} className="py-3 px-3 text-xs text-slate-500">No block data yet for {selectedLeague}.</td></tr>
+                        )}
+                        {earnings.map(row => {
+                          const cfg = CURRENCY_CONFIG[row.currency]
+                          const inputCls = 'w-28 bg-[#0a0710] border border-slate-700 rounded-lg text-xs font-mono text-white px-2 py-1 text-right focus:outline-none focus:border-purple-500'
+                          return (
+                            <tr key={row.currency}>
+                              <td className="py-2 px-3">
+                                <div className="flex items-center gap-2">
+                                  <img src={RC.currencyIcon(row.currency)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                                  <span className="text-xs font-bold text-white">{cfg.symbol}</span>
+                                </div>
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                {blockMode === 'auto'
+                                  ? <span className="text-xs font-mono text-slate-300">{row.autoReward ?? '—'}</span>
+                                  : <input type="number" step="any" min="0" value={overrides[row.currency]?.reward === null ? '' : overrides[row.currency]?.reward ?? row.autoReward ?? ''}
+                                      onChange={e => handleOverrideChange(row.currency, 'reward', e.target.value)} className={inputCls} />}
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                {blockMode === 'auto'
+                                  ? <span className="text-xs font-mono text-slate-300">{row.autoBlockTime ?? '—'}</span>
+                                  : <input type="number" step="1" min="1" value={overrides[row.currency]?.blockTime === null ? '' : overrides[row.currency]?.blockTime ?? row.autoBlockTime ?? ''}
+                                      onChange={e => handleOverrideChange(row.currency, 'blockTime', e.target.value)} className={inputCls} />}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {blockMode === 'manual' && overrideCount > 0 && (
+                    <button type="button" onClick={() => setOverrides({})} className="text-xs text-red-400 hover:text-red-300">
+                      Reset to fetched values
+                    </button>
+                  )}
+                </div>
 
               </div>
 
