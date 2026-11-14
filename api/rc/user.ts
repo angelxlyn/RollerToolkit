@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { rcGet } from './_rollercoin.js'
 
 /**
  * GET /api/rc/user?username=<RollerCoin profile name or /p/ link>
@@ -15,10 +16,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
  * never hammer RollerCoin.
  */
 
-const RC = 'https://rollercoin.com'
 const CACHE_MS = 2 * 60 * 1000       // reuse a lookup for 2 minutes
 const COOLDOWN_MS = 10 * 1000        // per visitor, between fresh lookups
-const TIMEOUT_MS = 10 * 1000
 
 type Cached = { at: number; body: unknown }
 const cache = new Map<string, Cached>()          // per warm serverless instance
@@ -36,33 +35,6 @@ export function parseProfileName(input: string): string | null {
   // profile names: letters, numbers, _ . - (keep case: profile names are case-sensitive)
   if (!/^[\w.-]{1,40}$/.test(s)) return null
   return s
-}
-
-async function rcGet(path: string): Promise<any> {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
-  try {
-    const res = await fetch(`${RC}${path}`, {
-      signal: ctrl.signal,
-      headers: { Accept: 'application/json', 'User-Agent': 'RollerToolkit/2.0 (+public profile lookup)' },
-    })
-    const text = await res.text()
-    let json: any = null
-    try { json = JSON.parse(text) } catch { /* not JSON (e.g. a Cloudflare challenge page) */ }
-    if (!res.ok || !json) {
-      const err: any = new Error(json?.error || `RollerCoin responded with ${res.status}`)
-      err.status = res.status === 404 ? 404 : res.status === 429 ? 429 : 502
-      throw err
-    }
-    if (json.success === false) {
-      const err: any = new Error(json.error || 'RollerCoin returned an error')
-      err.status = 404
-      throw err
-    }
-    return json.data ?? json
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
