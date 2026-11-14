@@ -7,23 +7,41 @@ import {
     LS_KEYS,
 } from '../constants'
 
+type Fetched = { prices: CryptoPrices; changes?: PriceData['changes']; changeBasis?: PriceData['changeBasis'] }
+type CoinKey = keyof CryptoPrices
+
 // ── Binance ───────────────────────────────────
-async function fetchFromBinance(): Promise<CryptoPrices> {
+// "Trading day" ticker with timeZone=0: last price plus the open at 00:00 UTC today
+async function fetchBinanceDay(): Promise<Record<string, { last: number; open: number }>> {
     const symbols = Object.values(BINANCE_SYMBOLS).filter(s => s !== 'USDTUSDT')
     const query = JSON.stringify(symbols)
     const res = await fetch(
-        `https://api.binance.com/api/v3/ticker/price?symbols=${encodeURIComponent(query)}`,
+        `https://api.binance.com/api/v3/ticker/tradingDay?symbols=${encodeURIComponent(query)}&timeZone=0&type=MINI`,
         { signal: AbortSignal.timeout(5000) }
     )
     if (!res.ok) throw new Error('Binance failed')
-    const data: { symbol: string; price: string }[] = await res.json()
+    const data: { symbol: string; lastPrice: string; openPrice: string }[] = await res.json()
+    const map: Record<string, { last: number; open: number }> = {}
+    for (const item of data) map[item.symbol] = { last: parseFloat(item.lastPrice), open: parseFloat(item.openPrice) }
+    return map
+}
 
-    const map: Record<string, number> = {}
-    for (const item of data) {
-        map[item.symbol] = parseFloat(item.price)
+/** % change since 00:00 UTC per coin, from Binance's trading-day ticker. */
+function utcChanges(day: Record<string, { last: number; open: number }>): PriceData['changes'] {
+    const out: PriceData['changes'] = {}
+    for (const [coin, symbol] of Object.entries(BINANCE_SYMBOLS) as [CoinKey, string][]) {
+        const d = day[symbol]
+        if (d && d.open > 0) out[coin] = ((d.last - d.open) / d.open) * 100
     }
+    return out
+}
 
-    return {
+async function fetchFromBinance(): Promise<Fetched> {
+    const day = await fetchBinanceDay()
+    const map: Record<string, number> = {}
+    for (const [symbol, d] of Object.entries(day)) map[symbol] = d.last
+
+    const prices: CryptoPrices = {
         btc: map['BTCUSDT'] ?? 0,
         ltc: map['LTCUSDT'] ?? 0,
         bnb: map['BNBUSDT'] ?? 0,
@@ -36,13 +54,14 @@ async function fetchFromBinance(): Promise<CryptoPrices> {
         algo: map['ALGOUSDT'] ?? 0,
         usdt: 1,
     }
+    return { prices, changes: utcChanges(day), changeBasis: 'utc-day' }
 }
 
 // ── CoinGecko ─────────────────────────────────
-async function fetchFromCoinGecko(): Promise<CryptoPrices> {
+async function fetchFromCoinGecko(): Promise<Fetched> {
     const ids = Object.values(COINGECKO_IDS).join(',')
     const res = await fetch(
-        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd`,
+        `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`,
         { signal: AbortSignal.timeout(8000) }
     )
     if (!res.ok) throw new Error('CoinGecko failed')
@@ -50,7 +69,7 @@ async function fetchFromCoinGecko(): Promise<CryptoPrices> {
 
     const get = (id: string) => data[id]?.usd ?? 0
 
-    return {
+    const prices: CryptoPrices = {
         btc: get(COINGECKO_IDS.btc),
         ltc: get(COINGECKO_IDS.ltc),
         bnb: get(COINGECKO_IDS.bnb),
@@ -62,6 +81,17 @@ async function fetchFromCoinGecko(): Promise<CryptoPrices> {
         sol: get(COINGECKO_IDS.sol),
         algo: get(COINGECKO_IDS.algo),
         usdt: 1,
+    }
+    // Changes since 00:00 UTC come from Binance; CoinGecko only has a rolling 24h change
+    try {
+        return { prices, changes: utcChanges(await fetchBinanceDay()), changeBasis: 'utc-day' }
+    } catch {
+        const changes: PriceData['changes'] = {}
+        for (const [coin, id] of Object.entries(COINGECKO_IDS) as [CoinKey, string][]) {
+            const ch = data[id]?.usd_24h_change
+            if (typeof ch === 'number') changes[coin] = ch
+        }
+        return { prices, changes, changeBasis: '24h' }
     }
 }
 
@@ -110,7 +140,7 @@ export function usePrices() {
         if (preferred === 'coincap' as any || preferred === 'auto' as any || !preferred) {
             preferred = 'binance'
         }
-        const attempts: { name: PriceSource; fn: () => Promise<CryptoPrices> }[] = [
+        const attempts: { name: PriceSource; fn: () => Promise<Fetched> }[] = [
             { name: 'binance', fn: fetchFromBinance },
             { name: 'coingecko', fn: fetchFromCoinGecko },
         ]
@@ -125,9 +155,11 @@ export function usePrices() {
 
         for (const attempt of attempts) {
             try {
-                const prices = await attempt.fn()
+                const { prices, changes, changeBasis } = await attempt.fn()
                 const data: PriceData = {
                     prices,
+                    changes,
+                    changeBasis,
                     source: attempt.name,
                     timestamp: Date.now(),
                     isStale: false,

@@ -1384,12 +1384,20 @@ export default function EarningsCalculator() {
               <tr className="border-b border-slate-700/50">
                 <th className="text-left py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Currency</th>
                 <th className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Price (USD)</th>
+                <th
+                  className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide"
+                  title={priceData?.changeBasis === '24h' ? 'Change over the last 24 hours' : 'Change since today\'s open at 00:00 UTC'}
+                >
+                  {priceData?.changeBasis === '24h' ? '24h' : 'Today (UTC)'}
+                </th>
               </tr>
             </thead>
             <tbody>
               {marketCurrencies.map(c => {
                 const cfg = CURRENCY_CONFIG[c]
                 const price = priceData ? (priceData.prices as any)[c] as number | undefined : undefined
+                const change = c === 'usdt' ? undefined : priceData?.changes?.[c as keyof NonNullable<typeof priceData.changes>]
+                const tone = change == null || Math.abs(change) < 0.005 ? 'text-slate-300' : change > 0 ? 'text-emerald-400' : 'text-red-400'
                 return (
                   <tr key={c} className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors last:border-0">
                     <td className="py-2.5 px-4">
@@ -1404,8 +1412,17 @@ export default function EarningsCalculator() {
                     <td className="py-2.5 px-4 text-right">
                       {pricesLoading
                         ? <span className="text-xs text-slate-500">Loading...</span>
-                        : <span className="text-sm font-mono text-slate-300">{price != null ? formatUSD(price) : '—'}</span>
+                        : <span className={`text-sm font-mono ${tone}`}>{price != null ? formatUSD(price) : '—'}</span>
                       }
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      {change == null || pricesLoading
+                        ? <span className="text-xs text-slate-600">—</span>
+                        : (
+                          <span className={`inline-flex items-center gap-0.5 text-xs font-mono font-semibold ${tone}`}>
+                            {Math.abs(change) < 0.005 ? '' : change > 0 ? '▲' : '▼'} {change > 0 ? '+' : ''}{change.toFixed(2)}%
+                          </span>
+                        )}
                     </td>
                   </tr>
                 )

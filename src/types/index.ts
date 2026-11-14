@@ -218,6 +218,9 @@ export interface PriceData {
     source: PriceSource
     timestamp: number
     isStale: boolean
+    /** % change per coin since today's open at 00:00 UTC ('utc-day'), or over the last 24h ('24h') */
+    changes?: Partial<Record<keyof CryptoPrices, number>>
+    changeBasis?: 'utc-day' | '24h'
 }
 
 // ── Parts Calculator ──────────────────────────
