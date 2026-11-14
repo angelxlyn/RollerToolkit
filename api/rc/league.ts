@@ -14,7 +14,7 @@ import { rcGet, mapLimit } from './_rollercoin.js'
  *   /api/wallet/get-currencies-config → small-unit size of each currency
  *
  * For each currency mined in the league it returns network power, reward per
- * block (in whole coins) and block time, from the last complete UTC day.
+ * block (in whole coins) and block time, from today's running average (UTC).
  * Cached per league so RollerCoin is asked at most every few minutes.
  */
 
@@ -89,7 +89,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const today = new Date()
   const from = ymd(new Date(today.getTime() - 3 * 86400000))
   const to = ymd(today)
-  const yesterday = ymd(new Date(today.getTime() - 86400000))
 
   try {
     const scales = await currencyScales()
@@ -104,10 +103,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     })
 
-    // Last complete UTC day (yesterday) when present, else the latest day with data
+    // Today's running average (updates through the day), else the latest day with data
     const pick = (rows: { date: string; value: number }[]) => {
       const valid = rows.filter(r => Number(r.value) > 0)
-      return valid.find(r => r.date === yesterday) ?? valid[valid.length - 1] ?? null
+      return valid[valid.length - 1] ?? null
     }
     const byCurrency: Record<string, Partial<Record<Metric, { date: string; value: number }>>> = {}
     for (const { c, m, rows } of results) {
