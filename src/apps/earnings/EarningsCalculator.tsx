@@ -22,6 +22,7 @@ import { Button } from '../../components/ui/Button'
 import { Spinner } from '../../components/ui/Spinner'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
+import { useRcLeague } from '../../lib/rcLeague'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -331,6 +332,8 @@ export default function EarningsCalculator() {
   const [unit, setUnit] = useState<PowerUnit>('Gh/s')
   const [selectedLeague, setSelectedLeague] = useState<string>('BRONZE I')
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false)
+  // League stats (network power, reward per block, block time) straight from RollerCoin
+  const live = useRcLeague(selectedLeague)
 
   const [showPaste, setShowPaste] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -535,7 +538,6 @@ export default function EarningsCalculator() {
 
   // ── Build earnings rows ──
   const earnings = (() => {
-    if (!rewardRow || !timeRow) return []
     const prices = priceData?.prices as unknown as Record<string, number> ?? {}
     const rows = []
 
@@ -543,14 +545,17 @@ export default function EarningsCalculator() {
       // Filter out disabled currencies (choose what to show in table)
       if (!visibleCurrencies.includes(currency)) continue
 
-      const dbReward = rewardRow[currency] as number | null
-      const dbBlockTime = timeRow[currency] as number | null
-      if (dbReward == null || dbBlockTime == null) continue
-
+      // Priority: your override > pasted stats > RollerCoin (live) > saved database values
+      const dbReward = (rewardRow?.[currency] as number | null | undefined) ?? null
+      const dbBlockTime = (timeRow?.[currency] as number | null | undefined) ?? null
       const pasted = pasteResult[currency]
-      const reward = overrides[currency]?.reward ?? pasted?.perBlock ?? dbReward
-      const blockTime = overrides[currency]?.blockTime ?? dbBlockTime
-      const netPowerGh = pasted?.networkPowerGh ?? 0
+      const fromRc = live.data?.currencies[currency]
+      // with RollerCoin data, a currency it doesn't list isn't mined in this league
+      if (live.data && !fromRc && !pasted) continue
+      const reward = overrides[currency]?.reward ?? pasted?.perBlock ?? fromRc?.perBlock ?? dbReward
+      const blockTime = overrides[currency]?.blockTime ?? fromRc?.blockTimeSec ?? dbBlockTime
+      if (reward == null || blockTime == null || !(blockTime > 0)) continue
+      const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
       const share = netPowerGh > 0 ? userPowerGh / netPowerGh : 0
       const blocksPerDay = 86400 / blockTime
@@ -569,7 +574,7 @@ export default function EarningsCalculator() {
       rows.push({
         currency, reward, blockTime, netPowerGh,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay,
-        fromPaste: !!pasted, hasOverride: !!overrides[currency],
+        fromPaste: !!pasted, fromLive: !pasted && !!fromRc, hasOverride: !!overrides[currency],
       })
     }
 
@@ -585,7 +590,7 @@ export default function EarningsCalculator() {
   })()
 
   const overrideCount = Object.keys(overrides).length
-  const isLoading = settingsLoading
+  const isLoading = settingsLoading && !live.data && !live.loading
   const marketCurrencies: CurrencyKey[] = ['btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt']
 
   const handleOverrideChange = useCallback((c: CurrencyKey, f: 'reward' | 'blockTime', v: string) => {
@@ -707,8 +712,22 @@ export default function EarningsCalculator() {
               </div>
             ) : (
               <div className="flex gap-2">
-                <Button variant="outline" className="flex-1 h-[42px]" onClick={() => setShowPaste(true)} icon={<ClipboardPaste className="h-4 w-4" />}>
-                  Paste Stats
+                {live.data || live.loading ? (
+                  <div className={`flex-1 h-[42px] flex items-center gap-2 px-3 rounded-xl overflow-hidden border ${live.data ? 'bg-green-900/20 border-green-700/30' : 'bg-slate-800/40 border-slate-700'}`}>
+                    {live.loading && !live.data
+                      ? <RefreshCw className="h-4 w-4 text-slate-400 animate-spin shrink-0" />
+                      : <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />}
+                    <span className={`text-xs font-medium truncate ${live.data ? 'text-green-400' : 'text-slate-400'}`}>
+                      {live.data ? `From RollerCoin · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
+                    </span>
+                    <button onClick={live.refresh} disabled={live.loading} title="Refresh from RollerCoin"
+                      className="ml-auto text-slate-400 hover:text-purple-400 disabled:opacity-50 transition-colors p-1 rounded-lg">
+                      <RefreshCw className={`h-3.5 w-3.5 ${live.loading ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+                ) : null}
+                <Button variant="outline" className={`${live.data || live.loading ? 'px-3' : 'flex-1'} h-[42px]`} onClick={() => setShowPaste(true)} icon={<ClipboardPaste className="h-4 w-4" />} title="Paste league stats instead">
+                  {live.data || live.loading ? '' : 'Paste Stats'}
                 </Button>
                 <button onClick={() => setShowHistory(true)} title="Paste history"
                   className="relative px-3 h-[42px] bg-transparent border border-slate-700 hover:border-blue-500/50 text-slate-400 hover:text-blue-400 rounded-xl transition-all flex items-center"
@@ -724,8 +743,12 @@ export default function EarningsCalculator() {
             )}
             <p className="text-xs text-slate-500 mt-1">
               {pasteApplied && pasteTime
-                ? `Live stats from ${formatTs(pasteTime)}`
-                : 'Click Paste Stats or History to configure network details'}
+                ? `Pasted stats from ${formatTs(pasteTime)}`
+                : live.data
+                  ? `RollerCoin's daily average for ${live.data.date} (UTC). Paste stats for a live snapshot.`
+                  : live.error
+                    ? `${live.error} You can paste the stats instead.`
+                    : 'Click Paste Stats or History to configure network details'}
             </p>
           </div>
         </div>
@@ -1015,10 +1038,14 @@ export default function EarningsCalculator() {
       {/* ── Results (2nd Container) ── */}
       {isLoading ? (
         <div className="flex justify-center py-16"><Spinner size="lg" label="Loading block settings..." /></div>
-      ) : settingsError ? (
-        <ErrorState title="Could not load block settings" message={settingsError} onRetry={refetchSettings} />
-      ) : !rewardRow ? (
-        <Card><p className="text-slate-400 py-4">No block data found for {selectedLeague}.</p></Card>
+      ) : settingsError && !live.data && !pasteApplied && !live.loading ? (
+        <ErrorState title="Could not load block settings" message={live.error ?? settingsError} onRetry={() => { live.refresh(); refetchSettings() }} />
+      ) : earnings.length === 0 ? (
+        <Card>
+          <p className="text-slate-400 py-4">
+            {live.loading ? `Getting ${selectedLeague} stats from RollerCoin…` : `No block data found for ${selectedLeague}.`}
+          </p>
+        </Card>
       ) : (
         <Card padding="none">
           <div className="p-4 border-b border-slate-700/50 flex items-center justify-between flex-wrap gap-4">
@@ -1035,9 +1062,10 @@ export default function EarningsCalculator() {
                 <h3 className="font-display font-semibold text-white">Results — {selectedLeague}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {power} {unit} mining power
-                  {pasteApplied && <span className="text-green-400 ml-1">· Live network data applied ✓</span>}
+                  {pasteApplied && <span className="text-green-400 ml-1">· Pasted network data applied ✓</span>}
+                  {!pasteApplied && live.data && <span className="text-green-400 ml-1">· RollerCoin league stats ✓</span>}
                   {overrideCount > 0 && <span className="text-purple-400 ml-1">· {overrideCount} custom override{overrideCount > 1 ? 's' : ''}</span>}
-                  {!pasteApplied && <span className="ml-1 text-slate-400">· Paste stats to calculate precise values</span>}
+                  {!pasteApplied && !live.data && <span className="ml-1 text-slate-400">· Paste stats to calculate precise values</span>}
                 </p>
               </div>
             </div>

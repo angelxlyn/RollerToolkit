@@ -24,7 +24,8 @@ export function devApi(): Plugin {
         const url = new URL(req.url ?? '/', 'http://localhost')
         if (!url.pathname.startsWith('/api/')) return next()
         const file = path.join(server.config.root, `${url.pathname.replace(/\/+$/, '')}.ts`)
-        if (!file.startsWith(path.join(server.config.root, 'api')) || !fs.existsSync(file)) return next()
+        // files starting with _ are shared helpers, not endpoints (same rule as Vercel)
+        if (!file.startsWith(path.join(server.config.root, 'api')) || path.basename(file).startsWith('_') || !fs.existsSync(file)) return next()
         try {
           await runFunction(server, file, req, res, url)
         } catch (err) {
