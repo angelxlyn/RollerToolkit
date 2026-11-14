@@ -676,15 +676,14 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     return [...map.values()].sort((a, b) => b.first.power - a.first.power)
   }, [layout.unplaced])
 
-  // Power as RollerCoin would show it (anchored to its own numbers for a fetched room)
+  // League power = room math only; total = RollerCoin's total moved by the changes
   const power = powerBreakdown(layout, input.original, extra)
   const basePower = powerBreakdown(input.original, input.original, extra)
-  const leagueOffset = basePower.league - input.original.totalPower // what our miner data can't see
 
   // League
   const currentLeague = (extra && profileLeague)
     ? profileLeague
-    : basePower.league > 0 ? leagueForPower(basePower.league) : null
+    : input.original.totalPower > 0 ? leagueForPower(input.original.totalPower) : null
   const targetLeague = league === 'none' ? null : (league || currentLeague)
   const capGh = targetLeague ? leagueMaxGh(targetLeague) : Infinity
   const overCap = Number.isFinite(capGh) && power.league > capGh
@@ -748,7 +747,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const racks = [...work.racks, ...(fillEmpty ? rooms.flatMap(n => fillerRacks(n, work.racks)) : [])]
     if (racks.length === 0 || input.all.length === 0) return
     setBusy(true); setSelectedUid(null)
-    const job = { id: Date.now(), racks, miners: input.all, capGh: capGh - leagueOffset, goal }
+    const job = { id: Date.now(), racks, miners: input.all, capGh, goal }
     const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
