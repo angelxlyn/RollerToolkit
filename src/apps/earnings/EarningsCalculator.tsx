@@ -878,7 +878,7 @@ export default function EarningsCalculator() {
               {pasteApplied && pasteTime
                 ? `Pasted stats from ${formatTs(pasteTime)}`
                 : live.data
-                  ? `RollerCoin's daily average for ${live.data.date} (UTC). Paste stats for a live snapshot.`
+                  ? `RollerCoin's average so far today (${live.data.date}, UTC). Paste stats for a live snapshot.`
                   : live.error
                     ? `${live.error} You can paste the stats instead.`
                     : 'Click Paste Stats or History to configure network details'}
