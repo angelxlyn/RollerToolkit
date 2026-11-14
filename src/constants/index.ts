@@ -72,7 +72,7 @@ export const BINANCE_SYMBOLS: Record<string, string> = {
   btc: 'BTCUSDT',
   ltc: 'LTCUSDT',
   bnb: 'BNBUSDT',
-  pol: 'MATICUSDT',   // POL is ex-MATIC on Binance
+  pol: 'POLUSDT',     // POL (ex-MATIC); MATICUSDT stopped trading after the migration
   xrp: 'XRPUSDT',
   doge: 'DOGEUSDT',
   eth: 'ETHUSDT',
@@ -87,7 +87,7 @@ export const COINGECKO_IDS: Record<string, string> = {
   btc: 'bitcoin',
   ltc: 'litecoin',
   bnb: 'binancecoin',
-  pol: 'matic-network',
+  pol: 'polygon-ecosystem-token', // POL (ex-MATIC)
   xrp: 'ripple',
   doge: 'dogecoin',
   eth: 'ethereum',
