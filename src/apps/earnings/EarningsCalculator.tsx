@@ -457,8 +457,8 @@ export default function EarningsCalculator() {
   })
   const setSplit = (v: PowerSplitState) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
   // Table order: highest USD per day, or fastest to reach the minimum withdrawal
-  const [sortBy, setSortByState] = useState<EarningsSort>(() => (localStorage.getItem('roller_toolkit_earnings_sort') === 'withdraw' ? 'withdraw' : 'usd'))
-  const setSortBy = (v: EarningsSort) => { setSortByState(v); localStorage.setItem('roller_toolkit_earnings_sort', v) }
+  // (always opens on USD; the choice isn't remembered)
+  const [sortBy, setSortBy] = useState<EarningsSort>('usd')
 
   // Screenshot
   const [shotBusy, setShotBusy] = useState(false)
