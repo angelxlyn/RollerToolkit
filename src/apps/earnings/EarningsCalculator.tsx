@@ -721,15 +721,6 @@ export default function EarningsCalculator() {
               </button>
             ))}
           </div>
-          {!inputOpen && (
-            <button type="button" onClick={() => setInputOpen(true)} className="flex items-center gap-2 min-w-0 text-left" title="Show input">
-              {LEAGUE_IMAGES[selectedLeague as League] && (
-                <img src={LEAGUE_IMAGES[selectedLeague as League]} alt="" className="h-7 w-7 object-contain shrink-0" referrerPolicy="no-referrer" />
-              )}
-              <span className="text-sm text-white font-semibold truncate">{selectedLeague}</span>
-              <span className="text-sm font-mono text-purple-300">{powerText}</span>
-            </button>
-          )}
           <button
             type="button" onClick={() => setInputOpen(o => !o)} aria-expanded={inputOpen}
             className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
