@@ -40,7 +40,7 @@ export async function fetchRcUser(username: string): Promise<RcUserLookup> {
     // An HTML page (e.g. Vite's dev server answering /api with index.html) or a missing function
     throw new Error(
       import.meta.env.DEV
-        ? 'Fetch by name needs the server functions: run the site with "vercel dev" (plain "npm run dev" can\'t run them), or use the deployed site.'
+        ? 'Fetch by name needs the server functions: run the site with "npm run dev" (or "vercel dev"), or use the deployed site.'
         : 'The lookup service is not available right now.',
     )
   }

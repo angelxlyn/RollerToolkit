@@ -1,9 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { devApi } from './vite.dev-api'
 
 export default defineConfig({
-  plugins: [react()],
+  // devApi: runs the /api functions during `npm run dev` (fetch by name etc.)
+  plugins: [react(), devApi()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
