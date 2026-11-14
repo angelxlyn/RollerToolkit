@@ -17,6 +17,7 @@ import {
   Clock,
   Settings,
   Camera,
+  Check,
   Plus,
   User,
   SlidersHorizontal,
@@ -28,7 +29,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
-import { renderEarningsImage, shareEarningsImage } from './earningsImage'
+import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplit, splitTotals, type PowerSplitValue, type SplitCoin } from './PowerSplit'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
@@ -459,17 +460,6 @@ export default function EarningsCalculator() {
     }
   })
 
-  // Sort currencies by highest USD value of earnings
-  const [sortByUsd, setSortByUsd] = useState<boolean>(() => {
-    return localStorage.getItem('roller_toolkit_sort_by_usd') === 'true'
-  })
-
-  const handleToggleSortByUsd = () => {
-    const next = !sortByUsd
-    setSortByUsd(next)
-    localStorage.setItem('roller_toolkit_sort_by_usd', String(next))
-  }
-
   // Fetch prices on mount — don't block rendering on this
   useEffect(() => { fetchPrices() }, [fetchPrices])
 
@@ -626,13 +616,8 @@ export default function EarningsCalculator() {
       })
     }
 
-    if (sortByUsd) {
-      rows.sort((a, b) => {
-        const valA = a.usdPerDay ?? 0
-        const valB = b.usdPerDay ?? 0
-        return valB - valA
-      })
-    }
+    // highest USD per day first
+    rows.sort((a, b) => (b.usdPerDay ?? 0) - (a.usdPerDay ?? 0))
 
     // in-game coins (RLT, RST, HMT) always last, also when sorted by USD
     return [
@@ -657,37 +642,45 @@ export default function EarningsCalculator() {
   const takeScreenshot = async () => {
     setShotBusy(true); setShotMsg(null)
     try {
-      const custom = visibleCols.includes('perCustom')
+      const prices = priceData?.prices as unknown as Record<string, number> ?? {}
+      type ColDef = { key: string; label: string; mult: number; get: (r: { perBlock: number; perDay: number; perWeek: number; perMonth: number; perYear: number; perCustom: number }) => number }
+      const allCols: ColDef[] = [
+        { key: 'perBlock', label: 'Per Block', mult: 0, get: r => r.perBlock },
+        { key: 'perDay', label: 'Daily', mult: 1, get: r => r.perDay },
+        { key: 'perWeek', label: 'Weekly', mult: 7, get: r => r.perWeek },
+        { key: 'perMonth', label: 'Monthly', mult: 30, get: r => r.perMonth },
+        { key: 'perYear', label: 'Yearly', mult: 365, get: r => r.perYear },
+        { key: 'perCustom', label: `Per ${customLabel}`, mult: customDays, get: r => r.perCustom },
+      ]
+      const colDefs = allCols.filter(c => visibleCols.includes(c.key as never))
       const blob = await renderEarningsImage({
         league: selectedLeague,
         leagueIcon: LEAGUE_IMAGES[selectedLeague as League],
-        power: powerText + (fetchedName && inputMode === 'auto' ? `  ·  ${fetchedName}` : ''),
-        subtitle: pasteApplied && pasteTime
-          ? `Network stats: pasted ${formatTs(pasteTime)}`
-          : live.data ? `Network stats: RollerCoin daily average (${live.data.date}, UTC)` : undefined,
-        customLabel: custom ? customLabel : undefined,
+        power: powerText,
+        columns: ['Network Power', ...colDefs.map(c => c.label)],
         rows: earnings.map(r => {
           const cfg = CURRENCY_CONFIG[r.currency]
+          const usdDay = cfg.inGame ? null : (prices[r.currency] ?? 0) * r.perDay
+          const np = ghToDisplay(r.netPowerGh)
           return {
-            symbol: cfg.symbol, label: cfg.label, icon: RC.currencyIcon(r.currency), inGame: !!cfg.inGame,
-            daily: formatCrypto(r.perDay, r.currency),
-            weekly: formatCrypto(r.perWeek, r.currency),
-            monthly: formatCrypto(r.perMonth, r.currency),
-            custom: custom ? formatCrypto(r.perCustom, r.currency) : undefined,
-            usdDaily: r.usdPerDay != null ? `${formatUSD(r.usdPerDay)}/day` : undefined,
+            symbol: cfg.symbol, label: cfg.label, icon: RC.currencyIcon(r.currency),
+            cells: [
+              { main: `${np.value.toFixed(3)} ${np.unit}`, muted: true },
+              ...colDefs.map(c => ({
+                main: formatCrypto(c.get(r), r.currency),
+                usd: usdDay != null && c.mult > 0 ? formatUSD(usdDay * c.mult) : undefined,
+              })),
+            ],
           }
         }),
-        splitNote: splitInfo.lines.length
-          ? `Power split: ${splitInfo.lines.map(l => `${l.symbol} ${l.pct}%`).join(' · ')}  →  ${formatUSD(splitInfo.usd)}/day`
-          : undefined,
       })
-      const how = await shareEarningsImage(blob, `rollertoolkit-earnings-${selectedLeague.toLowerCase().replace(/\s+/g, '-')}.png`)
-      setShotMsg(how === 'copied' ? 'Copied to clipboard and downloaded' : 'Downloaded')
+      await copyEarningsImage(blob)
+      setShotMsg('Copied')
     } catch (e) {
-      setShotMsg(e instanceof Error ? e.message : 'Could not create the screenshot')
+      setShotMsg(e instanceof Error ? e.message : 'Could not copy the screenshot')
     } finally {
       setShotBusy(false)
-      setTimeout(() => setShotMsg(null), 4000)
+      setTimeout(() => setShotMsg(null), 2500)
     }
   }
 
@@ -703,15 +696,15 @@ export default function EarningsCalculator() {
     <div className="space-y-6">
 
       {/* ── First container (Consists ONLY of: League, Your Mining Power, and Network Power) ── */}
-      <Card>
+      <Card padding="none">
         {/* Automatic (fetch by RollerCoin name) or Manual (league + power); folds away after a fetch */}
-        <div className="flex flex-wrap items-center gap-3 p-2">
+        <div className="flex flex-wrap items-center gap-3 px-3 py-2">
           <div role="tablist" aria-label="How to enter your power" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
             {([['auto', 'Automatic', 'username', User], ['manual', 'Manual', 'power', SlidersHorizontal]] as const).map(([id, label, hint, Icon]) => (
               <button
                 key={id} type="button" role="tab" aria-selected={inputMode === id}
                 onClick={() => setInputMode(id)}
-                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all ${inputMode === id
+                className={`flex items-center gap-2 px-3 py-1 rounded-lg text-sm font-medium transition-all ${inputMode === id
                   ? 'bg-purple-500/20 text-white border border-purple-400/50'
                   : 'text-slate-400 hover:text-white border border-transparent'}`}
               >
@@ -727,12 +720,11 @@ export default function EarningsCalculator() {
               )}
               <span className="text-sm text-white font-semibold truncate">{selectedLeague}</span>
               <span className="text-sm font-mono text-purple-300">{powerText}</span>
-              {inputMode === 'auto' && fetchedName && <span className="text-xs text-slate-500 truncate">· {fetchedName}</span>}
             </button>
           )}
           <button
             type="button" onClick={() => setInputOpen(o => !o)} aria-expanded={inputOpen}
-            className="ml-auto p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
+            className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
           >
             {inputOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
@@ -740,12 +732,13 @@ export default function EarningsCalculator() {
 
         {inputOpen && (<>
         {inputMode === 'auto' && (
-          <div className="p-2 pb-4 mb-2 border-b border-slate-700/50">
+          <div className="px-4 pb-4 pt-2">
             <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-2">
-          {inputMode === 'manual' ? (<>
+        {inputMode === 'manual' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-4 pb-4 pt-2">
+          <>
           {/* 1. League */}
           <div className="relative">
             <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League</label>
@@ -832,25 +825,7 @@ export default function EarningsCalculator() {
             </div>
           </div>
 
-          </>) : (<>
-            {/* Automatic: league + power come from the fetched profile */}
-            <div>
-              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League</label>
-              <div className="h-[46px] flex items-center gap-2.5 px-3.5 rounded-xl border border-slate-700 bg-[#0f0b17]">
-                {LEAGUE_IMAGES[selectedLeague as League] && (
-                  <img src={LEAGUE_IMAGES[selectedLeague as League]} alt="" className="h-8 w-8 object-contain shrink-0" referrerPolicy="no-referrer" />
-                )}
-                <span className="text-xs font-semibold tracking-wide text-slate-200">{fetchedName ? selectedLeague : '—'}</span>
-              </div>
-            </div>
-            <div>
-              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Your Mining Power</label>
-              <div className="h-[46px] flex items-center px-4 rounded-xl border border-slate-700 bg-[#0f0b17] text-sm font-mono text-white">
-                {fetchedName ? powerText : '—'}
-              </div>
-              <p className="text-xs text-slate-500 mt-1">{fetchedName ? 'From your profile (all boosts included). Use Manual to change it.' : 'Fetch your profile above.'}</p>
-            </div>
-          </>)}
+          </>
 
           {/* 3. League network power */}
           <div>
@@ -910,6 +885,7 @@ export default function EarningsCalculator() {
             </p>
           </div>
         </div>
+        )}
         </>)}
       </Card>
 
@@ -1019,21 +995,6 @@ export default function EarningsCalculator() {
                       </button>
                     ))}
                   </div>
-                </div>
-
-                {/* Sort Toggle in Settings */}
-                <div className="space-y-2 pt-4 border-t border-slate-800">
-                  <label className="text-sm font-semibold text-white block">Currency Sorting</label>
-                  <p className="text-xs text-slate-400 font-sans">Toggle how the calculator results table is ordered.</p>
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-300 hover:text-white select-none bg-slate-900/40 p-4 rounded-xl border border-slate-800 max-w-sm">
-                    <input
-                      type="checkbox"
-                      checked={sortByUsd}
-                      onChange={handleToggleSortByUsd}
-                      className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
-                    />
-                    <span>Arrange currencies by highest USD earnings first</span>
-                  </label>
                 </div>
 
                 {/* 2. Choose what to put in the table */}
@@ -1228,16 +1189,8 @@ export default function EarningsCalculator() {
                   referrerPolicy="no-referrer"
                 />
               ) : null}
-              <div>
-                <h3 className="font-display font-semibold text-white">Results — {selectedLeague}</h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {power} {unit} mining power · each coin assumes all of it
-                  {pasteApplied && <span className="text-green-400 ml-1">· Pasted network data applied ✓</span>}
-                  {!pasteApplied && live.data && <span className="text-green-400 ml-1">· RollerCoin league stats ✓</span>}
-                  {overrideCount > 0 && <span className="text-purple-400 ml-1">· {overrideCount} custom override{overrideCount > 1 ? 's' : ''}</span>}
-                  {!pasteApplied && !live.data && <span className="ml-1 text-slate-400">· Paste stats to calculate precise values</span>}
-                </p>
-              </div>
+              <h3 className="font-display font-semibold text-white">{selectedLeague}</h3>
+              <span className="text-sm font-mono text-purple-300">{powerText}</span>
             </div>
 
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
@@ -1245,43 +1198,33 @@ export default function EarningsCalculator() {
               {priceData && (
                 <div className="flex items-center gap-2 bg-[#0f0b17] px-2.5 py-1.5 rounded-xl border border-slate-800">
                   <SourceBadge source={priceData.source} isStale={priceData.isStale} />
-                  <Button variant="ghost" size="sm" onClick={() => fetchPrices(true)} loading={pricesLoading} icon={<RefreshCw className="h-3.5 w-3.5" />}>
-                    Refresh
-                  </Button>
+                  <button onClick={() => fetchPrices(true)} disabled={pricesLoading} title="Refresh prices"
+                    className="p-1 rounded-lg text-slate-400 hover:text-white disabled:opacity-50 transition-colors">
+                    <RefreshCw className={`h-3.5 w-3.5 ${pricesLoading ? 'animate-spin' : ''}`} />
+                  </button>
                 </div>
               )}
 
-              {/* Screenshot: league + power + earnings as an image */}
+              {/* Screenshot: copies the table as an image */}
               <button
                 onClick={takeScreenshot}
                 disabled={shotBusy || earnings.length === 0}
-                className="flex items-center gap-2 px-3 py-2 text-xs font-semibold border rounded-xl transition-all shadow-md bg-slate-800/40 border-slate-700 text-slate-300 hover:text-white disabled:opacity-50"
-                title="Save the league, power and earnings as an image (copied + downloaded)"
+                className="relative p-1.5 text-slate-400 hover:text-white disabled:opacity-50 transition-colors"
+                title={shotMsg ?? 'Copy as image'}
               >
-                <Camera className={`h-3.5 w-3.5 ${shotBusy ? 'animate-pulse' : ''}`} />
-                <span>{shotMsg ?? 'Screenshot'}</span>
-              </button>
-
-              {/* Sort by USD toggle */}
-              <button
-                onClick={handleToggleSortByUsd}
-                className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold border rounded-xl transition-all shadow-md ${sortByUsd
-                  ? 'bg-purple-500/15 border-purple-500/40 text-purple-400 font-bold'
-                  : 'bg-slate-800/40 border-slate-700 text-slate-300 hover:text-white'
-                  }`}
-                title="Arrange currencies by highest USD earnings first"
-              >
-                <DollarSign className="h-3.5 w-3.5" />
-                <span>Sort by USD</span>
+                {shotMsg === 'Copied' ? <Check className="h-5 w-5 text-green-400" /> : <Camera className={`h-5 w-5 ${shotBusy ? 'animate-pulse' : ''}`} />}
+                {shotMsg && shotMsg !== 'Copied' && (
+                  <span className="absolute top-full right-0 mt-1 whitespace-nowrap text-[11px] text-red-400">{shotMsg}</span>
+                )}
               </button>
 
               {/* Settings icon button */}
               <button
                 onClick={() => setShowSettings(true)}
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-all shadow-md relative"
+                className="p-1.5 text-slate-400 hover:text-white transition-colors relative"
                 title="Calculator Settings & Overrides"
               >
-                <Settings className="h-4.5 w-4.5" />
+                <Settings className="h-5 w-5" />
                 {overrideCount > 0 && (
                   <span className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-purple-500 text-white text-[9px] flex items-center justify-center font-bold font-mono">
                     {overrideCount}
