@@ -350,11 +350,18 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 
 // ── Optimizer ────────────────────────────────────────────────
 //
-// Power that isn't from placed miners, known when the profile is fetched by username:
+// Power that isn't from placed miners, known when the profile is fetched by username.
+// It counts toward a player's TOTAL power but NOT toward their league:
 //  games: power from playing games — BP boosts it too (confirmed against RollerCoin's
 //         own numbers: bonus = (miners + games) x BP%)
-//  flat:  temporary / other power added as-is
+//  flat:  temporary power, hamster expedition bonus, exchange bonus and any other boost
 export interface ExtraPower { games: number; flat: number }
+
+/** Total power shown in the game: league power plus the boosts above. */
+export function totalWithBoosts(layout: Pick<Layout, 'totalPower' | 'bpPercent'>, extra: ExtraPower | null | undefined): number {
+  if (!extra) return layout.totalPower
+  return layout.totalPower + extra.games * (1 + layout.bpPercent / 100) + extra.flat
+}
 /** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
 export function fillerRacks(room: number, existing: RoomRack[]): RoomRack[] {
   const taken = new Set(existing.map(r => r.id))
@@ -363,9 +370,9 @@ export function fillerRacks(room: number, existing: RoomRack[]): RoomRack[] {
     .filter(r => !taken.has(r.id))
 }
 
-let EXTRA: ExtraPower = { games: 0, flat: 0 }
+/** League power: raw miner power + BP on it + rack bonus (no games or temporary boosts). */
 const totalOf = (raw: number, bp: number, rack: number) =>
-  (raw + EXTRA.games) * (1 + bp / 100) + rack + EXTRA.flat
+  raw * (1 + bp / 100) + rack
 //
 // Power rules (current RollerCoin):
 //  - Raw power  = sum of power of miners placed on racks.
@@ -373,7 +380,9 @@ const totalOf = (raw: number, bp: number, rack: number) =>
 //  - BP %       = sum of bonus % over UNIQUE placed miners: duplicates of the same
 //                 miner+rarity count once, a different rarity counts again,
 //                 inventory miners do not count.
-//  - Total      = (raw + games) x (1 + BP%) + rack bonus power + temporary power
+//  - League power = raw x (1 + BP%) + rack bonus power. Only this counts for leagues;
+//    games, temporary, hamster and exchange boosts don't (see ExtraPower).
+//    Layout.totalPower below is this league power.
 //  - A league's maximum is the next league's minimum minus 1 Gh/s.
 
 export interface RackLayout {
@@ -389,7 +398,7 @@ export interface Layout {
   rackBonusPower: number
   bpPercent: number
   bpPower: number
-  totalPower: number
+  totalPower: number     // league power (what counts toward the league limit)
   placed: OwnedMiner[]
   unplaced: OwnedMiner[]
 }
@@ -417,7 +426,7 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
   const rawPower = out.reduce((s, r) => s + r.rawPower, 0)
   const rackBonusPower = out.reduce((s, r) => s + r.rackBonusPower, 0)
   const bp = bpPercent(placed)
-  const bpPower = (rawPower + EXTRA.games) * (bp / 100)
+  const bpPower = rawPower * (bp / 100)
   return {
     racks: out, rawPower, rackBonusPower, bpPercent: bp, bpPower,
     totalPower: totalOf(rawPower, bp, rackBonusPower),
@@ -428,8 +437,7 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
 
 
 /** The room as it is now, using each miner's exact shelf from the room data. */
-export function currentLayout(racks: RoomRack[], miners: OwnedMiner[], extra: ExtraPower = { games: 0, flat: 0 }): Layout {
-  EXTRA = extra
+export function currentLayout(racks: RoomRack[], miners: OwnedMiner[]): Layout {
   return buildLayout(racks, placeAsInRoom(racks, miners), miners)
 }
 
@@ -461,9 +469,7 @@ export function placeAsInRoom(racks: RoomRack[], miners: OwnedMiner[]): Map<stri
 /** Evaluate any arrangement (used for manual edits). */
 export function layoutFromRows(
   racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>, all: OwnedMiner[],
-  extra: ExtraPower = { games: 0, flat: 0 },
 ): Layout {
-  EXTRA = extra
   return buildLayout(racks, rowsByRack, all)
 }
 
@@ -949,9 +955,8 @@ export interface OptimizeResult extends Layout {
  */
 export function optimizeLayout(
   racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity,
-  extra: ExtraPower = { games: 0, flat: 0 }, goal: OptimizeGoal = 'raw',
+  goal: OptimizeGoal = 'raw',
 ): OptimizeResult {
-  EXTRA = extra
   const finish = (l: Layout): OptimizeResult => {
     for (const r of l.racks) {
       r.rows.sort((a, b) => b.reduce((s, m) => s + m.power, 0) - a.reduce((s, m) => s + m.power, 0))

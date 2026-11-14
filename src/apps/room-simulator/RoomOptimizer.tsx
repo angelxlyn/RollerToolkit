@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
-  diffLayouts, formatHashrate, fillerRacks, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
+  diffLayouts, formatHashrate, fillerRacks, totalWithBoosts, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal,
 } from './optimizer'
 import { UsernameFetch } from '../../components/UsernameFetch'
@@ -28,7 +28,8 @@ const GOALS: { id: OptimizeGoal; label: string; hint: string }[] = [
   { id: 'bonus', label: 'Bonus %',   hint: 'Most bonus % (BP) from different miners, then the most power.' },
   { id: 'total', label: 'Total power', hint: 'Just reach the target: the most total power, raw or BP, whichever gets there.' },
 ]
-const LS_EXTRA = 'roller_toolkit_optimizer_extra_power'
+// v2: games + every boost (temporary, hamster, exchange…), from a fetched profile
+const LS_EXTRA = 'roller_toolkit_optimizer_boosts'
 const LS_PROFILE_LEAGUE = 'roller_toolkit_optimizer_profile_league'
 const LS_WORK = 'roller_toolkit_simulator_layout'
 const LS_VIEW_ROOM = 'roller_toolkit_simulator_view_room'
@@ -586,7 +587,14 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
   const applyProfile = (data: RcUserLookup) => {
     setRoomText(JSON.stringify(data.room))
-    setExtra({ games: Number(data.power.games) || 0, flat: Number(data.power.temp) || 0 })
+    // Boosts = everything in RollerCoin's total that isn't league power
+    // (league power = miners x (1 + BP%) + rack bonus; games get BP too)
+    const p = data.power
+    const bp = (Number(p.bonus_percent) || 0) / 10000
+    const games = Number(p.games) || 0
+    const league = (Number(p.miners) || 0) * (1 + bp) + (Number(p.racks) || 0)
+    const flat = Math.max(0, (Number(p.current_power) || 0) - league - games * (1 + bp))
+    setExtra({ games, flat })
     const title = data.profile.leagueTitle?.toLowerCase()
     setProfileLeague(LEAGUE_RANGES.find(l => l.name.toLowerCase() === title)?.name ?? null)
     setActiveRooms(null) // use the rooms this player owns
@@ -621,11 +629,11 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     return {
       room, inventory, all, warnings, error,
       byUid: new Map(all.map(m => [m.uid, m])),
-      original: currentLayout(room.racks, room.miners, extra ?? undefined),
+      original: currentLayout(room.racks, room.miners),
       originalUids: new Set(room.miners.filter(m => m.rackId).map(m => m.uid)),
       dbFilled: inventory.filter(m => m.fromDatabase).length,
     }
-  }, [roomText, invText, dbMiners, dbRacks, extra])
+  }, [roomText, invText, dbMiners, dbRacks])
 
   const rooms = useMemo(
     () => [...(activeRoomsPref ?? input.room.ownedRooms ?? [1])].sort((a, b) => a - b),
@@ -647,8 +655,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
   // 2. The simulated room
   const layout = useMemo(
-    () => layoutFromRows(work.racks, materialize(work, input.byUid), input.all, extra ?? undefined),
-    [work, input, extra],
+    () => layoutFromRows(work.racks, materialize(work, input.byUid), input.all),
+    [work, input],
   )
   const bpCountedIds = useMemo(() => {
     const seen = new Set<string>(); const ids = new Set<string>()
@@ -739,7 +747,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const racks = [...work.racks, ...(fillEmpty ? rooms.flatMap(n => fillerRacks(n, work.racks)) : [])]
     if (racks.length === 0 || input.all.length === 0) return
     setBusy(true); setSelectedUid(null)
-    const job = { id: Date.now(), racks, miners: input.all, capGh, extra: extra ?? undefined, goal }
+    const job = { id: Date.now(), racks, miners: input.all, capGh, goal }
     const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
@@ -749,10 +757,10 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try {
       const worker = new Worker(new URL('./optimizer.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e) => { worker.terminate(); if (e.data.result) done(e.data.result); else setBusy(false) }
-      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra, job.goal)) }
+      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal)) }
       worker.postMessage(job)
     } catch {
-      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra, job.goal)), 0)
+      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal)), 0)
     }
   }
   const resetToRoom = () => { setSaved(null); setSelectedUid(null) }
@@ -1004,6 +1012,9 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     </aside>
   )
 
+  // Total (as in the game) = league power + boosts; only league power counts for leagues
+  const totalPower = totalWithBoosts(layout, extra)
+  const boostPower = totalPower - layout.totalPower
   const roomLeague = changed ? leagueForPower(layout.totalPower) : (currentLeague ?? leagueForPower(layout.totalPower))
   const leagueImage = (LEAGUE_IMAGES as Record<string, string>)[roomLeague.toUpperCase()]
   const cols = roomGridCols(viewRoom)
@@ -1027,18 +1038,23 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
           </div>
           <div className="min-w-0">
             <p className="font-display font-bold text-sm tracking-wider uppercase text-purple-200">My power</p>
-            <p className="text-sm text-slate-300 whitespace-nowrap">
-              Total: <b className="text-white">{formatHashrate(layout.totalPower)}</b>
+            <p className="text-sm text-slate-300 whitespace-nowrap" title={boostPower > 0 ? 'Total power, as in the game, including boosts that don\'t count for leagues' : undefined}>
+              Total: <b className="text-white">{formatHashrate(totalPower)}</b>
               <span className="text-slate-600 mx-1.5">|</span>
               Bonus: <b className="text-white">+{layout.bpPercent.toFixed(2)}%</b>
+            </p>
+            <p
+              className="text-[11px] text-slate-300 truncate"
+              title={`League power counts only miners, their bonus % and rack bonus.${boostPower > 0 ? ` Boosts (${formatHashrate(boostPower)}: games, temporary, hamster, exchange…) don't count.` : ''}`}
+            >
+              League power <b className="font-mono text-purple-200">{formatHashrate(layout.totalPower)}</b>{' · '}{roomLeague}
+              {boostPower > 0 && <span className="text-slate-500"> · boosts {formatHashrate(boostPower)} (not counted)</span>}
             </p>
             <p className="text-[11px] text-slate-400 truncate">
               Miners {formatHashrate(layout.rawPower)}
               {changed && gain !== 0 && (
                 <span className={gain > 0 ? 'text-emerald-400' : 'text-red-400'}> ({gain > 0 ? '+' : '−'}{formatHashrate(Math.abs(gain))} vs your room)</span>
               )}
-              {' · '}{roomLeague}
-              {extra ? ` · games ${formatHashrate(extra.games)}` : ''}
             </p>
           </div>
         </div>
