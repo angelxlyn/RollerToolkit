@@ -351,17 +351,87 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 // ── Optimizer ────────────────────────────────────────────────
 //
 // Power that isn't from placed miners, known when the profile is fetched by username.
-// It counts toward a player's TOTAL power but NOT toward their league:
-//  games: power from playing games — BP boosts it too (confirmed against RollerCoin's
-//         own numbers: bonus = (miners + games) x BP%)
-//  flat:  temporary power, hamster expedition bonus, exchange bonus and any other boost
-export interface ExtraPower { games: number; flat: number }
-
-/** Total power shown in the game: league power plus the boosts above. */
-export function totalWithBoosts(layout: Pick<Layout, 'totalPower' | 'bpPercent'>, extra: ExtraPower | null | undefined): number {
-  if (!extra) return layout.totalPower
-  return layout.totalPower + extra.games * (1 + layout.bpPercent / 100) + extra.flat
+// RollerCoin's user-power-data adds up exactly as:
+//   current_power = miners + games + bonus + racks + temp + freon + hamster − decrease
+//   bonus         = (miners + games) x bonus_percent        (bonus_percent is x100)
+//   max_power     = miners x (1 + bonus_percent) + racks   (league power)
+// Only league power counts for leagues. Games, temporary, freon (event) and hamster
+// power count toward the TOTAL only.
+export interface RcPowerSnapshot {
+  miners: number; bpPercent: number; racks: number; games: number
+  temp: number; freon: number; decrease: number
+  hamsterPerRaw: number  // hamster expedition boost per 1 Gh/s of miners (scales with raw power)
+  other: number          // anything left over (exchange bonus etc.), kept as is
+  current: number
 }
+export interface ExtraPower {
+  rc?: RcPowerSnapshot
+  // v2 (older saves): games + one flat number
+  games: number
+  flat: number
+}
+
+const num = (v: unknown) => Number(v) || 0
+
+/** Builds the boost snapshot from RollerCoin's user-power-data response (all Gh/s). */
+export function extraFromRcPower(p: Record<string, unknown>): ExtraPower {
+  const miners = num(p.miners), games = num(p.games), racks = num(p.racks)
+  const bpPercent = num(p.bonus_percent) / 100
+  const bp = bpPercent / 100
+  const temp = num(p.temp), freon = num(p.freon), decrease = num(p.decrease)
+  const current = num(p.current_power)
+  const league = miners * (1 + bp) + racks
+  // What's left after everything we can name. When RollerCoin reports a hamster
+  // expedition bonus, that's the hamster power (it multiplies miner power), so we
+  // don't need to know whether RollerCoin sends it as %, x or Gh/s.
+  const rest = current - league - games * (1 + bp) - temp - freon + decrease
+  const hasHamster = num(p.hamster_expedition_bonus_percent) > 0 || num(p.hamster_expedition_bonus_power) > 0
+  const hamster = hasHamster ? Math.max(0, rest) : 0
+  const other = rest - hamster
+  return {
+    rc: { miners, bpPercent, racks, games, temp, freon, decrease, hamsterPerRaw: miners > 0 ? hamster / miners : 0, other, current },
+    games,
+    flat: temp + freon - decrease + other,
+  }
+}
+
+export interface PowerBreakdown {
+  raw: number; bpPercent: number; rackBonus: number
+  league: number         // counts for leagues
+  games: number; temp: number; freon: number; hamster: number; decrease: number; other: number
+  total: number          // as in the game
+}
+
+/**
+ * Power for a layout, as RollerCoin would show it. Anchored to RollerCoin's own numbers
+ * for the fetched room: whatever our miner data misses (unknown miners, bonus % from
+ * outside the room…) is carried over, so the unchanged room equals RollerCoin's total
+ * exactly and changes move it by what they add or remove.
+ */
+export function powerBreakdown(
+  layout: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'>,
+  original: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower'> | null,
+  extra: ExtraPower | null | undefined,
+): PowerBreakdown {
+  const zero = { games: 0, temp: 0, freon: 0, hamster: 0, decrease: 0, other: 0 }
+  if (!extra) {
+    return { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower, ...zero, total: layout.totalPower }
+  }
+  const rc = extra.rc
+  if (!rc || !original) {
+    const games = extra.games * (1 + layout.bpPercent / 100)
+    return { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower, ...zero, games, other: extra.flat, total: layout.totalPower + games + extra.flat }
+  }
+  const raw = Math.max(0, layout.rawPower + (rc.miners - original.rawPower))
+  const bpPercent = Math.max(0, layout.bpPercent + (rc.bpPercent - original.bpPercent))
+  const rackBonus = Math.max(0, layout.rackBonusPower + (rc.racks - original.rackBonusPower))
+  const league = raw * (1 + bpPercent / 100) + rackBonus
+  const games = rc.games * (1 + bpPercent / 100)
+  const hamster = rc.hamsterPerRaw * raw
+  const total = league + games + rc.temp + rc.freon + hamster - rc.decrease + rc.other
+  return { raw, bpPercent, rackBonus, league, games, temp: rc.temp, freon: rc.freon, hamster, decrease: rc.decrease, other: rc.other, total }
+}
+
 /** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
 export function fillerRacks(room: number, existing: RoomRack[]): RoomRack[] {
   const taken = new Set(existing.map(r => r.id))
