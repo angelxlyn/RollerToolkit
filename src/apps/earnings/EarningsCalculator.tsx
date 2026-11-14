@@ -29,7 +29,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
-import { SplitBadge, formatEta, type PowerSplitValue } from './SplitBadge'
+import { PowerSplitMenu, type PowerSplitValue } from './PowerSplitMenu'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -113,6 +113,20 @@ function toGh(value: number, unit: PowerUnit): number {
     case 'Zh/s': return value * 1_000_000_000_000
     default: return value
   }
+}
+
+/** "3h", "4d 6h", "2y 10d" — how long until a balance reaches the minimum withdrawal. */
+function formatEta(days: number): string {
+  if (!Number.isFinite(days) || days <= 0) return '—'
+  const hours = days * 24
+  if (hours < 1) return '< 1h'
+  if (hours < 48) return `${Math.ceil(hours)}h`
+  if (days < 365) {
+    const d = Math.floor(days), h = Math.ceil((days - d) * 24)
+    return h ? `${d}d ${h}h` : `${d}d`
+  }
+  const y = Math.floor(days / 365), d = Math.ceil(days - y * 365)
+  return d ? `${y}y ${d}d` : `${y}y`
 }
 
 function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
@@ -660,7 +674,7 @@ export default function EarningsCalculator() {
           const usdDay = cfg.inGame ? null : (prices[r.currency] ?? 0) * r.perDay
           const np = ghToDisplay(r.netPowerGh)
           return {
-            symbol: cfg.symbol, label: r.pct > 0 ? `${cfg.label} · ${r.pct}%` : cfg.label, icon: RC.currencyIcon(r.currency),
+            symbol: cfg.symbol, label: cfg.label, icon: RC.currencyIcon(r.currency),
             cells: [
               { main: `${np.value.toFixed(3)} ${np.unit}`, muted: true },
               ...colDefs.map(c => ({
@@ -1177,7 +1191,7 @@ export default function EarningsCalculator() {
         </Card>
       ) : (
         <Card padding="none">
-          <div className="p-4 border-b border-slate-700/50 flex items-center justify-between flex-wrap gap-4">
+          <div data-split-bounds className="p-4 border-b border-slate-700/50 flex items-center justify-between flex-wrap gap-4">
             <div className="flex items-center gap-3">
               {LEAGUE_IMAGES[selectedLeague as League] ? (
                 <img
@@ -1221,6 +1235,14 @@ export default function EarningsCalculator() {
                   <span className="absolute top-full right-0 mt-1 whitespace-nowrap text-[11px] text-red-400">{shotMsg}</span>
                 )}
               </button>
+
+              {/* Power split */}
+              <PowerSplitMenu
+                options={earnings.filter(r => !CURRENCY_CONFIG[r.currency].inGame).map(r => ({
+                  currency: r.currency, symbol: CURRENCY_CONFIG[r.currency].symbol, label: CURRENCY_CONFIG[r.currency].label, icon: RC.currencyIcon(r.currency),
+                }))}
+                split={split} onChange={setSplit}
+              />
 
               {/* Settings icon button */}
               <button
@@ -1287,7 +1309,6 @@ export default function EarningsCalculator() {
                             <p className="text-sm font-medium text-white">{cfg.symbol}</p>
                             <p className="text-xs text-slate-500">{cfg.label}</p>
                           </div>
-                          {!cfg.inGame && <SplitBadge currency={row.currency} symbol={cfg.symbol} split={split} onChange={setSplit} />}
                           {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Override</span>}
                           {cfg.inGame && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
                         </div>
