@@ -1,5 +1,5 @@
 // Runs the room optimizer off the main thread so big inventories never freeze the page.
-import { optimizeLayout, type OwnedMiner, type RoomRack, type ExtraPower, type OptimizeGoal } from './roomOptimizer'
+import { optimizeLayout, type OwnedMiner, type RoomRack, type ExtraPower, type OptimizeGoal } from './optimizer'
 
 export interface OptimizerJob { id: number; racks: RoomRack[]; miners: OwnedMiner[]; capGh: number; extra?: ExtraPower; goal?: OptimizeGoal }
 
