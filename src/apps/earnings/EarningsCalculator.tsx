@@ -21,7 +21,6 @@ import {
   Plus,
   User,
   SlidersHorizontal,
-  PieChart,
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -30,7 +29,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
-import { PowerSplit, splitTotals, type PowerSplitValue, type SplitCoin } from './PowerSplit'
+import { SplitBadge, formatEta, type PowerSplitValue } from './SplitBadge'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -444,7 +443,6 @@ export default function EarningsCalculator() {
     try { return JSON.parse(localStorage.getItem(LS_SPLIT) || '{}') } catch { return {} }
   })
   const setSplit = (v: PowerSplitValue) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
-  const [splitOpen, setSplitOpen] = useState(() => Object.keys(split).length > 0)
 
   // Screenshot
   const [shotBusy, setShotBusy] = useState(false)
@@ -596,7 +594,10 @@ export default function EarningsCalculator() {
       if (reward == null || blockTime == null || !(blockTime > 0)) continue
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
-      const share = netPowerGh > 0 ? userPowerGh / netPowerGh : 0
+      // part of your power on this coin (power split); coins without a % assume all of it
+      const pct = split[currency] ?? 0
+      const portion = pct > 0 ? pct / 100 : 1
+      const share = netPowerGh > 0 ? (userPowerGh * portion) / netPowerGh : 0
       const blocksPerDay = 86400 / blockTime
       const perBlock = share * reward
       const perDay = perBlock * blocksPerDay
@@ -608,16 +609,19 @@ export default function EarningsCalculator() {
 
       const cfg = CURRENCY_CONFIG[currency]
       const usdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * perDay
+      const fullUsdPerDay = usdPerDay == null ? null : usdPerDay / portion
+      const minWithdraw = MIN_WITHDRAWALS[currency] ?? null
+      const withdrawDays = minWithdraw != null && perDay > 0 ? minWithdraw / perDay : null
 
       rows.push({
         currency, reward, blockTime, netPowerGh,
-        perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay,
+        perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
         fromPaste: !!pasted, fromLive: !pasted && !!fromRc, hasOverride: !!overrides[currency],
       })
     }
 
-    // highest USD per day first
-    rows.sort((a, b) => (b.usdPerDay ?? 0) - (a.usdPerDay ?? 0))
+    // highest USD per day first (at full power, so setting a % doesn't reorder the table)
+    rows.sort((a, b) => (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
 
     // in-game coins (RLT, RST, HMT) always last, also when sorted by USD
     return [
@@ -628,16 +632,9 @@ export default function EarningsCalculator() {
 
   // ── Power split + screenshot ──
   const powerText = `${power} ${unit}`
-  const splitCoins: SplitCoin[] = earnings.map(r => ({
-    currency: r.currency,
-    symbol: CURRENCY_CONFIG[r.currency].symbol,
-    label: CURRENCY_CONFIG[r.currency].label,
-    icon: RC.currencyIcon(r.currency),
-    inGame: !!CURRENCY_CONFIG[r.currency].inGame,
-    perDay: r.perDay,
-    usdPerDay: r.usdPerDay,
-  }))
-  const splitInfo = splitTotals(splitCoins, split)
+  const splitRows = earnings.filter(r => r.pct > 0)
+  const splitPct = splitRows.reduce((sum, r) => sum + r.pct, 0)
+  const splitUsd = splitRows.reduce((sum, r) => sum + (r.usdPerDay ?? 0), 0)
 
   const takeScreenshot = async () => {
     setShotBusy(true); setShotMsg(null)
@@ -657,19 +654,20 @@ export default function EarningsCalculator() {
         league: selectedLeague,
         leagueIcon: LEAGUE_IMAGES[selectedLeague as League],
         power: powerText,
-        columns: ['Network Power', ...colDefs.map(c => c.label)],
+        columns: ['Network Power', ...colDefs.map(c => c.label), 'Withdraw in'],
         rows: earnings.map(r => {
           const cfg = CURRENCY_CONFIG[r.currency]
           const usdDay = cfg.inGame ? null : (prices[r.currency] ?? 0) * r.perDay
           const np = ghToDisplay(r.netPowerGh)
           return {
-            symbol: cfg.symbol, label: cfg.label, icon: RC.currencyIcon(r.currency),
+            symbol: cfg.symbol, label: r.pct > 0 ? `${cfg.label} · ${r.pct}%` : cfg.label, icon: RC.currencyIcon(r.currency),
             cells: [
               { main: `${np.value.toFixed(3)} ${np.unit}`, muted: true },
               ...colDefs.map(c => ({
                 main: formatCrypto(c.get(r), r.currency),
                 usd: usdDay != null && c.mult > 0 ? formatUSD(usdDay * c.mult) : undefined,
               })),
+              { main: r.withdrawDays != null ? formatEta(r.withdrawDays) : '—', muted: true },
             ],
           }
         }),
@@ -1191,6 +1189,12 @@ export default function EarningsCalculator() {
               ) : null}
               <h3 className="font-display font-semibold text-white">{selectedLeague}</h3>
               <span className="text-sm font-mono text-purple-300">{powerText}</span>
+              {splitRows.length > 0 && (
+                <span className={`text-xs ${splitPct > 100.05 ? 'text-red-400' : 'text-slate-400'}`} title="Earnings with your power split across the coins marked with a %">
+                  · split {splitPct.toFixed(1).replace(/\.0$/, '')}% → <b className="text-green-400">{formatUSD(splitUsd)}/day</b>
+                  <button type="button" onClick={() => setSplit({})} className="ml-2 text-slate-500 hover:text-red-400 underline-offset-2 hover:underline">clear</button>
+                </span>
+              )}
             </div>
 
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
@@ -1262,6 +1266,7 @@ export default function EarningsCalculator() {
                       Per {customLabel}
                     </th>
                   )}
+                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide" title="Time to reach the minimum withdrawal from zero, at these earnings">Withdraw in</th>
                 </tr>
               </thead>
               <tbody>
@@ -1273,7 +1278,7 @@ export default function EarningsCalculator() {
 
                   return (
                     <tr key={row.currency}
-                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
+                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.pct > 0 ? 'bg-indigo-500/10' : row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
@@ -1282,6 +1287,7 @@ export default function EarningsCalculator() {
                             <p className="text-sm font-medium text-white">{cfg.symbol}</p>
                             <p className="text-xs text-slate-500">{cfg.label}</p>
                           </div>
+                          {!cfg.inGame && <SplitBadge currency={row.currency} symbol={cfg.symbol} split={split} onChange={setSplit} />}
                           {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Override</span>}
                           {cfg.inGame && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
                         </div>
@@ -1335,6 +1341,17 @@ export default function EarningsCalculator() {
                           )}
                         </td>
                       )}
+
+                      <td className="py-3 px-4 text-right">
+                        {row.withdrawDays != null ? (
+                          <span
+                            className="text-sm font-mono text-slate-300"
+                            title={`Minimum withdrawal ${row.minWithdraw} ${cfg.symbol} · around ${new Date(Date.now() + row.withdrawDays * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
+                          >
+                            {formatEta(row.withdrawDays)}
+                          </span>
+                        ) : <span className="text-sm text-slate-600">—</span>}
+                      </td>
                     </tr>
                   )
                 })}
@@ -1342,27 +1359,6 @@ export default function EarningsCalculator() {
             </table>
           </div>
 
-        </Card>
-      )}
-
-      {/* ── Power split simulation ── */}
-      {earnings.length > 0 && (
-        <Card>
-          <button type="button" onClick={() => setSplitOpen(o => !o)} aria-expanded={splitOpen} className="w-full flex items-center gap-2 p-1 text-left">
-            <PieChart className="h-5 w-5 text-purple-400" />
-            <h3 className="font-display font-semibold text-white">Simulate a power split</h3>
-            {splitInfo.lines.length > 0 && (
-              <span className="text-xs text-slate-400 truncate">
-                {splitInfo.lines.map(l => `${l.symbol} ${l.pct}%`).join(' · ')} → <b className="text-green-400">{formatUSD(splitInfo.usd)}/day</b>
-              </span>
-            )}
-            {splitOpen ? <ChevronUp className="ml-auto h-4 w-4 text-slate-400" /> : <ChevronDown className="ml-auto h-4 w-4 text-slate-400" />}
-          </button>
-          {splitOpen && (
-            <div className="mt-4">
-              <PowerSplit coins={splitCoins} split={split} onChange={setSplit} powerLabel={powerText} />
-            </div>
-          )}
         </Card>
       )}
 
