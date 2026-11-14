@@ -29,7 +29,8 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
-import { PowerSplitMenu, type PowerSplitValue } from './PowerSplitMenu'
+import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
+import { SortMenu, type EarningsSort } from './SortMenu'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -118,15 +119,13 @@ function toGh(value: number, unit: PowerUnit): number {
 /** "3h", "4d 6h", "2y 10d" — how long until a balance reaches the minimum withdrawal. */
 function formatEta(days: number): string {
   if (!Number.isFinite(days) || days <= 0) return '—'
-  const hours = days * 24
-  if (hours < 1) return '< 1h'
-  if (hours < 48) return `${Math.ceil(hours)}h`
-  if (days < 365) {
-    const d = Math.floor(days), h = Math.ceil((days - d) * 24)
-    return h ? `${d}d ${h}h` : `${d}d`
-  }
-  const y = Math.floor(days / 365), d = Math.ceil(days - y * 365)
-  return d ? `${y}y ${d}d` : `${y}y`
+  const hours = Math.ceil(days * 24)
+  if (days * 24 < 1) return '< 1h'
+  if (hours < 48) return `${hours}h`
+  const d = Math.floor(hours / 24), h = hours % 24
+  if (d < 365) return h ? `${d}d ${h}h` : `${d}d`
+  const y = Math.floor(d / 365), rd = d % 365
+  return rd ? `${y}y ${rd}d` : `${y}y`
 }
 
 function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
@@ -453,24 +452,17 @@ export default function EarningsCalculator() {
   const [fetchedName, setFetchedName] = useState<string | null>(null)
 
   // Power split simulation (% of power per coin)
-  const [split, setSplitState] = useState<PowerSplitValue>(() => {
-    try { return JSON.parse(localStorage.getItem(LS_SPLIT) || '{}') } catch { return {} }
+  const [split, setSplitState] = useState<PowerSplitState>(() => {
+    try { return readSplit(JSON.parse(localStorage.getItem(LS_SPLIT) || 'null')) } catch { return EMPTY_SPLIT }
   })
-  const setSplit = (v: PowerSplitValue) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
+  const setSplit = (v: PowerSplitState) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
+  // Table order: highest USD per day, or fastest to reach the minimum withdrawal
+  const [sortBy, setSortByState] = useState<EarningsSort>(() => (localStorage.getItem('roller_toolkit_earnings_sort') === 'withdraw' ? 'withdraw' : 'usd'))
+  const setSortBy = (v: EarningsSort) => { setSortByState(v); localStorage.setItem('roller_toolkit_earnings_sort', v) }
 
   // Screenshot
   const [shotBusy, setShotBusy] = useState(false)
   const [shotMsg, setShotMsg] = useState<string | null>(null)
-
-  // Active currencies selection settings
-  const [visibleCurrencies, setVisibleCurrencies] = useState<CurrencyKey[]>(() => {
-    try {
-      const saved = localStorage.getItem('roller_toolkit_visible_currencies')
-      return saved ? JSON.parse(saved) : [...CURRENCY_ORDER]
-    } catch {
-      return [...CURRENCY_ORDER]
-    }
-  })
 
   // Fetch prices on mount — don't block rendering on this
   useEffect(() => { fetchPrices() }, [fetchPrices])
@@ -575,14 +567,6 @@ export default function EarningsCalculator() {
     localStorage.setItem('roller_toolkit_visible_cols', JSON.stringify(updated))
   }
 
-  const toggleCurrency = (cur: CurrencyKey) => {
-    const updated = visibleCurrencies.includes(cur)
-      ? visibleCurrencies.filter(c => c !== cur)
-      : [...visibleCurrencies, cur]
-    setVisibleCurrencies(updated)
-    localStorage.setItem('roller_toolkit_visible_currencies', JSON.stringify(updated))
-  }
-
   const rewardRow = rewards.find(r => r.league === selectedLeague)
   const timeRow = times.find(t => t.league === selectedLeague)
   const userPowerGh = toGh(parseFloat(power || '0') || 0, unit)
@@ -593,8 +577,6 @@ export default function EarningsCalculator() {
     const rows = []
 
     for (const currency of CURRENCY_ORDER) {
-      // Filter out disabled currencies (choose what to show in table)
-      if (!visibleCurrencies.includes(currency)) continue
 
       // Priority: your override > pasted stats > RollerCoin (live) > saved database values
       const dbReward = (rewardRow?.[currency] as number | null | undefined) ?? null
@@ -608,10 +590,18 @@ export default function EarningsCalculator() {
       if (reward == null || blockTime == null || !(blockTime > 0)) continue
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
-      // part of your power on this coin (power split); coins without a % assume all of it
-      const pct = split[currency] ?? 0
-      const portion = pct > 0 ? pct / 100 : 1
-      const share = netPowerGh > 0 ? (userPowerGh * portion) / netPowerGh : 0
+      // Power split: your power on the coins you mine now ("from") is already inside their
+      // network power, so it comes out first; power you put on a coin is added to its network.
+      // Coins without a target % show what all of your power would earn there.
+      const pct = split.to[currency] ?? 0
+      const hasFrom = Object.keys(split.from).length > 0
+      const baseNet = Math.max(0, netPowerGh - userPowerGh * (split.from[currency] ?? 0) / 100)
+      const shareFor = (myPower: number) => {
+        const net = hasFrom ? baseNet + myPower : netPowerGh
+        return net > 0 ? myPower / net : 0
+      }
+      const share = shareFor(pct > 0 ? userPowerGh * pct / 100 : userPowerGh)
+      const fullShare = shareFor(userPowerGh)
       const blocksPerDay = 86400 / blockTime
       const perBlock = share * reward
       const perDay = perBlock * blocksPerDay
@@ -623,7 +613,7 @@ export default function EarningsCalculator() {
 
       const cfg = CURRENCY_CONFIG[currency]
       const usdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * perDay
-      const fullUsdPerDay = usdPerDay == null ? null : usdPerDay / portion
+      const fullUsdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * fullShare * reward * blocksPerDay
       const minWithdraw = MIN_WITHDRAWALS[currency] ?? null
       const withdrawDays = minWithdraw != null && perDay > 0 ? minWithdraw / perDay : null
 
@@ -634,8 +624,13 @@ export default function EarningsCalculator() {
       })
     }
 
-    // highest USD per day first (at full power, so setting a % doesn't reorder the table)
-    rows.sort((a, b) => (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
+    if (sortBy === 'withdraw') {
+      // fastest to reach the minimum withdrawal first; coins without one go last
+      rows.sort((a, b) => (a.withdrawDays ?? Infinity) - (b.withdrawDays ?? Infinity) || (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
+    } else {
+      // highest USD per day first (at full power, so a split doesn't reorder the table)
+      rows.sort((a, b) => (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
+    }
 
     // in-game coins (RLT, RST, HMT) always last, also when sorted by USD
     return [
@@ -1080,30 +1075,6 @@ export default function EarningsCalculator() {
                   )}
                 </div>
 
-                {/* 3. Choose which currencies to show in table */}
-                <div className="space-y-3 pt-4 border-t border-slate-800">
-                  <label className="text-sm font-semibold text-white block">Filter Table Currencies</label>
-                  <p className="text-xs text-slate-400">Select which cryptocurrencies are rendered in results list (Only showing mineable currencies in {selectedLeague}).</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
-                    {CURRENCY_ORDER.filter(cur => rewardRow && rewardRow[cur] != null && timeRow && timeRow[cur] != null).map(cur => {
-                      const cfg = CURRENCY_CONFIG[cur]
-                      const isChecked = visibleCurrencies.includes(cur)
-                      return (
-                        <label key={cur} className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-300 hover:text-white select-none">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleCurrency(cur)}
-                            className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
-                          />
-                          <img src={RC.currencyIcon(cur)} alt="" className="h-4 w-4 shrink-0" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                          <span>{cfg.symbol}</span>
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
-
                 {/* 4. Manual Overrides (Side-only adjustments) */}
                 {rewardRow && timeRow && (
                   <div className="space-y-3 pt-4 border-t border-slate-800">
@@ -1204,9 +1175,9 @@ export default function EarningsCalculator() {
               <h3 className="font-display font-semibold text-white">{selectedLeague}</h3>
               <span className="text-sm font-mono text-purple-300">{powerText}</span>
               {splitRows.length > 0 && (
-                <span className={`text-xs ${splitPct > 100.05 ? 'text-red-400' : 'text-slate-400'}`} title="Earnings with your power split across the coins marked with a %">
+                <span className={`text-xs ${splitPct > 100.05 ? 'text-red-400' : 'text-slate-400'}`} title="Earnings with your power moved to the target coins">
                   · split {splitPct.toFixed(1).replace(/\.0$/, '')}% → <b className="text-green-400">{formatUSD(splitUsd)}/day</b>
-                  <button type="button" onClick={() => setSplit({})} className="ml-2 text-slate-500 hover:text-red-400 underline-offset-2 hover:underline">clear</button>
+                  <button type="button" onClick={() => setSplit(EMPTY_SPLIT)} className="ml-2 text-slate-500 hover:text-red-400 underline-offset-2 hover:underline">clear</button>
                 </span>
               )}
             </div>
@@ -1236,11 +1207,12 @@ export default function EarningsCalculator() {
                 )}
               </button>
 
-              {/* Power split */}
+              {/* Sort: highest USD / fastest to withdraw */}
+              <SortMenu value={sortBy} onChange={setSortBy} />
+
+              {/* Power split: every coin mined in this league, in-game coins too */}
               <PowerSplitMenu
-                options={earnings.filter(r => !CURRENCY_CONFIG[r.currency].inGame).map(r => ({
-                  currency: r.currency, symbol: CURRENCY_CONFIG[r.currency].symbol, label: CURRENCY_CONFIG[r.currency].label, icon: RC.currencyIcon(r.currency),
-                }))}
+                options={earnings.map(r => ({ currency: r.currency, symbol: CURRENCY_CONFIG[r.currency].symbol, icon: RC.currencyIcon(r.currency) }))}
                 split={split} onChange={setSplit}
               />
 

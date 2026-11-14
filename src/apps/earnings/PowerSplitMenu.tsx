@@ -1,38 +1,171 @@
 import { useEffect, useRef, useState } from 'react'
-import { PieChart, Plus, X } from 'lucide-react'
+import { ChevronDown, PieChart, Plus, X } from 'lucide-react'
 import type { CurrencyKey } from '../../types'
 
 export type PowerSplitValue = Partial<Record<CurrencyKey, number>> // percent of power per coin
 
-export interface SplitOption { currency: CurrencyKey; symbol: string; label: string; icon: string }
+/**
+ * from: where your power is now (it's already inside those coins' network power, so it
+ *       comes out of them first)
+ * to:   where you want to move it (it's added to those coins' network power)
+ */
+export interface PowerSplitState { from: PowerSplitValue; to: PowerSplitValue }
+
+export const EMPTY_SPLIT: PowerSplitState = { from: {}, to: {} }
+
+/** Reads a saved split; the older format was a plain { coin: % } map of targets. */
+export function readSplit(raw: unknown): PowerSplitState {
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>
+    if ('from' in o || 'to' in o) {
+      return { from: (o.from as PowerSplitValue) ?? {}, to: (o.to as PowerSplitValue) ?? {} }
+    }
+    return { from: {}, to: o as PowerSplitValue }
+  }
+  return EMPTY_SPLIT
+}
+
+export const splitActive = (s: PowerSplitState) => Object.keys(s.from).length > 0 || Object.keys(s.to).length > 0
+
+export interface SplitOption { currency: CurrencyKey; symbol: string; icon: string }
 
 interface Row { id: number; currency: CurrencyKey | ''; pct: number }
 
 const clean = (v: number) => Math.max(0, Math.min(100, Math.round((Number.isFinite(v) ? v : 0) * 10) / 10))
 const fmtPct = (v: number) => v.toFixed(1).replace(/\.0$/, '')
+let rowId = 1
+const toRows = (v: PowerSplitValue): Row[] => {
+  const rows = Object.entries(v).map(([c, p]) => ({ id: rowId++, currency: c as CurrencyKey, pct: p ?? 0 }))
+  return rows.length ? rows : [{ id: rowId++, currency: '', pct: 100 }]
+}
+const fromRows = (rows: Row[]): PowerSplitValue => {
+  const out: PowerSplitValue = {}
+  for (const r of rows) if (r.currency && r.pct > 0) out[r.currency] = (out[r.currency] ?? 0) + r.pct
+  return out
+}
+
+function CoinIcon({ src }: { src?: string }) {
+  return src
+    ? <img src={src} alt="" className="h-5 w-5 shrink-0" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />
+    : <span className="h-5 w-5 shrink-0 rounded-full bg-slate-700" />
+}
+
+/** Dropdown that shows the coin icon and short name. */
+function CoinSelect({ value, options, onChange }: {
+  value: CurrencyKey | ''
+  options: SplitOption[]
+  onChange: (c: CurrencyKey) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const cur = options.find(o => o.currency === value)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+  return (
+    <div ref={ref} className="relative flex-1 min-w-0">
+      <button
+        type="button" onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center gap-2 bg-[#0f0b17] border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1.5 text-sm text-white"
+      >
+        {cur ? <><CoinIcon src={cur.icon} /><span className="font-semibold">{cur.symbol}</span></> : <span className="text-slate-500">Coin</span>}
+        <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-500" />
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-[#140f20] py-1 shadow-2xl">
+          {options.length === 0 && <p className="px-2.5 py-1.5 text-xs text-slate-500">No coins left</p>}
+          {options.map(o => (
+            <button
+              key={o.currency} type="button"
+              onClick={() => { onChange(o.currency); setOpen(false) }}
+              className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-sm text-left hover:bg-slate-800 ${o.currency === value ? 'text-indigo-300' : 'text-white'}`}
+            >
+              <CoinIcon src={o.icon} /><span className="font-semibold">{o.symbol}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A list of coin + % rows: one row to start, + to add, × to remove. */
+function CoinRows({ rows, options, onChange }: {
+  rows: Row[]
+  options: SplitOption[]
+  onChange: (rows: Row[]) => void
+}) {
+  const used = rows.reduce((s, r) => s + (r.currency ? r.pct : 0), 0)
+  const taken = new Set(rows.map(r => r.currency).filter(Boolean))
+  const update = (id: number, patch: Partial<Row>) => onChange(rows.map(r => (r.id === id ? { ...r, ...patch } : r)))
+  const remove = (id: number) => {
+    const next = rows.filter(r => r.id !== id)
+    onChange(next.length ? next : [{ id: rowId++, currency: '', pct: 100 }])
+  }
+  const canAdd = rows.length < options.length
+  return (
+    <div className="space-y-1.5">
+      {rows.map((r, i) => (
+        <div key={r.id} className="flex items-center gap-1.5">
+          <CoinSelect
+            value={r.currency}
+            options={options.filter(o => o.currency === r.currency || !taken.has(o.currency))}
+            onChange={c => update(r.id, { currency: c })}
+          />
+          <div className="flex items-center gap-0.5">
+            <input
+              type="number" min={0} max={100} step="any" value={r.pct || ''} placeholder="0"
+              onChange={e => update(r.id, { pct: clean(parseFloat(e.target.value)) })}
+              className="w-14 bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500"
+            />
+            <span className="text-xs text-slate-400">%</span>
+          </div>
+          {i === rows.length - 1 && canAdd ? (
+            <button
+              type="button" title="Add another coin"
+              onClick={() => onChange([...rows, { id: rowId++, currency: '', pct: clean(Math.max(0, 100 - used)) }])}
+              className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          ) : <span className="w-6 shrink-0" />}
+          <button
+            type="button" title="Remove" onClick={() => remove(r.id)}
+            className={`p-1 rounded-md text-slate-500 hover:text-red-400 hover:bg-slate-800 ${rows.length === 1 && !r.currency ? 'invisible' : ''}`}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ))}
+      <p className={`text-[11px] ${used > 100.05 ? 'text-red-400' : 'text-slate-500'}`}>
+        {used > 100.05 ? `${fmtPct(used)}%: more than all of your power` : `${fmtPct(used)}% of your power`}
+      </p>
+    </div>
+  )
+}
 
 /**
- * Pie-chart button beside the settings cog. Opens a small panel to split your power:
- * one currency dropdown to start, + to add more, × to remove one. The results table
- * then shows each chosen coin's earnings for its share.
+ * Pie-chart button beside the settings cog: move your power from the coin(s) you mine
+ * now to target coin(s). The results table follows it.
  */
 export function PowerSplitMenu({ options, split, onChange }: {
   options: SplitOption[]
-  split: PowerSplitValue
-  onChange: (next: PowerSplitValue) => void
+  split: PowerSplitState
+  onChange: (next: PowerSplitState) => void
 }) {
   const [open, setOpen] = useState(false)
   const [alignLeft, setAlignLeft] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const nextId = useRef(1)
-  const fromSplit = (): Row[] => {
-    const rows = Object.entries(split).map(([c, p]) => ({ id: nextId.current++, currency: c as CurrencyKey, pct: p ?? 0 }))
-    return rows.length ? rows : [{ id: nextId.current++, currency: '', pct: 100 }]
-  }
-  const [rows, setRows] = useState<Row[]>(fromSplit)
+  const [fromList, setFromList] = useState<Row[]>(() => toRows(split.from))
+  const [toList, setToList] = useState<Row[]>(() => toRows(split.to))
 
   // re-read the saved split each time the panel opens
-  useEffect(() => { if (open) setRows(fromSplit()) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open) { setFromList(toRows(split.from)); setToList(toRows(split.to)) }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return
@@ -43,31 +176,22 @@ export function PowerSplitMenu({ options, split, onChange }: {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [open])
 
-  const commit = (next: Row[]) => {
-    setRows(next)
-    const out: PowerSplitValue = {}
-    for (const r of next) if (r.currency && r.pct > 0) out[r.currency] = (out[r.currency] ?? 0) + r.pct
-    onChange(out)
+  const setFrom = (rows: Row[]) => { setFromList(rows); onChange({ from: fromRows(rows), to: fromRows(toList) }) }
+  const setTo = (rows: Row[]) => { setToList(rows); onChange({ from: fromRows(fromList), to: fromRows(rows) }) }
+  const clear = () => {
+    const f = toRows({}), t = toRows({})
+    setFromList(f); setToList(t); onChange(EMPTY_SPLIT)
   }
-  const update = (id: number, patch: Partial<Row>) => commit(rows.map(r => (r.id === id ? { ...r, ...patch } : r)))
-  const used = rows.reduce((s, r) => s + (r.currency ? r.pct : 0), 0)
-  const left = Math.max(0, 100 - used)
-  const add = () => setRows([...rows, { id: nextId.current++, currency: '', pct: clean(left) }])
-  const remove = (id: number) => {
-    const next = rows.filter(r => r.id !== id)
-    commit(next.length ? next : [{ id: nextId.current++, currency: '', pct: 100 }])
-  }
-  const active = Object.keys(split).length > 0
-  const taken = new Set(rows.map(r => r.currency).filter(Boolean))
+  const active = splitActive(split)
 
   return (
     <div ref={ref} className="relative">
       <button
         type="button" aria-expanded={open}
         onClick={e => {
-          // open toward the side with room (the 300px panel can't fit left of a button near the edge)
+          // open toward the side with room
           const box = e.currentTarget.closest('[data-split-bounds]') ?? document.body
-          setAlignLeft(e.currentTarget.getBoundingClientRect().right - box.getBoundingClientRect().left < 310)
+          setAlignLeft(e.currentTarget.getBoundingClientRect().right - box.getBoundingClientRect().left < 330)
           setOpen(o => !o)
         }}
         className={`relative p-1.5 transition-colors ${active ? 'text-indigo-300 hover:text-indigo-200' : 'text-slate-400 hover:text-white'}`}
@@ -78,54 +202,23 @@ export function PowerSplitMenu({ options, split, onChange }: {
       </button>
 
       {open && (
-        <div className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-2 z-40 w-[300px] rounded-xl border border-slate-700 bg-[#1a1328] p-3 shadow-2xl`}>
-          <div className="flex items-center justify-between mb-2.5">
+        <div className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-2 z-40 w-[320px] rounded-xl border border-slate-700 bg-[#1a1328] p-3 shadow-2xl`}>
+          <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-semibold text-white">Simulate a power split</span>
             {active && (
-              <button type="button" onClick={() => commit([{ id: nextId.current++, currency: '', pct: 100 }])} className="text-[11px] text-slate-500 hover:text-red-400">
-                Clear
-              </button>
+              <button type="button" onClick={clear} className="text-[11px] text-slate-500 hover:text-red-400">Clear</button>
             )}
           </div>
 
-          <div className="space-y-2">
-            {rows.map((r, i) => (
-              <div key={r.id} className="flex items-center gap-1.5">
-                <select
-                  value={r.currency}
-                  onChange={e => update(r.id, { currency: e.target.value as CurrencyKey | '' })}
-                  className="flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="" className="bg-[#1a1328]">Choose a coin…</option>
-                  {options.filter(o => o.currency === r.currency || !taken.has(o.currency)).map(o => (
-                    <option key={o.currency} value={o.currency} className="bg-[#1a1328]">{o.symbol} · {o.label}</option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-0.5">
-                  <input
-                    type="number" min={0} max={100} step="any" value={r.pct || ''} placeholder="0"
-                    onChange={e => update(r.id, { pct: clean(parseFloat(e.target.value)) })}
-                    className="w-14 bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500"
-                  />
-                  <span className="text-xs text-slate-400">%</span>
-                </div>
-                {i === rows.length - 1 && rows.length < options.length ? (
-                  <button type="button" onClick={add} title="Add another coin" className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800">
-                    <Plus className="h-4 w-4" />
-                  </button>
-                ) : <span className="w-6" />}
-                {(rows.length > 1 || r.currency) && (
-                  <button type="button" onClick={() => remove(r.id)} title="Remove" className="p-1 rounded-md text-slate-500 hover:text-red-400 hover:bg-slate-800">
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
+          <p className="text-xs font-semibold text-slate-300 mb-0.5">Remove from</p>
+          <p className="text-[11px] text-slate-500 mb-1.5">What you mine now. Your power is already in its network power.</p>
+          <CoinRows rows={fromList} options={options} onChange={setFrom} />
 
-          <p className={`mt-2.5 text-[11px] ${used > 100.05 ? 'text-red-400' : 'text-slate-500'}`}>
-            {used > 100.05 ? `${fmtPct(used)}% used: that's more than all of your power` : `${fmtPct(used)}% used · ${fmtPct(left)}% left`}
-          </p>
+          <div className="my-3 border-t border-slate-800" />
+
+          <p className="text-xs font-semibold text-slate-300 mb-0.5">Move to</p>
+          <p className="text-[11px] text-slate-500 mb-1.5">Where your power goes. It's added to that coin's network power.</p>
+          <CoinRows rows={toList} options={options} onChange={setTo} />
         </div>
       )}
     </div>
