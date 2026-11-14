@@ -10,9 +10,7 @@ Drop wallpaper images here (`.webp` recommended; `.png`, `.jpg`, `.gif`,
 They're optional: without one, Personalize shows the full picture.
 
 Tips: landscape, around 1672×941 or larger. WebP at quality ~90 keeps the
-look and is about a tenth of a PNG's size. The full-size PNG originals of the
-current wallpapers are in `_originals/wallpapers/` at the project root
-(not part of the site, not in git).
+look and is about a tenth of a PNG's size.
 
 Visitors can also upload their own wallpapers in Personalize; those stay in
 their own browser and are never uploaded anywhere.
