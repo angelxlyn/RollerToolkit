@@ -403,33 +403,32 @@ export interface PowerBreakdown {
 }
 
 /**
- * Power for a layout, as RollerCoin would show it. Anchored to RollerCoin's own numbers
- * for the fetched room: whatever our miner data misses (unknown miners, bonus % from
- * outside the room…) is carried over, so the unchanged room equals RollerCoin's total
- * exactly and changes move it by what they add or remove.
+ * Power for a layout. League power is the room's own math only (miners, bonus %, rack
+ * bonus): that's what the league limit uses. The total starts from RollerCoin's own
+ * total for the fetched room and moves only by what the changes add or remove, so the
+ * unchanged room shows exactly RollerCoin's number.
  */
 export function powerBreakdown(
   layout: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'>,
-  original: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower'> | null,
+  original: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'> | null,
   extra: ExtraPower | null | undefined,
 ): PowerBreakdown {
+  const base = { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower }
   const zero = { games: 0, temp: 0, freon: 0, hamster: 0, decrease: 0, other: 0 }
-  if (!extra) {
-    return { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower, ...zero, total: layout.totalPower }
-  }
+  if (!extra) return { ...base, ...zero, total: layout.totalPower }
   const rc = extra.rc
   if (!rc || !original) {
     const games = extra.games * (1 + layout.bpPercent / 100)
-    return { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower, ...zero, games, other: extra.flat, total: layout.totalPower + games + extra.flat }
+    return { ...base, ...zero, games, other: extra.flat, total: layout.totalPower + games + extra.flat }
   }
-  const raw = Math.max(0, layout.rawPower + (rc.miners - original.rawPower))
-  const bpPercent = Math.max(0, layout.bpPercent + (rc.bpPercent - original.bpPercent))
-  const rackBonus = Math.max(0, layout.rackBonusPower + (rc.racks - original.rackBonusPower))
-  const league = raw * (1 + bpPercent / 100) + rackBonus
-  const games = rc.games * (1 + bpPercent / 100)
-  const hamster = rc.hamsterPerRaw * raw
-  const total = league + games + rc.temp + rc.freon + hamster - rc.decrease + rc.other
-  return { raw, bpPercent, rackBonus, league, games, temp: rc.temp, freon: rc.freon, hamster, decrease: rc.decrease, other: rc.other, total }
+  const games = rc.games * (1 + layout.bpPercent / 100)
+  const hamster = rc.hamsterPerRaw * Math.max(0, rc.miners + layout.rawPower - original.rawPower)
+  const total = rc.current
+    + (layout.totalPower - original.totalPower)                       // league change
+    + rc.games * (layout.bpPercent - original.bpPercent) / 100        // games get the bonus % too
+    + rc.hamsterPerRaw * (layout.rawPower - original.rawPower)        // hamster boost follows miner power
+  const other = total - layout.totalPower - games - rc.temp - rc.freon - hamster + rc.decrease
+  return { ...base, games, temp: rc.temp, freon: rc.freon, hamster, decrease: rc.decrease, other: Math.abs(other) < 1 ? 0 : other, total }
 }
 
 /** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
