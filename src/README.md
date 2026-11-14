@@ -5,7 +5,7 @@ src/
   apps/                  one folder per desktop app (everything only that app uses)
     registry.tsx           list of apps: titles, icons, window sizes
     earnings/              Earnings Calculator
-    room-simulator/        Room Simulator (UI, optimizer, web worker)
+    room-simulator/        Room Simulator (RoomOptimizer.tsx UI, optimizer.ts + worker)
     merge/                 Merges: Merge.tsx (tabs + forge level)
       parts/                 parts merge optimizer
       miners/                miner merging (coming soon)
