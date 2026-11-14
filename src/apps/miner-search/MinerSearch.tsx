@@ -12,14 +12,14 @@ import {
   Grid,
   List
 } from 'lucide-react'
-import { Card }       from '../components/ui/Card'
-import { Button }     from '../components/ui/Button'
-import { Badge, RarityBadge } from '../components/ui/Badge'
-import { Spinner }    from '../components/ui/Spinner'
-import { ErrorState } from '../components/ui/ErrorState'
-import { useMiners }  from '../hooks/useMiners'
-import { RC } from '../lib/utils'
-import type { Miner } from '../types'
+import { Card }       from '../../components/ui/Card'
+import { Button }     from '../../components/ui/Button'
+import { Badge, RarityBadge } from '../../components/ui/Badge'
+import { Spinner }    from '../../components/ui/Spinner'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { useMiners }  from '../../hooks/useMiners'
+import { RC } from '../../lib/utils'
+import type { Miner } from '../../types'
 
 const RARITY_KEYS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'] as const
 

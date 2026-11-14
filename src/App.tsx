@@ -5,8 +5,8 @@ import { useAuth }      from './context/AuthContext'
 import { PageLoader }   from './components/ui/Spinner'
 
 const Desktop            = lazy(() => import('./desktop/Desktop'))
-const AdminLogin         = lazy(() => import('./pages/admin/AdminLogin'))
-const AdminDashboard     = lazy(() => import('./pages/admin/AdminDashboard'))
+const AdminLogin         = lazy(() => import('./admin/AdminLogin'))
+const AdminDashboard     = lazy(() => import('./admin/AdminDashboard'))
 
 // ── Admin route guard ─────────────────────────
 // Shows loader while auth is being determined

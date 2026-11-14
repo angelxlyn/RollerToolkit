@@ -7,7 +7,7 @@
  *
  * App ids: earnings, simulator, merge, miners, hamsters, events, support, welcome, personalize
  */
-import type { AppId } from './apps'
+import type { AppId } from '../apps/registry'
 
 const wallpaperFiles = import.meta.glob('../assets/wallpapers/*.{png,jpg,jpeg,webp,gif,avif}', {
   eager: true, import: 'default',

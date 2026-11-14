@@ -1,6 +1,6 @@
 import { MessageCircle } from 'lucide-react'
-import Dashboard from '../../pages/Dashboard'
-import { PREF_SHOW_WELCOME, usePref } from '../prefs'
+import Dashboard from './Dashboard'
+import { PREF_SHOW_WELCOME, usePref } from '../../desktop/prefs'
 
 /** About / Welcome: the old home page, plus the "show at startup" choice. */
 export default function WelcomeApp() {

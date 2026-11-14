@@ -1,6 +1,6 @@
-import { RoomOptimizer } from '../components/simulator/RoomOptimizer'
-import { useMiners }     from '../hooks/useMiners'
-import { useRacks }      from '../hooks/useRacks'
+import { RoomOptimizer } from './RoomOptimizer'
+import { useMiners }     from '../../hooks/useMiners'
+import { useRacks }      from '../../hooks/useRacks'
 
 /**
  * One simulator: load your room + inventory, optimize it, then keep editing by hand.

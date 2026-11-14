@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Palette, ArrowDownAZ, Sparkles } from 'lucide-react'
 import { cn } from '../lib/utils'
-import { APPS, APP_BY_ID, type AppId } from './apps'
+import { APPS, APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
 import { TASKBAR_H, useWindowManager } from './windowStore'
 import { PREF_ICON_CELLS, usePref } from './prefs'

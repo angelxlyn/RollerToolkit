@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Zap, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react'
-import { useAuth } from '../../context/AuthContext'
-import { Button } from '../../components/ui/Button'
+import { useAuth } from '../context/AuthContext'
+import { Button } from '../components/ui/Button'
 
 export default function AdminLogin() {
   const navigate = useNavigate()

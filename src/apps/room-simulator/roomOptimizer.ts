@@ -1,3 +1,4 @@
+import { formatHashrate } from '../../lib/utils'
 // ============================================
 // Room Optimizer — parse RollerCoin data and find the
 // rack layout with the highest raw power.
@@ -10,7 +11,7 @@
 //  - Racks are 2 cells wide: a 2-cell miner fills a row, 1-cell miners pair up.
 // ============================================
 
-import type { Miner } from '../types'
+import type { Miner } from '../../types'
 
 export const POWER_UNITS: Record<string, number> = {
   gh: 1, th: 1e3, ph: 1e6, eh: 1e9, zh: 1e12,
@@ -112,14 +113,7 @@ export function freeRackSpots(room: number, racks: RoomRack[]) {
 /** Stable ids per paste ("r0", "r1"… for the room, "i0"… for inventory), so a saved layout still matches after a reload. */
 const uidMaker = (prefix: string) => { let n = 0; return () => `${prefix}${n++}` }
 
-export function formatHashrate(gh: number): string {
-  if (!gh || gh <= 0) return '0 Gh/s'
-  if (gh >= 1e12) return `${(gh / 1e12).toFixed(3)} Zh/s`
-  if (gh >= 1e9) return `${(gh / 1e9).toFixed(3)} Eh/s`
-  if (gh >= 1e6) return `${(gh / 1e6).toFixed(3)} Ph/s`
-  if (gh >= 1e3) return `${(gh / 1e3).toFixed(3)} Th/s`
-  return `${gh.toFixed(3)} Gh/s`
-}
+export { formatHashrate } // shared helper, kept importable from here
 
 const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 

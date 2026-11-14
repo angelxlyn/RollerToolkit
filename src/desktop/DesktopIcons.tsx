@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { cn } from '../lib/utils'
-import { APPS, type AppId } from './apps'
+import { APPS, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
 import { PREF_ICON_CELLS, usePref } from './prefs'
 import { TASKBAR_H } from './windowStore'

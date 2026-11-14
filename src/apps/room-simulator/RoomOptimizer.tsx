@@ -3,15 +3,15 @@ import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
   Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap,
 } from 'lucide-react'
-import { Card }   from '../ui/Card'
-import { Button } from '../ui/Button'
+import { Card }   from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
   diffLayouts, formatHashrate, fillerRacks, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal,
-} from '../../lib/roomOptimizer'
-import { UsernameFetch } from '../UsernameFetch'
+} from './roomOptimizer'
+import { UsernameFetch } from '../../components/UsernameFetch'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { LEAGUE_RANGES, LEAGUE_IMAGES, leagueMaxGh, leagueForPower } from '../../constants'
 import type { Miner, Rack } from '../../types'
@@ -747,7 +747,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
       setBusy(false)
     }
     try {
-      const worker = new Worker(new URL('../../lib/roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
+      const worker = new Worker(new URL('./roomOptimizer.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e) => { worker.terminate(); if (e.data.result) done(e.data.result); else setBusy(false) }
       worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.extra, job.goal)) }
       worker.postMessage(job)

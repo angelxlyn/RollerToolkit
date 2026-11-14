@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Search, Loader2, AlertTriangle } from 'lucide-react'
 import { fetchRcUser, loadLastUsername, saveLastUsername, type RcUserLookup } from '../lib/rcProfile'
-import { formatHashrate } from '../lib/roomOptimizer'
+import { formatHashrate } from '../lib/utils'
 import { cn } from '../lib/utils'
 
 /** "RollerCoin profile name → Fetch" box used by the Optimizer and the Earnings Calculator. */
