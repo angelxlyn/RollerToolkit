@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
-import { APP_BY_ID, isAppId, type AppId } from './apps'
+import { APP_BY_ID, isAppId, type AppId } from '../apps/registry'
 
 /**
  * Window manager: which apps are open, where their windows are, which one

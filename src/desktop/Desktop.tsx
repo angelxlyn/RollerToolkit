@@ -7,7 +7,7 @@ import { WindowFrame } from './WindowFrame'
 import { Taskbar } from './Taskbar'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, readPref, usePref } from './prefs'
-import type { AppId } from './apps'
+import type { AppId } from '../apps/registry'
 
 /**
  * The desktop: four independent layers, bottom to top —

@@ -17,17 +17,17 @@ import {
   Clock,
   Settings
 } from 'lucide-react'
-import { Card } from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
-import { Spinner } from '../components/ui/Spinner'
-import { ErrorState } from '../components/ui/ErrorState'
-import { UsernameFetch } from '../components/UsernameFetch'
-import type { RcUserLookup } from '../lib/rcProfile'
-import { useBlockSettings } from '../hooks/useBlockSettings'
-import { usePrices } from '../hooks/usePrices'
-import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League, LEAGUE_RANGES } from '../constants'
-import { formatCrypto, formatUSD, RC } from '../lib/utils'
-import type { CurrencyKey } from '../types'
+import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { Spinner } from '../../components/ui/Spinner'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { UsernameFetch } from '../../components/UsernameFetch'
+import type { RcUserLookup } from '../../lib/rcProfile'
+import { useBlockSettings } from '../../hooks/useBlockSettings'
+import { usePrices } from '../../hooks/usePrices'
+import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League, LEAGUE_RANGES } from '../../constants'
+import { formatCrypto, formatUSD, RC } from '../../lib/utils'
+import type { CurrencyKey } from '../../types'
 
 // ── Types ─────────────────────────────────────
 type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s'

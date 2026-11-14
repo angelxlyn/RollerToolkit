@@ -1,6 +1,6 @@
 import { Hourglass } from 'lucide-react'
-import { AppIcon } from '../AppIcon'
-import type { AppId } from '../apps'
+import { AppIcon } from '../../desktop/AppIcon'
+import type { AppId } from '../registry'
 
 function ComingSoon({ id, title, text }: { id: AppId; title: string; text: string }) {
   return (

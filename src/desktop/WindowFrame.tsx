@@ -1,7 +1,7 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type ErrorInfo, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Minus, Square, Copy, X, AlertTriangle } from 'lucide-react'
 import { cn } from '../lib/utils'
-import { APP_BY_ID, type AppId } from './apps'
+import { APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
 import { deskSize, MIN_H, MIN_W, useWindowManager, type Rect, type WinState } from './windowStore'
 

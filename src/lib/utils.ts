@@ -163,3 +163,13 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 
 // Sleep utility for async flows
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+/** Gh/s → "1.250 Eh/s" (3 decimals, Gh/Th/Ph/Eh/Zh). */
+export function formatHashrate(gh: number): string {
+  if (!gh || gh <= 0) return '0 Gh/s'
+  if (gh >= 1e12) return `${(gh / 1e12).toFixed(3)} Zh/s`
+  if (gh >= 1e9) return `${(gh / 1e9).toFixed(3)} Eh/s`
+  if (gh >= 1e6) return `${(gh / 1e6).toFixed(3)} Ph/s`
+  if (gh >= 1e3) return `${(gh / 1e3).toFixed(3)} Th/s`
+  return `${gh.toFixed(3)} Gh/s`
+}

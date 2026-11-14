@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useOptionalWindowManager } from '../desktop/windowStore'
-import type { AppId } from '../desktop/apps'
+import { useOptionalWindowManager } from '../../desktop/windowStore'
+import type { AppId } from '../registry'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Calculator,
@@ -15,11 +15,11 @@ import {
   Maximize2,
   Minimize2
 } from 'lucide-react'
-import { Card } from '../components/ui/Card'
-import { Spinner } from '../components/ui/Spinner'
-import { useVideos } from '../hooks/useVideos'
-import { cn } from '../lib/utils'
-import type { Video } from '../types'
+import { Card } from '../../components/ui/Card'
+import { Spinner } from '../../components/ui/Spinner'
+import { useVideos } from '../../hooks/useVideos'
+import { cn } from '../../lib/utils'
+import type { Video } from '../../types'
 
 // ── Tool cards config ─────────────────────────
 const TOOLS = [

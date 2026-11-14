@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Upload, Download, CheckCircle, AlertTriangle, Info } from 'lucide-react'
-import { Card } from '../../components/ui/Card'
-import { Button } from '../../components/ui/Button'
-import { supabase } from '../../lib/supabase'
-import { adminMutate } from '../../lib/adminApi'
-import { parseCollection, planImport, RARITY_COLUMNS } from '../../lib/rcCollection'
-import { formatHashrate } from '../../lib/roomOptimizer'
+import { Card } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { supabase } from '../lib/supabase'
+import { adminMutate } from '../lib/adminApi'
+import { parseCollection, planImport, RARITY_COLUMNS } from '../lib/rcCollection'
+import { formatHashrate } from '../lib/utils'
 
 const CHUNK = 200
 

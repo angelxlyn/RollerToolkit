@@ -1,10 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Check, ImagePlus, Trash2, AlertTriangle } from 'lucide-react'
 import { cn } from '../../lib/utils'
-import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from '../assets'
-import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from '../prefs'
-import { PurpleNight } from '../Wallpaper'
-import { addUserWallpapers, deleteUserWallpaper, useUserWallpapers, MAX_UPLOAD_MB } from '../userWallpapers'
+import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from '../../desktop/assets'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from '../../desktop/prefs'
+import { PurpleNight } from '../../desktop/Wallpaper'
+import { addUserWallpapers, deleteUserWallpaper, useUserWallpapers, MAX_UPLOAD_MB } from '../../desktop/userWallpapers'
 
 function Tile({ name, selected, onPick, onDelete, children }: {
   name: string; selected: boolean; onPick: () => void; onDelete?: () => void; children: ReactNode

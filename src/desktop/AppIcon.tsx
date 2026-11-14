@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cn } from '../lib/utils'
-import { APP_BY_ID, type AppId } from './apps'
+import { APP_BY_ID, type AppId } from '../apps/registry'
 import { APP_ICON_URL } from './assets'
 
 /** An app's icon: the picture from src/assets/desktop-icons if there is one, else a built-in tile. */

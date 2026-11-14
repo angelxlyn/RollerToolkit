@@ -10,9 +10,9 @@ import {
   ArrowRight,
   Sparkles
 } from 'lucide-react'
-import { Card }   from '../components/ui/Card'
-import { Button } from '../components/ui/Button'
-import { supabase } from '../lib/supabase'
+import { Card }   from '../../../components/ui/Card'
+import { Button } from '../../../components/ui/Button'
+import { supabase } from '../../../lib/supabase'
 import {
   LS_KEYS,
   PART_TYPES,
@@ -23,8 +23,8 @@ import {
   CONVERTERS,
   FORGE_DISCOUNTS,
   DEFAULT_PRICES
-} from '../constants'
-import type { PartType, PartRarity, PartPrices } from '../types'
+} from '../../../constants'
+import type { PartType, PartRarity, PartPrices } from '../../../types'
 
 interface StartingPointAnalysisResult {
   startingRarity: PartRarity

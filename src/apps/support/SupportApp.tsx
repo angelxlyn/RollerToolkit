@@ -1,5 +1,5 @@
 import { Heart } from 'lucide-react'
-import { DonationList } from '../../components/support/DonationList'
+import { DonationList } from './DonationList'
 
 export default function SupportApp() {
   return (
