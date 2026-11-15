@@ -75,6 +75,26 @@ export const ROOM_GRID_ROWS = 3
 export const roomGridCols = (room: number) => Math.round((ROOM_RACK_SLOTS[room] ?? 18) / ROOM_GRID_ROWS)
 
 /**
+ * How the game draws those slots. RollerCoin's room data uses a logical grid (x, y),
+ * 4x3 in room 1 and 6x3 in rooms 2-4. Read row by row, the slots fill the room's
+ * shelves in order on an 8-wide floor:
+ *   room 1:    8 racks, then 4 centred below (the top of the room is decoration)
+ *   rooms 2-4: 4 centred along the back wall, 8 in the middle, 6 at the front (left side)
+ */
+export const ROOM_VISUAL_COLS = 8
+const span = (row: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ row, col: from + i }))
+const BIG_ROOM = [...span(0, 2, 5), ...span(1, 0, 7), ...span(2, 0, 5)]
+export const ROOM_VISUAL_SPOTS: Record<number, { row: number; col: number }[]> = {
+  1: [...span(0, 0, 7), ...span(1, 2, 5)],
+  2: BIG_ROOM, 3: BIG_ROOM, 4: BIG_ROOM,
+}
+export const roomVisualRows = (room: number) => Math.max(...(ROOM_VISUAL_SPOTS[room] ?? BIG_ROOM).map(s => s.row)) + 1
+/** Where logical slot (x, y) of a room is drawn. */
+export function visualSpot(room: number, x: number, y: number): { row: number; col: number } | undefined {
+  return (ROOM_VISUAL_SPOTS[room] ?? BIG_ROOM)[y * roomGridCols(room) + x]
+}
+
+/**
  * Where each rack of a room is drawn. Racks keep their spot from the room data;
  * racks without one (or with a clashing one) take the first free spot, row by row.
  */
