@@ -1025,6 +1025,55 @@ function layoutCapped(racks: RoomRack[], chosen: OwnedMiner[], all: OwnedMiner[]
 const better = (a: Layout, b: Layout) =>
   a.rawPower > b.rawPower + 1e-6 || (Math.abs(a.rawPower - b.rawPower) <= 1e-6 && a.totalPower < b.totalPower)
 
+/**
+ * Puts an optimized layout in reading order without changing its power:
+ * - identical racks (same room, model, bonus and shelves) swap loads so the strongest
+ *   load sits in the top-left rack and empty racks end up last;
+ * - inside a rack, miners fill shelves from the top, left to right, strongest first.
+ */
+export function tidyRacks(racks: RackLayout[], allRacks: RoomRack[]): RackLayout[] {
+  const order = new Map<string, number>()
+  for (const room of ROOM_NUMBERS) {
+    const pos = rackPositions(room, allRacks)
+    for (const [id, p] of pos) {
+      const v = visualSpot(room, p.x, p.y)
+      order.set(id, room * 1000 + (v ? v.row * 100 + v.col : 99))
+    }
+  }
+  const at = (r: RackLayout) => order.get(r.rack.id) ?? 1e9
+  const cellsOf = (row: OwnedMiner[]) => row.reduce((n, m) => n + Math.min(2, m.cells), 0)
+  const loadPower = (ms: OwnedMiner[]) => ms.reduce((s, m) => s + m.power, 0)
+  const pack = (miners: OwnedMiner[], shelves: number): OwnedMiner[][] => {
+    const rows: OwnedMiner[][] = Array.from({ length: shelves }, () => [])
+    const sorted = [...miners].sort((a, b) => b.power - a.power || b.cells - a.cells)
+    // big miners first so 1-cell miners can't split the shelves a 2-cell one needs
+    for (const m of [...sorted.filter(x => x.cells >= 2), ...sorted.filter(x => x.cells < 2)]) {
+      const row = rows.find(r => cellsOf(r) + Math.min(2, m.cells) <= 2)
+      if (row) row.push(m)
+    }
+    // shelves with the strongest miners on top
+    rows.sort((a, b) => (b.length ? 1 : 0) - (a.length ? 1 : 0) || loadPower(b) - loadPower(a))
+    for (const r of rows) r.sort((a, b) => b.power - a.power)
+    return rows
+  }
+  const groups = new Map<string, RackLayout[]>()
+  for (const r of racks) {
+    const key = `${r.rack.room ?? 1}|${r.rack.name}|${r.rack.bonus}|${r.rack.rows}`
+    groups.set(key, [...(groups.get(key) ?? []), r])
+  }
+  const out = new Map<string, RackLayout>()
+  for (const group of groups.values()) {
+    const spots = [...group].sort((a, b) => at(a) - at(b))
+    const loads = group.map(r => r.rows.flat()).sort((a, b) => loadPower(b) - loadPower(a) || b.length - a.length)
+    spots.forEach((r, i) => {
+      const miners = loads[i]
+      const rawPower = loadPower(miners)
+      out.set(r.rack.id, { ...r, rows: pack(miners, r.rack.rows), rawPower, rackBonusPower: rawPower * r.rack.bonus / 100 })
+    })
+  }
+  return racks.map(r => out.get(r.rack.id) ?? r)
+}
+
 export interface OptimizeResult extends Layout {
   /** Models with BP that were kept off the racks to stay inside the league. */
   heldBackForBp: string[]
