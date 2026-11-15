@@ -22,8 +22,7 @@ export interface SetLevel {
     condition_type: string      // "unique_miner"
     condition_amount: number    // different miners of the set needed
     bonus_power: number         // Gh/s added
-    percent_power: number       // bonus % x100 (500 = 5%)
-    additional_set_percent: number
+    percent_power: number       // bonus % x100 (500 = 5%); levels stack
 }
 export interface MinerSet {
     id: string                  // RollerCoin set_id

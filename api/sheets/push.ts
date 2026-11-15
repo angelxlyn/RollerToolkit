@@ -153,7 +153,7 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 }
 
 // ── Push sets ─────────────────────────────────
-const SET_COLUMNS = ['set_id', 'name', 'level', 'condition_type', 'condition_amount', 'bonus_power', 'percent_power', 'additional_set_percent']
+const SET_COLUMNS = ['set_id', 'name', 'level', 'condition_type', 'condition_amount', 'bonus_power', 'percent_power']
 async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   let allData: any[] = []
   let page = 0
@@ -188,7 +188,7 @@ async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
   const header = SET_COLUMNS
   const rows = allData.flatMap((s: any) => (s.levels ?? []).map((l: any) => [
     s.id, s.name, l.level, l.condition_type ?? 'unique_miner', l.condition_amount ?? '',
-    l.bonus_power ?? 0, l.percent_power ?? 0, l.additional_set_percent ?? 0,
+    l.bonus_power ?? 0, l.percent_power ?? 0,
   ]))
 
   await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:M`, [header, ...rows])

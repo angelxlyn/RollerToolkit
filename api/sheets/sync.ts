@@ -191,7 +191,7 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 
 // ── Sync sets ─────────────────────────────────
 // RollerCoin's format, one row per set level:
-// set_id | name | level | condition_type | condition_amount | bonus_power | percent_power | additional_set_percent
+// set_id | name | level | condition_type | condition_amount | bonus_power | percent_power
 async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -217,7 +217,6 @@ async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
         condition_amount: num(row, 'condition_amount'),
         bonus_power: num(row, 'bonus_power'),
         percent_power: num(row, 'percent_power'),
-        additional_set_percent: num(row, 'additional_set_percent'),
       })
     }
     bySet.set(id, set)

@@ -28,8 +28,8 @@ create table public.sets (
   name          text not null,                    -- title.en
   -- preview picture: https://static.rollercoin.com/static/img/storage/sets/<id>/preview.gif
   levels        jsonb not null default '[]',      -- [{level, condition_type, condition_amount,
-                                                  --   bonus_power (Gh/s), percent_power (x100: 500 = 5%),
-                                                  --   additional_set_percent}]
+                                                  --   bonus_power (Gh/s), percent_power (x100: 500 = 5%)}]
+                                                  -- levels stack: each level reached adds its reward
   rc_updated_at timestamptz,                        -- RollerCoin's last_updated
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),

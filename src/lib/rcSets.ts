@@ -4,6 +4,7 @@
 // the set (condition_type "unique_miner") and gives either flat power or a bonus %:
 //   bonus_power   Gh/s added            (1500000 = 1.5 Eh/s)
 //   percent_power bonus % x100          (500 = 5%)
+// Levels stack: reaching level 2 gives level 1's reward plus level 2's.
 
 export interface SetLevel {
   level: number
@@ -11,7 +12,6 @@ export interface SetLevel {
   condition_amount: number
   bonus_power: number
   percent_power: number
-  additional_set_percent: number
 }
 
 export interface SetRow {
@@ -42,12 +42,24 @@ export function parseSets(text: string): { rows: SetRow[]; skipped: number } {
         condition_amount: num(l.condition_amount),
         bonus_power: num(l.bonus_power),
         percent_power: num(l.percent_power),
-        additional_set_percent: num(l.additional_set_percent),
       }))
       .sort((a: SetLevel, b: SetLevel) => a.level - b.level)
     byId.set(id, { id, name, levels, rc_updated_at: s.last_updated ?? null })
   }
   return { rows: [...byId.values()], skipped }
+}
+
+/**
+ * A set's reward for a number of unique set miners on that set's racks.
+ * Levels stack: every level reached adds its reward
+ * (Roadside Stars with 3 unique miners = 20% + 50% = 70%).
+ */
+export function setRewardFor(levels: Pick<SetLevel, 'condition_amount' | 'bonus_power' | 'percent_power'>[], uniqueMiners: number) {
+  let bonusPower = 0, percentPower = 0
+  for (const l of levels) {
+    if (uniqueMiners >= l.condition_amount) { bonusPower += l.bonus_power; percentPower += l.percent_power }
+  }
+  return { bonusPower, percent: percentPower / 100 } // Gh/s, %
 }
 
 /** "+5% bonus" / "+1.5 Eh/s" for one level. */
