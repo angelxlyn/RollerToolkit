@@ -5,10 +5,9 @@ import { formatHashrate } from '../lib/utils'
 import { cn } from '../lib/utils'
 
 /** "RollerCoin profile name → Fetch" box used by the Optimizer and the Earnings Calculator. */
-export function UsernameFetch({ onLoaded, className, compact = false, fallbackHint }: {
+export function UsernameFetch({ onLoaded, className, fallbackHint }: {
   onLoaded: (data: RcUserLookup) => void
   className?: string
-  compact?: boolean
   /** Shown under an error, e.g. "You can paste the room data manually below." */
   fallbackHint?: string
 }) {
@@ -41,8 +40,8 @@ export function UsernameFetch({ onLoaded, className, compact = false, fallbackHi
             value={name}
             onChange={e => setName(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') go() }}
-            placeholder="RollerCoin profile name or rollercoin.com/p/… link"
-            aria-label="RollerCoin profile name"
+            placeholder="username or https://rollercoin.com/p/"
+            aria-label="RollerCoin username"
             className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
           />
         </div>
@@ -55,11 +54,6 @@ export function UsernameFetch({ onLoaded, className, compact = false, fallbackHi
           Fetch
         </button>
       </div>
-      {!compact && !error && !loaded && (
-        <p className="text-[11px] text-slate-500 mt-1.5">
-          Use the name in your profile link: rollercoin.com/p/<b className="text-slate-400">name</b> (case-sensitive). Only public profile data is read.
-        </p>
-      )}
       {error && (
         <p className="text-xs text-amber-300 mt-1.5 flex items-start gap-1.5">
           <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />

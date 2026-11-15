@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
-  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap,
+  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap, User,
 } from 'lucide-react'
 import { Card }   from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
-  diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
+  diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal,
 } from './optimizer'
 import { UsernameFetch } from '../../components/UsernameFetch'
@@ -194,7 +194,7 @@ function CssRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onM
   const { rack, rows } = layout
   return (
     <div
-      className="group/rack w-full max-w-[150px] min-w-0"
+      className="group/rack w-full max-w-[104px] min-w-0"
       title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · new rack for an empty slot' : ''}`}
     >
       <div className="relative px-[7px] pt-1 pb-[6px]">
@@ -217,7 +217,7 @@ function CssRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onM
           const fits = !!selected && !row.some(m => m.uid === selected.uid) && Math.min(2, selected.cells) <= free
           return (
             <div key={i} className="relative">
-              <div className="grid grid-cols-2 gap-[3px] h-[50px]">
+              <div className="grid grid-cols-2 gap-[2px] h-[34px]">
                 {row.map(m => (
                   <RoomMiner
                     key={m.uid} m={m} isNew={isNewMiner(m)} bpCounted={bpCountedIds.has(m.uid)} imageUrls={imageFor(m)}
@@ -351,7 +351,7 @@ function RoomRackView(props: {
 
   return (
     <div
-      className="group/rack w-full max-w-[150px] min-w-0"
+      className="group/rack w-full max-w-[104px] min-w-0"
       style={{ containerType: 'inline-size' }}
       title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}% rack bonus` : ''}${rack.assumed ? ' · new rack for an empty slot' : ''}`}
     >
@@ -486,7 +486,7 @@ function EmptyRackSlot({ onAdd, style }: { onAdd: (cells: number, bonus: number)
         style={style}
         onClick={() => setOpen(true)}
         title="Empty rack spot: click to add a rack"
-        className="group/slot w-full max-w-[150px] min-h-[150px] h-full rounded-lg border border-dashed border-slate-700/60 bg-black/10 text-slate-600 hover:text-purple-300 hover:border-purple-500/60 hover:bg-purple-500/5 flex flex-col items-center justify-center gap-1 text-[11px] transition-colors"
+        className="group/slot w-full max-w-[104px] min-h-[110px] h-full rounded-lg border border-dashed border-slate-700/60 bg-black/10 text-slate-600 hover:text-purple-300 hover:border-purple-500/60 hover:bg-purple-500/5 flex flex-col items-center justify-center gap-1 text-[11px] transition-colors"
       >
         <Plus className="h-5 w-5 opacity-40 group-hover/slot:opacity-100" />
         <span className="opacity-0 group-hover/slot:opacity-100">Add rack</span>
@@ -494,7 +494,7 @@ function EmptyRackSlot({ onAdd, style }: { onAdd: (cells: number, bonus: number)
     )
   }
   return (
-    <div style={style} className="w-full max-w-[150px] self-start rounded-xl border border-purple-500/40 bg-slate-900/90 p-2.5 space-y-2 text-xs">
+    <div style={style} className="w-full max-w-[150px] min-w-[130px] z-10 self-start rounded-xl border border-purple-500/40 bg-slate-900/90 p-2.5 space-y-2 text-xs">
       <p className="text-[11px] font-semibold text-slate-300">New rack</p>
       <label className="flex items-center justify-between gap-2 text-slate-400">
         Cells
@@ -565,6 +565,9 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     try { const v = JSON.parse(load(LS_WORK) || 'null'); return v && v.sig && v.work?.racks ? v : null } catch { return null }
   })
   const [pasteOpen, setPasteOpen] = useState(() => !(load(LS_ROOM) || load(LS_INV)))
+  // Automatic = fetch the room by username, Manual = paste the room data
+  const [inputMode, setInputModeState] = useState<'auto' | 'manual'>(() => (load('roller_toolkit_optimizer_input_mode') === 'manual' ? 'manual' : 'auto'))
+  const setInputMode = (m: 'auto' | 'manual') => { setInputModeState(m); save('roller_toolkit_optimizer_input_mode', m); setPasteOpen(true) }
   const [selectedUid, setSelectedUid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [viewRoomPref, setViewRoom] = useState<number>(() => Number(load(LS_VIEW_ROOM)) || 1)
@@ -772,64 +775,90 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   }
 
   // ── Render ──
+  const textareaCls = 'mt-1 w-full h-24 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600'
+  const inventoryBox = (
+    <div>
+      <label className="block">
+        <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(not public, so paste it)</span></span>
+        <textarea
+          value={invText}
+          onChange={e => setInvText(e.target.value)}
+          placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
+          spellCheck={false}
+          className={textareaCls}
+        />
+      </label>
+      <HowTo title="How to copy your inventory">
+        <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
+        <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
+        <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
+      </HowTo>
+    </div>
+  )
   const pasteCard = (
-    <Card className="lg:col-start-1">
-      <button type="button" onClick={() => setPasteOpen(o => !o)} className="w-full flex items-center gap-2 text-left" aria-expanded={pasteOpen}>
-        <ClipboardPaste className="h-5 w-5 text-purple-400" />
-        <h3 className="font-display font-semibold text-lg text-white">Your room &amp; inventory</h3>
+    <Card padding="none" className="lg:col-start-1">
+      {/* Automatic (username) or Manual (paste); folds into one slim bar */}
+      <div className="flex flex-wrap items-center gap-3 px-3 py-2">
+        <div role="tablist" aria-label="How to load your room" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+          {([['auto', 'Automatic', 'username', User], ['manual', 'Manual', 'paste', ClipboardPaste]] as const).map(([id, label, hint, Icon]) => (
+            <button
+              key={id} type="button" role="tab" aria-selected={inputMode === id}
+              onClick={() => setInputMode(id)}
+              className={cn('flex items-center gap-2 px-3 py-1 rounded-lg text-sm font-medium transition-all border',
+                inputMode === id ? 'bg-purple-500/20 text-white border-purple-400/50' : 'text-slate-400 hover:text-white border-transparent')}
+            >
+              <Icon className="h-4 w-4" />{label}
+              <span className="hidden sm:inline text-[11px] text-slate-500">({hint})</span>
+            </button>
+          ))}
+        </div>
         {!pasteOpen && hasData && (
           <span className="text-xs text-slate-500 truncate">
             {input.room.miners.length} in room · {input.inventory.length} in inventory
           </span>
         )}
-        <ChevronDown className={cn('ml-auto h-4 w-4 text-slate-400 transition-transform', pasteOpen && 'rotate-180')} />
-      </button>
+        <button
+          type="button" onClick={() => setPasteOpen(o => !o)} aria-expanded={pasteOpen}
+          className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={pasteOpen ? 'Collapse' : 'Expand'}
+        >
+          <ChevronDown className={cn('h-4 w-4 transition-transform', pasteOpen && 'rotate-180')} />
+        </button>
+      </div>
 
       {pasteOpen && (
-        <div className="mt-4">
-          <div className="mb-4 p-4 rounded-xl border border-purple-500/25 bg-purple-500/5">
-            <p className="text-sm font-semibold text-slate-200 mb-2">Fetch your room by RollerCoin name</p>
-            <UsernameFetch onLoaded={applyProfile} fallbackHint="You can still paste the room data manually below." />
-          </div>
-          <p className="text-xs text-slate-500 mb-3">…or paste the room data yourself. Your inventory isn't public, so paste it below either way.</p>
+        <div className="px-4 pb-4 pt-1">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <div>
-              <label className="block">
-                <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
-                <textarea
-                  value={roomText}
-                  onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
-                  placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
-                  spellCheck={false}
-                  className="mt-1.5 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+            {inputMode === 'auto' ? (
+              <div>
+                <p className="text-sm font-semibold text-slate-300 mb-1">Username</p>
+                <UsernameFetch
+                  onLoaded={d => { applyProfile(d); if (invText.trim()) setPasteOpen(false) }}
+                  fallbackHint="You can paste the room data in Manual instead."
                 />
-              </label>
-              <HowTo title="How to copy your room data">
-                <li>Open <b>rollercoin.com/p/&lt;your profile name&gt;</b> (logging in is not needed).</li>
-                <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
-                <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
-              </HowTo>
-            </div>
-            <div>
-              <label className="block">
-                <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(page text or inventory JSON)</span></span>
-                <textarea
-                  value={invText}
-                  onChange={e => setInvText(e.target.value)}
-                  placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
-                  spellCheck={false}
-                  className="mt-1.5 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
-                />
-              </label>
-              <HowTo title="How to copy your inventory">
-                <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
-                <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-                <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
-              </HowTo>
-            </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block">
+                  <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
+                  <textarea
+                    value={roomText}
+                    onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
+                    placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
+                    spellCheck={false}
+                    className={textareaCls}
+                  />
+                </label>
+                <HowTo title="How to copy your room data">
+                  <li>Open <b>rollercoin.com/p/&lt;your username&gt;</b> (logging in is not needed).</li>
+                  <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
+                  <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
+                </HowTo>
+              </div>
+            )}
+            {inventoryBox}
           </div>
           {(roomText || invText) && (
-            <div className="mt-3 flex justify-end">
+            <div className="mt-2 flex justify-end">
               <Button size="sm" variant="ghost" onClick={clearAll}>Clear all</Button>
             </div>
           )}
@@ -837,7 +866,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
       )}
 
       {(input.error || input.warnings.length > 0 || input.dbFilled > 0) && (
-        <div className="mt-3 space-y-1 text-xs">
+        <div className="px-4 pb-3 space-y-1 text-xs">
           {input.error && <p className="text-amber-300 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{input.error}</p>}
           {input.dbFilled > 0 && (
             <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{input.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
@@ -1022,7 +1051,9 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   const boostText = boostParts.map(([k, v]) => `${k} ${v < 0 ? '−' : ''}${formatHashrate(Math.abs(v))}`).join(' · ')
   const roomLeague = changed ? leagueForPower(power.league) : (currentLeague ?? leagueForPower(power.league))
   const leagueImage = (LEAGUE_IMAGES as Record<string, string>)[roomLeague.toUpperCase()]
-  const cols = roomGridCols(viewRoom)
+  const cols = roomGridCols(viewRoom)          // logical slots per row (RollerCoin's data)
+  const vCols = ROOM_VISUAL_COLS                // as drawn in the game
+  const vRows = roomVisualRows(viewRoom)
   const viewRacks = layout.racks.filter(r => (r.rack.room ?? 1) === viewRoom)
   const positions = rackPositions(viewRoom, work.racks)
   const rackAt = new Map(viewRacks.map(r => {
@@ -1128,17 +1159,20 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
               Click a miner to move or remove it · <span className="text-purple-300">new</span> = from inventory · click an empty spot to add a rack · hover for details
             </p>
             <div
-              className="grid gap-x-3 sm:gap-x-4 gap-y-5 w-full mx-auto items-start justify-items-center"
-              // the game's rack grid: 3 rows, 4 racks wide in room 1 and 6 wide in rooms 2-4; racks shrink to fit
+              className="grid gap-x-2 sm:gap-x-3 gap-y-4 w-full mx-auto items-start justify-items-center"
+              // drawn like the game: 8 racks wide; room 1 = 8 + 4, rooms 2-4 = 4 + 8 + 6
               style={{
-                gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-                maxWidth: cols * 150 + (cols - 1) * 16,
-                minWidth: cols * 92 + (cols - 1) * 12,
+                gridTemplateColumns: `repeat(${vCols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${vRows}, auto)`,
+                maxWidth: vCols * 104 + (vCols - 1) * 12,
+                minWidth: vCols * 70 + (vCols - 1) * 8,
               }}
             >
               {Array.from({ length: ROOM_GRID_ROWS * cols }, (_, i) => {
                 const x = i % cols, y = Math.floor(i / cols)
-                const spot = { gridColumn: x + 1, gridRow: y + 1 }
+                const v = visualSpot(viewRoom, x, y)
+                if (!v) return null
+                const spot = { gridColumn: v.col + 1, gridRow: v.row + 1 }
                 const r = rackAt.get(`${x},${y}`)
                 if (!r) return <EmptyRackSlot key={`${viewRoom}-${x}-${y}`} style={spot} onAdd={(c, b) => addRack(viewRoom, c, b, { x, y })} />
                 return (
