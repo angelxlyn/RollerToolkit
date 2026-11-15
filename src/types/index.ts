@@ -108,13 +108,14 @@ export interface MinerRow {
 }
 
 // ── Racks ─────────────────────────────────────
+/** A RollerCoin rack (from set-info / room-config). */
 export interface Rack {
-    id: string
+    id: string                  // RollerCoin rack id (also the picture name)
     name: string
-    slots: number
-    bonus: number
-    set_id: string | null
-    set?: MinerSet | null
+    cells: number               // miner cells (8 = 4 shelves of 2)
+    power_percent: number       // rack bonus % x100 (50 = 0.5%), on the miners placed on it
+    set_id: string | null       // the set this rack belongs to
+    set?: Pick<MinerSet, 'id' | 'name'> | null
     created_at: string
     updated_at: string
     deleted_at: string | null

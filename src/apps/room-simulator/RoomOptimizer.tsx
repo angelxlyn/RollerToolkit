@@ -14,7 +14,7 @@ import {
 import { UsernameFetch } from '../../components/UsernameFetch'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { LEAGUE_RANGES, LEAGUE_IMAGES, leagueMaxGh, leagueForPower } from '../../constants'
-import type { Miner, Rack } from '../../types'
+import type { Miner } from '../../types'
 
 const LS_ROOM = 'roller_toolkit_optimizer_room'
 const LS_INV  = 'roller_toolkit_optimizer_inventory'
@@ -553,7 +553,7 @@ interface InvGroup { key: string; first: OwnedMiner; count: number }
 
 // ── Main ──────────────────────────────────────
 
-export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRacks: Rack[] }) {
+export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRacks: { name: string; bonus: number; slots: number }[] }) {
   const [roomText, setRoomText] = useState(() => load(LS_ROOM))
   const [invText,  setInvText]  = useState(() => load(LS_INV))
   const [league,   setLeague]   = useState<LeagueChoice>(() => load(LS_LEAGUE))
