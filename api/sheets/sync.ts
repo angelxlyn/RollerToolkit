@@ -138,7 +138,7 @@ async function syncMiners(supabase: any, sheets: any, sheetId: string, sheetTitl
 }
 
 // ── Sync racks ────────────────────────────────
-// RollerCoin's format: rack_id | name | cells | power_percent | set_id
+// RollerCoin's format: rack_id | name | cells | bonus | set_id
 async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -164,7 +164,7 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
       id,
       name: col(row, 'name'),
       cells: num(row, 'cells', 8),
-      power_percent: num(row, 'power_percent', 0),
+      bonus: num(row, 'bonus', 0),
       set_id: setId && validSetIds.has(setId) ? setId : null,
       updated_at: new Date().toISOString(),
     })

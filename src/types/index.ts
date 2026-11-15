@@ -113,7 +113,7 @@ export interface Rack {
     id: string                  // RollerCoin rack id (also the picture name)
     name: string
     cells: number               // miner cells (8 = 4 shelves of 2)
-    power_percent: number       // rack bonus % x100 (50 = 0.5%), on the miners placed on it
+    bonus: number               // rack bonus % x100 (50 = 0.5%), on the miners placed on it
     set_id: string | null       // the set this rack belongs to
     set?: Pick<MinerSet, 'id' | 'name'> | null
     created_at: string

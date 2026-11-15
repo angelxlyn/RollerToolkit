@@ -43,7 +43,7 @@ export function RacksTab() {
         set_id = setIdByName.get(norm(r.set_name)) ?? null
         if (!set_id) missingSets.add(r.set_name)
       }
-      return { id: r.id, name: r.name, cells: r.cells, power_percent: r.power_percent, set_id }
+      return { id: r.id, name: r.name, cells: r.cells, bonus: r.bonus, set_id }
     })
     return { fromSets: parsed.ok.fromSets, fromRooms: parsed.ok.fromRooms, rows, adds: rows.filter(r => !existing.has(r.id)).length, withSet: rows.filter(r => r.set_id).length, missingSets: [...missingSets] }
   }, [parsed, existing, setIdByName])
@@ -101,6 +101,7 @@ export function RacksTab() {
           <div className="space-y-1">
             <p>Paste one or more responses, one after another:</p>
             <p><b>Set racks</b>: logged in, open <b>Storage → Sets</b>, press <b>F12 → Network → Fetch/XHR</b>, click each set and copy each <b>set-info</b> Response. This links the rack to its set.</p>
+            <p><b>Or one rack at a time</b>: in your room, click a rack and copy that rack's Response (it includes its set).</p>
             <p><b>Other racks</b>: any <b>room-config</b> response (a room fetched in the Room Simulator, or rollercoin.com/p/&lt;name&gt;).</p>
             <p>Only copy Responses, never the request headers. Import sets first so set racks can link to them.</p>
           </div>
@@ -168,7 +169,7 @@ export function RacksTab() {
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.cells}</td>
-                    <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.power_percent ? `+${(r.power_percent / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '—'}</td>
+                    <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.bonus ? `+${(r.bonus / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '—'}</td>
                     <td className="py-3 px-4 text-sm text-slate-300">{r.set_id ? setNameById.get(r.set_id) ?? r.set_id : <span className="text-slate-600">—</span>}</td>
                     <td className="py-3 px-4 hidden md:table-cell"><code className="text-[11px] text-slate-500">{r.id}</code></td>
                     <td className="py-3 px-4 text-right">
