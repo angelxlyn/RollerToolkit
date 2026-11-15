@@ -16,21 +16,21 @@ export interface SetLevel {
     bonus: number | null
 }
 
+/** A RollerCoin set (from /api/storage/sets/list). */
+export interface SetLevel {
+    level: number
+    condition_type: string      // "unique_miner"
+    condition_amount: number    // different miners of the set needed
+    bonus_power: number         // Gh/s added
+    percent_power: number       // bonus % x100 (500 = 5%)
+    additional_set_percent: number
+}
 export interface MinerSet {
-    id: string
+    id: string                  // RollerCoin set_id
     name: string
-    l1_miners: number | null
-    l1_power: number | null
-    l1_bonus: number | null
-    l2_miners: number | null
-    l2_power: number | null
-    l2_bonus: number | null
-    l3_miners: number | null
-    l3_power: number | null
-    l3_bonus: number | null
-    l4_miners: number | null
-    l4_power: number | null
-    l4_bonus: number | null
+    levels: SetLevel[]
+    preview_url: string | null
+    rc_updated_at: string | null
     created_at: string
     updated_at: string
     deleted_at: string | null

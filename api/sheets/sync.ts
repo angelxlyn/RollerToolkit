@@ -190,6 +190,8 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 }
 
 // ── Sync sets ─────────────────────────────────
+// RollerCoin's format, one row per set level:
+// set_id | name | level | condition_type | condition_amount | bonus_power | percent_power | additional_set_percent | preview_url
 async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -198,45 +200,34 @@ async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
   const rows: string[][] = res.data.values ?? []
   if (rows.length < 2) return { count: 0 }
 
-  const header = rows[0]
-  const data   = rows.slice(1)
+  const header = rows[0].map(h => h.trim().toLowerCase())
+  const col = (row: string[], name: string) => { const i = header.indexOf(name); return i >= 0 ? (row[i] ?? '').trim() : '' }
+  const num = (row: string[], name: string) => { const v = col(row, name).replace(/,/g, ''); return v === '' ? 0 : Number(v) || 0 }
 
-  const upserts = data.filter(r => r[0]).map(row => {
-    const get    = (col: string) => { const i = header.findIndex(h => h.toLowerCase() === col.toLowerCase()); return i >= 0 ? (row[i] ?? '').trim() : '' }
-    const getNum = (col: string) => { const v = get(col); return v === '' ? null : parseFloat(v) }
-    const getInt = (col: string) => { const v = getNum(col); return v === null ? null : Math.round(v) }
-    const name   = get('Set')
-    return {
-      id:        name.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
-      name,
-      l1_miners: getInt('L1 Miners'),
-      l1_power:  getInt('L1 Power'),
-      l1_bonus:  getNum('L1 Bonus'),
-      l2_miners: getInt('L2 Miners'),
-      l2_power:  getInt('L2 Power'),
-      l2_bonus:  getNum('L2 Bonus'),
-      l3_miners: getInt('L3 Miners'),
-      l3_power:  getInt('L3 Power'),
-      l3_bonus:  getNum('L3 Bonus'),
-      l4_miners: getInt('L4 Miners'),
-      l4_power:  getInt('L4 Power'),
-      l4_bonus:  getNum('L4 Bonus'),
-      updated_at: new Date().toISOString(),
+  const bySet = new Map<string, any>()
+  for (const row of rows.slice(1)) {
+    const id = col(row, 'set_id')
+    if (!id) continue
+    const set = bySet.get(id) ?? { id, name: col(row, 'name'), levels: [], preview_url: col(row, 'preview_url') || null, updated_at: new Date().toISOString() }
+    if (!set.name) set.name = col(row, 'name')
+    if (col(row, 'level') !== '') {
+      set.levels.push({
+        level: num(row, 'level'),
+        condition_type: col(row, 'condition_type') || 'unique_miner',
+        condition_amount: num(row, 'condition_amount'),
+        bonus_power: num(row, 'bonus_power'),
+        percent_power: num(row, 'percent_power'),
+        additional_set_percent: num(row, 'additional_set_percent'),
+      })
     }
-  })
-
-  // Deduplicate upserts by id to avoid ON CONFLICT duplicate row error
-  const uniqueUpsertsMap = new Map<string, any>()
-  for (const item of upserts) {
-    if (item.id) {
-      uniqueUpsertsMap.set(item.id, item)
-    }
+    bySet.set(id, set)
   }
-  const uniqueUpserts = Array.from(uniqueUpsertsMap.values())
+  const upserts = [...bySet.values()].filter(s => s.name).map(s => ({ ...s, levels: s.levels.sort((a: any, b: any) => a.level - b.level) }))
+  if (upserts.length === 0) return { count: 0 }
 
-  const { error } = await supabase.from('sets').upsert(uniqueUpserts, { onConflict: 'id' })
+  const { error } = await supabase.from('sets').upsert(upserts, { onConflict: 'id' })
   if (error) throw new Error(`Sets upsert failed: ${error.message}`)
-  return { count: uniqueUpserts.length }
+  return { count: upserts.length }
 }
 
 // ── Sync block_rewards ──────────────────────────
