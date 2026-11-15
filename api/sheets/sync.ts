@@ -138,6 +138,7 @@ async function syncMiners(supabase: any, sheets: any, sheetId: string, sheetTitl
 }
 
 // ── Sync racks ────────────────────────────────
+// RollerCoin's format: rack_id | name | cells | power_percent | set_id
 async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -146,47 +147,34 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
   const rows: string[][] = res.data.values ?? []
   if (rows.length < 2) return { count: 0 }
 
-  const header = rows[0]
-  const data   = rows.slice(1)
+  const header = rows[0].map(h => h.trim().toLowerCase())
+  const col = (row: string[], name: string) => { const i = header.indexOf(name); return i >= 0 ? (row[i] ?? '').trim() : '' }
+  const num = (row: string[], name: string, fallback: number) => { const v = col(row, name).replace(/,/g, ''); return v === '' ? fallback : Number(v) || fallback }
 
-  // Fetch valid set IDs to safeguard against foreign key violations
+  // only link sets that exist (racks.set_id references sets.id)
   const { data: setRows } = await supabase.from('sets').select('id')
   const validSetIds = new Set((setRows ?? []).map((s: any) => s.id))
 
-  const upserts = data.filter(r => r[0]).map(row => {
-    const get    = (col: string) => { const i = header.findIndex(h => h.toLowerCase() === col.toLowerCase()); return i >= 0 ? (row[i] ?? '').trim() : '' }
-    const getNum = (col: string) => { const v = get(col); return v === '' ? 0 : parseFloat(v) }
-
-    let parsedSetId = get('Set') ? get('Set').toLowerCase().replace(/[^a-z0-9]+/g, '_') : null
-    if (parsedSetId === 'asgardian' && !validSetIds.has('asgardian') && validSetIds.has('asguardian')) {
-      parsedSetId = 'asguardian'
-    }
-    if (parsedSetId && !validSetIds.has(parsedSetId)) {
-      parsedSetId = null
-    }
-
-    return {
-      id:     get('ID'),
-      name:   get('Rack'),
-      slots:  parseInt(get('Slots')) || 8,
-      bonus:  getNum('Bonus'),
-      set_id: parsedSetId,
+  const byId = new Map<string, any>()
+  for (const row of rows.slice(1)) {
+    const id = col(row, 'rack_id')
+    if (!id || !col(row, 'name')) continue
+    const setId = col(row, 'set_id')
+    byId.set(id, {
+      id,
+      name: col(row, 'name'),
+      cells: num(row, 'cells', 8),
+      power_percent: num(row, 'power_percent', 0),
+      set_id: setId && validSetIds.has(setId) ? setId : null,
       updated_at: new Date().toISOString(),
-    }
-  })
-
-  // Deduplicate upserts by id to avoid ON CONFLICT duplicate row error
-  const uniqueUpsertsMap = new Map<string, any>()
-  for (const item of upserts) {
-    if (item.id) {
-      uniqueUpsertsMap.set(item.id, item)
-    }
+    })
   }
-  const uniqueUpserts = Array.from(uniqueUpsertsMap.values())
+  const upserts = [...byId.values()]
+  if (upserts.length === 0) return { count: 0 }
 
-  const { error } = await supabase.from('racks').upsert(uniqueUpserts, { onConflict: 'id' })
+  const { error } = await supabase.from('racks').upsert(upserts, { onConflict: 'id' })
   if (error) throw new Error(`Racks upsert failed: ${error.message}`)
-  return { count: uniqueUpserts.length }
+  return { count: upserts.length }
 }
 
 // ── Sync sets ─────────────────────────────────

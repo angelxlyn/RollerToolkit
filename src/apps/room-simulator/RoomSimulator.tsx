@@ -1,3 +1,4 @@
+import { useMemo }       from 'react'
 import { RoomOptimizer } from './RoomOptimizer'
 import { useMiners }     from '../../hooks/useMiners'
 import { useRacks }      from '../../hooks/useRacks'
@@ -9,5 +10,7 @@ import { useRacks }      from '../../hooks/useRacks'
 export default function RoomSimulator() {
   const { miners } = useMiners()
   const { racks }  = useRacks()
-  return <RoomOptimizer dbMiners={miners} dbRacks={racks} />
+  // the optimizer only needs a rack's bonus (%) and size by name, for racks whose room data lacks them
+  const dbRacks = useMemo(() => racks.map(r => ({ name: r.name, bonus: r.power_percent / 100, slots: r.cells })), [racks])
+  return <RoomOptimizer dbMiners={miners} dbRacks={dbRacks} />
 }

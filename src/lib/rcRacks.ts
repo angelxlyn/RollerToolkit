@@ -1,0 +1,84 @@
+// Racks from RollerCoin responses -> rows for `racks`.
+//
+// Sources (paste one or many, one after another):
+//   set-info  (/api/storage/sets/set-info?id=…, Storage → Sets → click a set): the set's rack,
+//             which is the only place that says WHICH set a rack belongs to
+//   room-config (/api/game/room-config/<id>, public): every rack in a room, with its shelves
+//
+// power_percent / bonus = rack bonus % x100 (50 = 0.5%), applied to the miners on that rack.
+
+export interface RackRow {
+  id: string
+  name: string
+  cells: number
+  power_percent: number
+  set_name: string | null   // resolved to set_id against the sets table on import
+}
+
+/** Every top-level JSON object/array in a paste, so several responses can be pasted one after another. */
+export function jsonChunks(text: string): unknown[] {
+  const out: unknown[] = []
+  let depth = 0, start = -1, inStr = false, esc = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue }
+    if (c === '"') { inStr = true; continue }
+    if (c === '{' || c === '[') { if (depth === 0) start = i; depth++ }
+    else if ((c === '}' || c === ']') && depth > 0) {
+      depth--
+      if (depth === 0 && start >= 0) {
+        try { out.push(JSON.parse(text.slice(start, i + 1))) } catch { /* not JSON, skip */ }
+        start = -1
+      }
+    }
+  }
+  return out
+}
+
+/** "Alien Rack 8" -> 8 cells */
+const cellsFromName = (name: string) => {
+  const m = name.match(/(\d+)\s*$/)
+  const n = m ? Number(m[1]) : NaN
+  return Number.isFinite(n) && n > 0 && n <= 40 ? n : null
+}
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+const en = (t: any) => String(t?.en ?? t ?? '').trim()
+
+export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; fromRooms: number } {
+  const chunks = jsonChunks(text)
+  if (chunks.length === 0) throw new Error('No JSON found. Paste set-info and/or room-config responses.')
+  const byId = new Map<string, RackRow>()
+  let fromSets = 0, fromRooms = 0
+  const merge = (r: RackRow) => {
+    const prev = byId.get(r.id)
+    byId.set(r.id, prev ? {
+      ...prev,
+      name: prev.name || r.name,
+      cells: r.cells || prev.cells,
+      power_percent: r.power_percent || prev.power_percent,
+      set_name: r.set_name ?? prev.set_name,
+    } : r)
+  }
+  for (const chunk of chunks) {
+    const data: any = (chunk as any)?.data ?? chunk
+    // set-info: { title, rack: { id, power_percent, title }, levels, miners }
+    if (data?.rack?.id) {
+      const name = en(data.rack.title)
+      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, power_percent: num(data.rack.power_percent), set_name: en(data.title) || null })
+      fromSets++
+    }
+    // room-config: { racks: [{ rack_id, name, bonus, rack_info: { width, height } }] }
+    if (Array.isArray(data?.racks)) {
+      for (const r of data.racks) {
+        if (!r?.rack_id) continue
+        const name = en(r.name)
+        const w = num(r.rack_info?.width), h = num(r.rack_info?.height)
+        merge({ id: String(r.rack_id), name, cells: w && h ? w * h : cellsFromName(name) ?? 8, power_percent: num(r.bonus), set_name: null })
+        fromRooms++
+      }
+    }
+  }
+  return { rows: [...byId.values()].filter(r => r.name), fromSets, fromRooms }
+}
+
+export const rackImageUrl = (id: string) => `https://static.rollercoin.com/static/img/market/racks/${id}.png`

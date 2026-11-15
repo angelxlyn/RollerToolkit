@@ -1,0 +1,191 @@
+import { useMemo, useState } from 'react'
+import { Upload, Trash2, CheckCircle, AlertTriangle, Info, Search } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { adminMutate } from '../lib/adminApi'
+import { pushTableToSheets } from '../lib/sheets'
+import { Card } from '../components/ui/Card'
+import { Button } from '../components/ui/Button'
+import { Spinner } from '../components/ui/Spinner'
+import { useRacks } from '../hooks/useRacks'
+import { useSets } from '../hooks/useSets'
+import { parseRacks, rackImageUrl } from '../lib/rcRacks'
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** Admin: racks in RollerCoin's format, from set-info and room-config responses. */
+export function RacksTab() {
+  const { racks, loading, refetch } = useRacks()
+  const { sets } = useSets()
+  const { user } = useAuth()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [deleting, setDeleting] = useState<string | null>(null)
+
+  const setIdByName = useMemo(() => new Map(sets.map(s => [norm(s.name), s.id])), [sets])
+  const setNameById = useMemo(() => new Map(sets.map(s => [s.id, s.name])), [sets])
+  const existing = useMemo(() => new Map(racks.map(r => [r.id, r])), [racks])
+
+  const parsed = useMemo(() => {
+    if (!text.trim()) return null
+    try { return { ok: parseRacks(text) } } catch (e: any) { return { err: e.message as string } }
+  }, [text])
+
+  // set name -> set_id; keep a rack's existing set when this paste doesn't say (room-config)
+  const plan = useMemo(() => {
+    if (!parsed || !('ok' in parsed) || !parsed.ok) return null
+    const missingSets = new Set<string>()
+    const rows = parsed.ok.rows.map(r => {
+      let set_id = existing.get(r.id)?.set_id ?? null
+      if (r.set_name) {
+        set_id = setIdByName.get(norm(r.set_name)) ?? null
+        if (!set_id) missingSets.add(r.set_name)
+      }
+      return { id: r.id, name: r.name, cells: r.cells, power_percent: r.power_percent, set_id }
+    })
+    return { fromSets: parsed.ok.fromSets, fromRooms: parsed.ok.fromRooms, rows, adds: rows.filter(r => !existing.has(r.id)).length, withSet: rows.filter(r => r.set_id).length, missingSets: [...missingSets] }
+  }, [parsed, existing, setIdByName])
+
+  const runImport = async () => {
+    if (!plan || plan.rows.length === 0) return
+    setBusy(true); setError(null); setDone(null)
+    try {
+      const now = new Date().toISOString()
+      await adminMutate('upsert', 'racks', plan.rows.map(r => ({ ...r, updated_at: now, deleted_at: null })), { onConflict: 'id' })
+      adminMutate('insert', 'change_history', {
+        table_name: 'racks', action: 'import', record_id: 'rc-racks', record_name: `${plan.rows.length} racks`,
+        changes: { added: plan.adds, updated: plan.rows.length - plan.adds }, changed_by: user?.email,
+      }).catch(err => console.error('Error logging import to change_history:', err))
+      pushTableToSheets('racks').catch(err => console.error('[SHEETS] Background push failed for racks:', err))
+      setDone(`Imported ${plan.rows.length} racks (${plan.adds} new, ${plan.rows.length - plan.adds} updated).`)
+      setText('')
+      refetch()
+    } catch (e: any) {
+      setError(e.message ?? 'Import failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDelete = async (id: string, name: string) => {
+    if (!confirm(`Soft-delete rack "${name}"?`)) return
+    setDeleting(id)
+    try {
+      await adminMutate('update', 'racks', { deleted_at: new Date().toISOString() }, { id })
+      adminMutate('insert', 'change_history', {
+        table_name: 'racks', action: 'delete', record_id: id, record_name: name, changed_by: user?.email,
+      }).catch(err => console.error('Error logging delete to change_history:', err))
+      pushTableToSheets('racks').catch(err => console.error('[SHEETS] Background push failed for racks:', err))
+      refetch()
+    } catch (e: any) {
+      alert(`Error deleting rack: ${e.message}`)
+    } finally {
+      setDeleting(null)
+    }
+  }
+
+  const filtered = racks.filter(r => !query || r.name.toLowerCase().includes(query.toLowerCase()))
+
+  return (
+    <div className="space-y-6">
+      {/* Import */}
+      <Card>
+        <div className="flex items-center gap-2 mb-1">
+          <Upload className="h-5 w-5 text-purple-400" />
+          <h3 className="font-display font-semibold text-white">Import from RollerCoin</h3>
+        </div>
+        <div className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
+          <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
+          <div className="space-y-1">
+            <p>Paste one or more responses, one after another:</p>
+            <p><b>Set racks</b>: logged in, open <b>Storage → Sets</b>, press <b>F12 → Network → Fetch/XHR</b>, click each set and copy each <b>set-info</b> Response. This links the rack to its set.</p>
+            <p><b>Other racks</b>: any <b>room-config</b> response (a room fetched in the Room Simulator, or rollercoin.com/p/&lt;name&gt;).</p>
+            <p>Only copy Responses, never the request headers. Import sets first so set racks can link to them.</p>
+          </div>
+        </div>
+        <textarea
+          value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
+          placeholder='{"success":true,"data":{"title":{…},"rack":{…},…}}' spellCheck={false}
+          className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+        />
+        <div className="mt-3 flex items-center gap-3 flex-wrap">
+          <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>Import racks</Button>
+          {plan && (
+            <span className="text-xs text-slate-400">
+              {plan.rows.length} racks · {plan.adds} new · {plan.withSet} linked to a set
+              {plan.fromSets ? ` · ${plan.fromSets} set-info` : ''}{plan.fromRooms ? ` · ${plan.fromRooms} from rooms` : ''}
+            </span>
+          )}
+          {plan && plan.missingSets.length > 0 && (
+            <span className="text-xs text-amber-300 flex items-center gap-1">
+              <AlertTriangle className="h-3.5 w-3.5" />Not in Sets yet: {plan.missingSets.join(', ')}. Import those sets first to link them.
+            </span>
+          )}
+          {parsed && 'err' in parsed && <span className="text-xs text-amber-300 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{parsed.err}</span>}
+          {done && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5" />{done}</span>}
+          {error && <span className="text-xs text-red-400 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{error}</span>}
+        </div>
+      </Card>
+
+      {/* List */}
+      <Card padding="none">
+        <div className="p-4 border-b border-slate-700/50 flex items-center gap-3 flex-wrap">
+          <h3 className="font-display font-semibold text-white">Racks <span className="text-slate-500 font-normal text-sm">({racks.length})</span></h3>
+          <div className="relative ml-auto w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+            <input
+              value={query} onChange={e => setQuery(e.target.value)} placeholder="Search racks"
+              className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
+            />
+          </div>
+        </div>
+        {loading ? (
+          <Spinner size="lg" label="Loading racks..." className="py-12" />
+        ) : filtered.length === 0 ? (
+          <p className="p-6 text-sm text-slate-400">{racks.length ? 'No racks match.' : 'No racks yet. Import them above.'}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-700/50">
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Rack</th>
+                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Cells</th>
+                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Bonus</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Set</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden md:table-cell">Rack ID</th>
+                  <th className="py-3 px-4" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(r => (
+                  <tr key={r.id} className="border-b border-slate-700/30 hover:bg-slate-800/30 last:border-0">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <img src={rackImageUrl(r.id)} alt="" className="h-10 w-12 object-contain [image-rendering:pixelated]" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />
+                        <span className="text-sm font-medium text-white">{r.name}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.cells}</td>
+                    <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.power_percent ? `+${(r.power_percent / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '—'}</td>
+                    <td className="py-3 px-4 text-sm text-slate-300">{r.set_id ? setNameById.get(r.set_id) ?? r.set_id : <span className="text-slate-600">—</span>}</td>
+                    <td className="py-3 px-4 hidden md:table-cell"><code className="text-[11px] text-slate-500">{r.id}</code></td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        onClick={() => handleDelete(r.id, r.name)} disabled={deleting === r.id} title="Soft-delete"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}
