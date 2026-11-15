@@ -144,8 +144,8 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
   }
 
   // RollerCoin's format
-  const header = ['rack_id', 'name', 'cells', 'power_percent', 'set_id']
-  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, r.power_percent ?? 0, r.set_id ?? ''])
+  const header = ['rack_id', 'name', 'cells', 'bonus', 'set_id']
+  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, r.bonus ?? 0, r.set_id ?? ''])
   await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:E`, [header, ...rows])
   return { count: rows.length }
 }

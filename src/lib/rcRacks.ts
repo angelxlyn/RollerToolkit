@@ -3,15 +3,16 @@
 // Sources (paste one or many, one after another):
 //   set-info  (/api/storage/sets/set-info?id=…, Storage → Sets → click a set): the set's rack,
 //             which is the only place that says WHICH set a rack belongs to
+//   rack detail (click a rack in your room): one rack with its cells, bonus and set
 //   room-config (/api/game/room-config/<id>, public): every rack in a room, with its shelves
 //
-// power_percent / bonus = rack bonus % x100 (50 = 0.5%), applied to the miners on that rack.
+// bonus (power_percent in set-info) = rack bonus % x100 (50 = 0.5%), on the miners on that rack.
 
 export interface RackRow {
   id: string
   name: string
   cells: number
-  power_percent: number
+  bonus: number
   set_name: string | null   // resolved to set_id against the sets table on import
 }
 
@@ -55,7 +56,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
       ...prev,
       name: prev.name || r.name,
       cells: r.cells || prev.cells,
-      power_percent: r.power_percent || prev.power_percent,
+      bonus: r.bonus || prev.bonus,
       set_name: r.set_name ?? prev.set_name,
     } : r)
   }
@@ -64,7 +65,19 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
     // set-info: { title, rack: { id, power_percent, title }, levels, miners }
     if (data?.rack?.id) {
       const name = en(data.rack.title)
-      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, power_percent: num(data.rack.power_percent), set_name: en(data.title) || null })
+      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, bonus: num(data.rack.power_percent), set_name: en(data.title) || null })
+      fromSets++
+    }
+    // rack detail: { rack_id, name, cells, bonus, rack_info, is_in_set, set: { title } }
+    if (data?.rack_id && !Array.isArray(data?.racks)) {
+      const name = en(data.name)
+      const w = num(data.rack_info?.width), h = num(data.rack_info?.height)
+      merge({
+        id: String(data.rack_id), name,
+        cells: num(data.cells) || (w && h ? w * h : cellsFromName(name) ?? 8),
+        bonus: num(data.bonus),
+        set_name: data.is_in_set ? en(data.set?.title) || null : null,
+      })
       fromSets++
     }
     // room-config: { racks: [{ rack_id, name, bonus, rack_info: { width, height } }] }
@@ -73,7 +86,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
         if (!r?.rack_id) continue
         const name = en(r.name)
         const w = num(r.rack_info?.width), h = num(r.rack_info?.height)
-        merge({ id: String(r.rack_id), name, cells: w && h ? w * h : cellsFromName(name) ?? 8, power_percent: num(r.bonus), set_name: null })
+        merge({ id: String(r.rack_id), name, cells: num(r.cells) || (w && h ? w * h : cellsFromName(name) ?? 8), bonus: num(r.bonus), set_name: null })
         fromRooms++
       }
     }
