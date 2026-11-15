@@ -18,7 +18,6 @@ export interface SetRow {
   id: string
   name: string
   levels: SetLevel[]
-  preview_url: string | null
   rc_updated_at: string | null
 }
 
@@ -46,7 +45,7 @@ export function parseSets(text: string): { rows: SetRow[]; skipped: number } {
         additional_set_percent: num(l.additional_set_percent),
       }))
       .sort((a: SetLevel, b: SetLevel) => a.level - b.level)
-    byId.set(id, { id, name, levels, preview_url: s.preview_url ? String(s.preview_url) : null, rc_updated_at: s.last_updated ?? null })
+    byId.set(id, { id, name, levels, rc_updated_at: s.last_updated ?? null })
   }
   return { rows: [...byId.values()], skipped }
 }
@@ -59,4 +58,5 @@ export function levelRewardText(l: Pick<SetLevel, 'bonus_power' | 'percent_power
   return parts.join(' · ') || '—'
 }
 
-export const setPreviewUrl = (path: string | null) => (path ? `https://static.rollercoin.com${path}` : null)
+/** RollerCoin's preview picture of a set, built from its id. */
+export const setPreviewUrl = (setId: string) => `https://static.rollercoin.com/static/img/storage/sets/${setId}/preview.gif`

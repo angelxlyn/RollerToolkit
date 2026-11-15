@@ -29,7 +29,6 @@ export interface MinerSet {
     id: string                  // RollerCoin set_id
     name: string
     levels: SetLevel[]
-    preview_url: string | null
     rc_updated_at: string | null
     created_at: string
     updated_at: string

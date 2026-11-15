@@ -133,14 +133,12 @@ export function SetsTab() {
               </thead>
               <tbody>
                 {filtered.map(s => {
-                  const preview = setPreviewUrl(s.preview_url)
+                  const preview = setPreviewUrl(s.id)
                   return (
                     <tr key={s.id} className="border-b border-slate-700/30 hover:bg-slate-800/30 last:border-0">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          {preview
-                            ? <img src={preview} alt="" className="h-10 w-10 object-contain [image-rendering:pixelated]" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                            : <div className="h-10 w-10" />}
+                          <img src={preview} alt="" className="h-10 w-10 object-contain [image-rendering:pixelated]" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden' }} />
                           <span className="text-sm font-medium text-white">{s.name}</span>
                         </div>
                       </td>
