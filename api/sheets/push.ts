@@ -153,6 +153,7 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 }
 
 // ── Push sets ─────────────────────────────────
+const SET_COLUMNS = ['set_id', 'name', 'level', 'condition_type', 'condition_amount', 'bonus_power', 'percent_power', 'additional_set_percent', 'preview_url']
 async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   let allData: any[] = []
   let page = 0
@@ -183,20 +184,12 @@ async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
     }
   }
 
-  const header = [
-    'Set',
-    'L1 Miners', 'L1 Power', 'L1 Bonus',
-    'L2 Miners', 'L2 Power', 'L2 Bonus',
-    'L3 Miners', 'L3 Power', 'L3 Bonus',
-    'L4 Miners', 'L4 Power', 'L4 Bonus',
-  ]
-  const rows = allData.map((s: any) => [
-    s.name,
-    s.l1_miners ?? '', s.l1_power ?? '', s.l1_bonus ?? '',
-    s.l2_miners ?? '', s.l2_power ?? '', s.l2_bonus ?? '',
-    s.l3_miners ?? '', s.l3_power ?? '', s.l3_bonus ?? '',
-    s.l4_miners ?? '', s.l4_power ?? '', s.l4_bonus ?? '',
-  ])
+  // RollerCoin's format, one row per set level
+  const header = SET_COLUMNS
+  const rows = allData.flatMap((s: any) => (s.levels ?? []).map((l: any) => [
+    s.id, s.name, l.level, l.condition_type ?? 'unique_miner', l.condition_amount ?? '',
+    l.bonus_power ?? 0, l.percent_power ?? 0, l.additional_set_percent ?? 0, s.preview_url ?? '',
+  ]))
 
   await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:M`, [header, ...rows])
   return { count: rows.length }
