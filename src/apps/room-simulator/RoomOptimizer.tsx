@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
-  diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
+  diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, tidyRacks, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal,
 } from './optimizer'
 import { UsernameFetch } from '../../components/UsernameFetch'
@@ -611,8 +611,20 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
 
   // Miner pictures: the pasted miner image first, then the database match by name
   const dbIdByName = useMemo(() => new Map(dbMiners.map(d => [d.name.toLowerCase().replace(/[^a-z0-9]/g, ''), d.id])), [dbMiners])
+  // Picture name of each miner model seen in the room data, for inventory miners pasted as text
+  const fileByName = useMemo(() => {
+    const map = new Map<string, string>()
+    try {
+      const r = parseRoomJson(roomText, dbRacks)
+      for (const m of r.miners) if (m.imageId) map.set(m.name.toLowerCase().replace(/[^a-z0-9]/g, ''), m.imageId)
+    } catch { /* no room yet */ }
+    return map
+  }, [roomText, dbRacks])
   const imageFor = (m: OwnedMiner) => {
-    const ids = [m.imageId, dbIdByName.get(m.name.toLowerCase().replace(/[^a-z0-9]/g, ''))].filter(Boolean) as string[]
+    const norm = m.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+    // RollerCoin's picture name follows the miner name ("Night's Shade" -> nights_shade)
+    const guess = m.name.toLowerCase().replace(/['’.!&]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+    const ids = [m.imageId, fileByName.get(norm), dbIdByName.get(norm), guess].filter(Boolean) as string[]
     return [...new Set(ids)].flatMap(id => [RC.minerImage(id), RC.minerImagePng(id)])
   }
 
@@ -765,7 +777,8 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
     const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
-      setWork(workFromLayout(r, x => !x.rack.assumed || x.rows.some(row => row.length > 0), racks), label)
+      const tidy = { ...r, racks: tidyRacks(r.racks, racks) } // reading order: top-left first
+      setWork(workFromLayout(tidy, x => !x.rack.assumed || x.rows.some(row => row.length > 0), racks), label)
       setBusy(false)
     }
     try {
