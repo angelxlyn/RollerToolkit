@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
-  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap, User,
+  Plus, X, Target, RotateCcw, ChevronDown, Package, MousePointerClick, Zap, User, Eraser,
 } from 'lucide-react'
 import { Card }   from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -94,14 +94,25 @@ function withoutMiner(work: Work, uid: string): Work {
 // ── Small pieces ──────────────────────────────
 
 /** Collapsible "how to copy this manually" steps under a paste box. */
-function HowTo({ title, children }: { title: string; children: ReactNode }) {
+/** ⓘ icon beside a label; click it for the steps. */
+function InfoTip({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <details className="mt-1.5 group">
-      <summary className="cursor-pointer select-none text-xs text-purple-300 hover:text-purple-200 list-none flex items-center gap-1">
-        <Info className="h-3.5 w-3.5" />{title}
-      </summary>
-      <ol className="mt-1.5 ml-5 list-decimal space-y-1 text-xs text-slate-400">{children}</ol>
-    </details>
+    <span className="relative inline-flex align-middle">
+      <button
+        type="button" onClick={() => setOpen(o => !o)} onBlur={() => setOpen(false)}
+        title={title} aria-label={title} aria-expanded={open}
+        className="p-0.5 rounded text-slate-500 hover:text-purple-300"
+      >
+        <Info className="h-3.5 w-3.5" />
+      </button>
+      {open && (
+        <span className="absolute left-0 top-full mt-1 z-40 w-72 rounded-xl border border-slate-700 bg-[#1a1328] p-3 shadow-2xl text-left">
+          <span className="block text-xs font-semibold text-slate-200 mb-1.5">{title}</span>
+          <ol className="ml-4 list-decimal space-y-1 text-xs font-normal text-slate-400">{children}</ol>
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -775,26 +786,9 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
   }
 
   // ── Render ──
-  const textareaCls = 'mt-1 w-full h-24 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600'
-  const inventoryBox = (
-    <div>
-      <label className="block">
-        <span className="text-sm font-semibold text-slate-300">Inventory miners <span className="font-normal text-slate-500">(not public, so paste it)</span></span>
-        <textarea
-          value={invText}
-          onChange={e => setInvText(e.target.value)}
-          placeholder={'Hotwire\nSize:\n1 Cells\nPower\n1.250 Eh/s\nBonus\n5 %\nQuantity:\n1\nMiner details'}
-          spellCheck={false}
-          className={textareaCls}
-        />
-      </label>
-      <HowTo title="How to copy your inventory">
-        <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it here.</li>
-        <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b> on the page, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-        <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
-      </HowTo>
-    </div>
-  )
+  // single-line boxes (paste fills them); same height as the username box
+  const pasteCls = 'w-full h-[42px] min-h-[42px] bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
+  const labelCls = 'flex items-center gap-1 text-sm font-semibold text-slate-300 mb-1.5'
   const pasteCard = (
     <Card padding="none" className="lg:col-start-1">
       {/* Automatic (username) or Manual (paste); folds into one slim bar */}
@@ -812,56 +806,73 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             </button>
           ))}
         </div>
-        {!pasteOpen && hasData && (
+        {hasData && (
           <span className="text-xs text-slate-500 truncate">
             {input.room.miners.length} in room · {input.inventory.length} in inventory
           </span>
         )}
-        <button
-          type="button" onClick={() => setPasteOpen(o => !o)} aria-expanded={pasteOpen}
-          className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={pasteOpen ? 'Collapse' : 'Expand'}
-        >
-          <ChevronDown className={cn('h-4 w-4 transition-transform', pasteOpen && 'rotate-180')} />
-        </button>
+        <div className="ml-auto flex items-center gap-1">
+          {(roomText || invText) && (
+            <button type="button" onClick={clearAll} title="Clear all" className="p-1.5 rounded-lg text-slate-500 hover:text-red-300 hover:bg-slate-800">
+              <Eraser className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            type="button" onClick={() => setPasteOpen(o => !o)} aria-expanded={pasteOpen}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={pasteOpen ? 'Collapse' : 'Expand'}
+          >
+            <ChevronDown className={cn('h-4 w-4 transition-transform', pasteOpen && 'rotate-180')} />
+          </button>
+        </div>
       </div>
 
       {pasteOpen && (
-        <div className="px-4 pb-4 pt-1">
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {inputMode === 'auto' ? (
-              <div>
-                <p className="text-sm font-semibold text-slate-300 mb-1">Username</p>
-                <UsernameFetch
-                  onLoaded={d => { applyProfile(d); if (invText.trim()) setPasteOpen(false) }}
-                  fallbackHint="You can paste the room data in Manual instead."
-                />
-              </div>
-            ) : (
-              <div>
-                <label className="block">
-                  <span className="text-sm font-semibold text-slate-300">Current room <span className="font-normal text-slate-500">(room data JSON)</span></span>
-                  <textarea
-                    value={roomText}
-                    onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
-                    placeholder='{"success":true,"data":{"miners":[...],"racks":[...]}}'
-                    spellCheck={false}
-                    className={textareaCls}
-                  />
-                </label>
-                <HowTo title="How to copy your room data">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 pt-1 items-start">
+          {inputMode === 'auto' ? (
+            <div>
+              <p className={labelCls}>Username</p>
+              <UsernameFetch
+                onLoaded={d => { applyProfile(d); if (invText.trim()) setPasteOpen(false) }}
+                fallbackHint="You can paste the room data in Manual instead."
+              />
+            </div>
+          ) : (
+            <div>
+              <p className={labelCls}>
+                Room data
+                <InfoTip title="How to copy your room data">
                   <li>Open <b>rollercoin.com/p/&lt;your username&gt;</b> (logging in is not needed).</li>
                   <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
                   <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
-                </HowTo>
-              </div>
-            )}
-            {inventoryBox}
-          </div>
-          {(roomText || invText) && (
-            <div className="mt-2 flex justify-end">
-              <Button size="sm" variant="ghost" onClick={clearAll}>Clear all</Button>
+                </InfoTip>
+              </p>
+              <textarea
+                value={roomText}
+                onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
+                placeholder="Paste the room-config response"
+                spellCheck={false} rows={1}
+                className={pasteCls}
+              />
             </div>
           )}
+          <div>
+            <p className={labelCls}>
+              Inventory miners
+              <InfoTip title="How to copy your inventory">
+                <li>Inventories aren't public, so paste yours here.</li>
+                <li>Easiest: on rollercoin.com open <b>Storage → Inventory → Miners</b>, select the miner list text and paste it.</li>
+                <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
+                <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
+              </InfoTip>
+            </p>
+            <textarea
+              value={invText}
+              onChange={e => setInvText(e.target.value)}
+              placeholder="Paste your inventory miners"
+              spellCheck={false} rows={1}
+              className={pasteCls}
+            />
+          </div>
         </div>
       )}
 
