@@ -832,7 +832,7 @@ export function RoomOptimizer({ dbMiners, dbRacks }: { dbMiners: Miner[]; dbRack
             <div>
               <p className={labelCls}>Username</p>
               <UsernameFetch
-                onLoaded={d => { applyProfile(d); if (invText.trim()) setPasteOpen(false) }}
+                onLoaded={d => { applyProfile(d); setPasteOpen(false) }}
                 fallbackHint="You can paste the room data in Manual instead."
               />
             </div>
