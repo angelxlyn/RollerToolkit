@@ -8,7 +8,7 @@ import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { useSets } from '../hooks/useSets'
 import { formatHashrate } from '../lib/utils'
-import { parseSets, levelRewardText, setPreviewUrl } from '../lib/rcSets'
+import { parseSets, levelRewardText, setPreviewUrl, setRewardFor } from '../lib/rcSets'
 
 /** Admin: sets in RollerCoin's format, imported from the sets/list response. */
 export function SetsTab() {
@@ -126,7 +126,7 @@ export function SetsTab() {
               <thead>
                 <tr className="border-b border-slate-700/50">
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Set</th>
-                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Levels (unique miners → reward)</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Levels (unique miners → reward, levels stack)</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden md:table-cell">Set ID</th>
                   <th className="py-3 px-4" />
                 </tr>
@@ -144,11 +144,16 @@ export function SetsTab() {
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1.5">
-                          {(s.levels ?? []).map(l => (
-                            <span key={l.level} className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 whitespace-nowrap">
-                              <b className="text-white">{l.condition_amount}</b> → {levelRewardText(l, formatHashrate)}
-                            </span>
-                          ))}
+                          {(s.levels ?? []).map((l, i) => {
+                            // levels stack, so show the running total from level 2 on
+                            const total = setRewardFor(s.levels, l.condition_amount)
+                            return (
+                              <span key={l.level} className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 whitespace-nowrap">
+                                <b className="text-white">{l.condition_amount}</b> → {levelRewardText(l, formatHashrate)}
+                                {i > 0 && <span className="text-slate-500"> (total {levelRewardText({ percent_power: total.percent * 100, bonus_power: total.bonusPower }, formatHashrate).replace(/^\+/, '')})</span>}
+                              </span>
+                            )
+                          })}
                         </div>
                       </td>
                       <td className="py-3 px-4 hidden md:table-cell"><code className="text-[11px] text-slate-500">{s.id}</code></td>
