@@ -26,10 +26,10 @@ end $$;
 create table public.sets (
   id            text primary key,                 -- RollerCoin set_id
   name          text not null,                    -- title.en
+  -- preview picture: https://static.rollercoin.com/static/img/storage/sets/<id>/preview.gif
   levels        jsonb not null default '[]',      -- [{level, condition_type, condition_amount,
                                                   --   bonus_power (Gh/s), percent_power (x100: 500 = 5%),
                                                   --   additional_set_percent}]
-  preview_url   text,                             -- /static/img/storage/sets/<id>/preview.gif
   rc_updated_at timestamptz,                        -- RollerCoin's last_updated
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
