@@ -51,10 +51,11 @@ function CoinIcon({ src }: { src?: string }) {
 }
 
 /** Dropdown that shows the coin icon and short name. */
-export function CoinSelect({ value, options, onChange }: {
+export function CoinSelect({ value, options, onChange, buttonClassName }: {
   value: CurrencyKey | ''
   options: SplitOption[]
   onChange: (c: CurrencyKey) => void
+  buttonClassName?: string   // e.g. a fixed height to line up with inputs
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -69,7 +70,7 @@ export function CoinSelect({ value, options, onChange }: {
     <div ref={ref} className="relative flex-1 min-w-0">
       <button
         type="button" onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center gap-2 bg-[#0f0b17] border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 py-1.5 text-sm text-white"
+        className={`w-full flex items-center gap-2 bg-[#0f0b17] border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 text-sm text-white ${buttonClassName ?? 'py-1.5'}`}
       >
         {cur ? <><CoinIcon src={cur.icon} /><span className="font-semibold">{cur.symbol}</span></> : <span className="text-slate-500">Coin</span>}
         <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-500" />
