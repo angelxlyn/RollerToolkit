@@ -6,6 +6,7 @@ import { DesktopIcons, cellsByName } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
 import { Taskbar } from './Taskbar'
 import { BonusQuestWidget } from './BonusQuestWidget'
+import { PromoCodeWidget } from './PromoCodeWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, readPref, usePref } from './prefs'
 import type { AppId } from '../apps/registry'
@@ -76,7 +77,11 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
       <div key={refreshKey} className={refreshKey ? 'absolute inset-0 animate-fade-in' : 'absolute inset-0'}>
         <WallpaperLayer />
         <DesktopIcons onOpen={wm.open} />
-        <BonusQuestWidget />
+        {/* widgets, top right */}
+        <div className="absolute top-4 right-4 z-10 flex flex-col gap-3 select-text">
+          <BonusQuestWidget />
+          <PromoCodeWidget />
+        </div>
       </div>
 
       {/* Windows layer */}
