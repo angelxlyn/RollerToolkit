@@ -641,12 +641,14 @@ export default function EarningsCalculator() {
   })()
 
   // Share each coin's coins-per-day with the desktop widgets (goal time estimate)
-  const dailyKey = earnings.map(r => `${r.currency}:${r.perDay}`).join('|')
+  const dailyKey = earnings.map(r => `${r.currency}:${r.perDay}`).join('|') + `|${inputMode}|${fetchedName}`
   useEffect(() => {
     if (!dailyKey) return
     try {
       localStorage.setItem(LS_EARNINGS_DAILY, JSON.stringify({
         at: Date.now(), league: selectedLeague, perDay: Object.fromEntries(earnings.map(r => [r.currency, r.perDay])),
+        // whose earnings: the fetched username, or the typed power in Manual
+        source: inputMode === 'auto' && fetchedName ? fetchedName : `${power} ${unit} (manual)`,
       }))
       window.dispatchEvent(new Event(EARNINGS_DAILY_EVENT))
     } catch { /* ignore */ }

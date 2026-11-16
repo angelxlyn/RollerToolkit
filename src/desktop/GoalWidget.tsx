@@ -13,13 +13,18 @@ const goalIcon = Object.values(import.meta.glob('../assets/desktop-icons/goal.{p
 
 const LS_STATE = 'roller_toolkit_goal'
 const ICON = 56, BTN_W = 92, BTN_H = 92, CARD_W = 272, CARD_H = 320
-const BAR_W = 640, BAR_H = 84   // pinned: one horizontal bar
+const BAR_W = 560, BAR_H = 112  // pinned: a wide card, controls on top, progress below
 const COINS: CurrencyKey[] = ['btc', 'eth', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt']
 
-// haveAt / haveCoin: when and for which coin "I have" was last typed, so the balance can grow
-// with that coin's daily earnings until it's typed again
-interface GoalState { coin: CurrencyKey; mode: 'coin' | 'usd'; goal: string; have: string; haveAt: number; haveCoin: CurrencyKey | null; grow: boolean; pinned: boolean }
-const DEFAULT: GoalState = { coin: 'btc', mode: 'usd', goal: '', have: '', haveAt: 0, haveCoin: null, grow: true, pinned: false }
+// haveAt / haveCoin: when and for which coin "I have" was last typed, so the balance can grow until
+// it's typed again. rate / rateSource: the coin's daily earnings locked in at that moment (and whose
+// they were), so looking up someone else in the Earnings Calculator later doesn't change your goal.
+interface GoalState {
+  coin: CurrencyKey; mode: 'coin' | 'usd'; goal: string; have: string
+  haveAt: number; haveCoin: CurrencyKey | null; rate: number | null; rateSource: string | null
+  grow: boolean; pinned: boolean
+}
+const DEFAULT: GoalState = { coin: 'btc', mode: 'usd', goal: '', have: '', haveAt: 0, haveCoin: null, rate: null, rateSource: null, grow: true, pinned: false }
 const readState = (): GoalState => { try { return { ...DEFAULT, ...JSON.parse(localStorage.getItem(LS_STATE) || '{}') } } catch { return DEFAULT } }
 const num = (s: string) => { const v = parseFloat(s.replace(/,/g, '')); return Number.isFinite(v) && v > 0 ? v : 0 }
 
@@ -71,7 +76,12 @@ export function GoalWidget() {
   const mode = cfg.inGame ? 'coin' : state.mode // in-game coins have no USD price
   const goalIn = num(state.goal)
   const goalCoins = mode === 'usd' ? (price > 0 ? goalIn / price : 0) : goalIn
-  const perDay = daily?.perDay?.[state.coin] ?? 0
+  const livePerDay = daily?.perDay?.[state.coin] ?? 0
+  // the locked rate for this coin (set when the balance was typed); the live one only before that
+  // once a balance is typed, only "update" changes the rate (even if none was known then)
+  const locked = state.haveCoin === state.coin && state.haveAt > 0
+  const perDay = locked ? (state.rate ?? 0) : livePerDay
+  const rateSource = locked ? state.rateSource : daily?.source ?? null
   const typed = num(state.have)
   // balance now = what was typed + earnings since then (same coin only)
   const sinceDays = state.haveAt ? Math.max(0, (Date.now() - state.haveAt) / 86400000) : 0
@@ -82,8 +92,25 @@ export function GoalWidget() {
   const etaDays = perDay > 0 ? remaining / perDay : null
   const options = useMemo(() => COINS.map(c => ({ currency: c, symbol: CURRENCY_CONFIG[c].symbol, icon: RC.currencyIcon(c) })), [])
   const inputStyle = { backgroundColor: '#120a24', color: '#ffffff', caretColor: '#f0abfc', colorScheme: 'dark' } as const
-  const inputCls = 'w-full min-w-0 border border-white/15 rounded-lg text-sm px-2.5 py-1.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500'
-  const setHave = (v: string) => update({ have: v, haveAt: Date.now(), haveCoin: state.coin })
+  // every control is h-9 so the coin picker, BTC/USD switch and inputs line up exactly
+  const inputCls = 'w-full min-w-0 h-9 border border-white/15 rounded-lg text-sm px-2.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500'
+  const setHave = (v: string) => update({ have: v, haveAt: Date.now(), haveCoin: state.coin, rate: livePerDay || null, rateSource: daily?.source ?? null })
+  // take the calculator's current rate for this coin, counting from now (keeps the grown balance)
+  const updateRate = () => update({
+    have: have ? formatCrypto(have, cfg.symbol) : state.have, haveAt: Date.now(), haveCoin: state.coin,
+    rate: livePerDay || null, rateSource: daily?.source ?? null,
+  })
+  const canUpdateRate = locked && livePerDay > 0 && (Math.abs(livePerDay - perDay) > perDay * 1e-9 || rateSource !== (daily?.source ?? null))
+  const rateLine = perDay > 0 || canUpdateRate ? (
+    <span className="text-[11px] text-slate-500">
+      {perDay > 0 ? <>{formatCrypto(perDay, cfg.symbol)} {cfg.symbol}/day{rateSource ? ` · ${rateSource}` : ''}</> : 'No earning rate yet'}
+      {canUpdateRate && (
+        <button type="button" data-no-drag onClick={updateRate} title={`Use the Earnings Calculator's current rate${daily?.source ? ` (${daily.source})` : ''}`} className="ml-1.5 text-fuchsia-300 hover:text-fuchsia-200 underline-offset-2 hover:underline">
+          update
+        </button>
+      )}
+    </span>
+  ) : null
   const etaText = remaining <= 0 ? <b className="text-green-400">Goal reached!</b>
     : etaDays != null ? <>{formatEta(etaDays)} · {etaDate(etaDays)}</>
     : 'Open the Earnings Calculator to estimate time'
@@ -97,8 +124,8 @@ export function GoalWidget() {
   )
   const coinPicker = (
     <div className="flex gap-1.5">
-      <div className="w-[110px]"><CoinSelect value={state.coin} options={options} onChange={c => update({ coin: c })} /></div>
-      <div role="tablist" className="flex-1 inline-flex gap-1 p-0.5 rounded-lg bg-black/30 border border-white/10">
+      <div className="w-[110px]"><CoinSelect value={state.coin} options={options} onChange={c => update({ coin: c })} buttonClassName="h-9" /></div>
+      <div role="tablist" className="flex-1 h-9 inline-flex gap-1 p-0.5 rounded-lg bg-black/30 border border-white/10">
         {(['coin', 'usd'] as const).map(m => (
           <button
             key={m} type="button" role="tab" aria-selected={mode === m} disabled={m === 'usd' && cfg.inGame}
@@ -111,7 +138,8 @@ export function GoalWidget() {
       </div>
     </div>
   )
-  const growNote = earned > 0
+  const earnedVisible = earned > 0 && /[1-9]/.test(formatCrypto(earned, cfg.symbol))
+  const growNote = earnedVisible
     ? <span className="text-[11px] text-emerald-400" title="Your typed balance plus earnings since you typed it, from the Earnings Calculator">+{formatCrypto(earned, cfg.symbol)} since typed · now {formatCrypto(have, cfg.symbol)}</span>
     : null
   const progressBar = (
@@ -159,45 +187,49 @@ export function GoalWidget() {
               <span className="text-white font-semibold">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
               <span className="text-slate-400">{etaText}</span>
             </div>
+            {rateLine}
           </div>
         )}
       </div>
     </>
   )
 
-  // pinned: one horizontal bar on the desktop (drag it by its empty space)
+  // pinned: a wide card on the desktop: controls on the first row, progress on the second
   if (state.pinned) {
     return (
       <div
         ref={cardRef} data-desktop-widget {...card.handlers}
         style={{ left: card.pos.x, top: card.pos.y, width: barW }}
-        className="absolute z-10 touch-none cursor-grab active:cursor-grabbing rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text flex items-center gap-3"
+        className="absolute z-10 touch-none cursor-grab active:cursor-grabbing rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text space-y-2"
       >
-        {goalIcon ? <img src={goalIcon} alt="" className="h-7 w-7 object-contain shrink-0" /> : <Target className="h-6 w-6 text-fuchsia-300 shrink-0" />}
-        <div data-no-drag className="w-[180px] shrink-0">{coinPicker}</div>
-        <label data-no-drag className="w-[110px] shrink-0">
-          <span className="block text-[10px] text-slate-400">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
-          <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
-        </label>
-        <label data-no-drag className="w-[110px] shrink-0" title={earned > 0 ? `Now ${formatCrypto(have, cfg.symbol)} with earnings since you typed it` : undefined}>
-          <span className="block text-[10px] text-slate-400">I have ({cfg.symbol}){earned > 0 && <span className="text-emerald-400"> +</span>}</span>
-          <input value={state.have} onChange={e => setHave(e.target.value)} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
-        </label>
-        <div className="flex-1 min-w-0">
-          {goalCoins > 0 ? (
-            <>
-              <div className="flex items-baseline justify-between text-[11px] mb-1">
-                <span className="text-white font-semibold">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
-                <span className="text-slate-400 truncate ml-2">{etaText}</span>
-              </div>
-              {progressBar}
-            </>
-          ) : <span className="text-[11px] text-slate-500">Set a goal</span>}
+        <div className="flex items-end gap-2.5">
+          {goalIcon ? <img src={goalIcon} alt="" className="h-9 w-9 object-contain shrink-0" /> : <span className="h-9 w-9 shrink-0 flex items-center justify-center"><Target className="h-6 w-6 text-fuchsia-300" /></span>}
+          <div data-no-drag className="w-[200px] shrink-0">{coinPicker}</div>
+          <label data-no-drag className="flex-1 min-w-0">
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
+            <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+          </label>
+          <label data-no-drag className="flex-1 min-w-0" title={earned > 0 ? `Now ${formatCrypto(have, cfg.symbol)} with earnings since you typed it` : undefined}>
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">I have ({cfg.symbol})</span>
+            <input value={state.have} onChange={e => setHave(e.target.value)} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+          </label>
+          <div className="h-9 flex items-center">{pinButton}</div>
         </div>
-        <div className="self-start">{pinButton}</div>
+        {goalCoins > 0 ? (
+          <div>
+            <div className="flex items-baseline gap-3 text-[11px] mb-1">
+              <span className="text-white font-semibold">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
+              {earnedVisible && <span className="text-emerald-400 whitespace-nowrap" title="Earnings since you typed your balance">+{formatCrypto(earned, cfg.symbol)}</span>}
+              <span className="min-w-0 truncate">{rateLine}</span>
+              <span className="ml-auto text-slate-400 whitespace-nowrap">{etaText}</span>
+            </div>
+            {progressBar}
+          </div>
+        ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
       </div>
     )
   }
+
   const panelLeft = Math.min(Math.max(8, icon.pos.x + BTN_W - CARD_W), window.innerWidth - CARD_W - 8)
   const below = icon.pos.y + BTN_H + CARD_H < window.innerHeight - 52
   return (
