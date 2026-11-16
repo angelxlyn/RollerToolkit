@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, X, History, Trash2 } from 'lucide-react'
 import promoIcon from '../assets/desktop-icons/promocode.png'
 import { TASKBAR_H } from './windowStore'
+import { useWidgetDrag } from './useWidgetDrag'
 
 const PROMO_URL = 'https://rollercoin.com/sign-in?promocode='
 const LS_POS = 'roller_toolkit_promo_pos'
@@ -12,34 +13,21 @@ const BTN_H = 92
 const PANEL_W = 256      // open box width (px)
 const MAX_HISTORY = 5
 
-type Pos = { x: number; y: number }
 const read = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback } catch { return fallback } }
 const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* ignore */ } }
-const keepOnScreen = (p: Pos): Pos => ({
-  x: Math.min(Math.max(8, p.x), window.innerWidth - BTN_W - 8),
-  y: Math.min(Math.max(8, p.y), window.innerHeight - TASKBAR_H - BTN_H - 8),
-})
 
 /**
  * Desktop widget: the promo code icon. Drag it anywhere (the spot is remembered); click it to type
  * a RollerCoin promo code, press Enter, and RollerCoin opens in a new tab with the code filled in.
  */
 export function PromoCodeWidget() {
-  const [pos, setPos] = useState<Pos>(() => keepOnScreen(read<Pos>(LS_POS, { x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */))
+  const { pos, handlers } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o))
   const [open, setOpen] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))
   const panelRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null)
   const clean = code.trim()
-
-  // keep it visible when the window is resized
-  useEffect(() => {
-    const onResize = () => setPos(p => keepOnScreen(p))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
 
   // close on Escape, or on a click elsewhere when nothing is typed
   useEffect(() => {
@@ -60,27 +48,6 @@ export function PromoCodeWidget() {
     setCode(''); setShowHistory(false); setOpen(false)
   }
 
-  // drag vs click: moving more than 4px is a drag
-  const onPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, sx: e.clientX, sy: e.clientY, moved: false }
-  }
-  const onPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const d = drag.current
-    if (!d) return
-    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return
-    d.moved = true
-    setPos(keepOnScreen({ x: e.clientX - d.dx, y: e.clientY - d.dy }))
-  }
-  const onPointerUp = () => {
-    const d = drag.current
-    drag.current = null
-    if (!d) return
-    if (d.moved) { setPos(p => { write(LS_POS, p); return p }) }
-    else setOpen(o => !o)
-  }
-
   // open box: below the icon, or above it near the bottom; never off the side
   const panelLeft = Math.min(Math.max(8, pos.x + BTN_W - PANEL_W), window.innerWidth - PANEL_W - 8)
   const below = pos.y + BTN_H + 220 < window.innerHeight - TASKBAR_H
@@ -91,7 +58,7 @@ export function PromoCodeWidget() {
       <button
         type="button" data-desktop-widget
         title="Promo code (drag to move)" aria-label="Enter a RollerCoin promo code"
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        {...handlers}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
         style={{ left: pos.x, top: pos.y, width: BTN_W }}
         className="absolute z-10 flex flex-col items-center gap-1 rounded-lg px-1 pt-1.5 pb-1 touch-none select-none cursor-grab active:cursor-grabbing hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 transition-colors"

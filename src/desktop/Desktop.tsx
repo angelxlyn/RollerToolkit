@@ -7,6 +7,7 @@ import { WindowFrame } from './WindowFrame'
 import { Taskbar } from './Taskbar'
 import { BonusQuestWidget } from './BonusQuestWidget'
 import { PromoCodeWidget } from './PromoCodeWidget'
+import { GoalWidget } from './GoalWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, readPref, usePref } from './prefs'
 import type { AppId } from '../apps/registry'
@@ -82,6 +83,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
           <BonusQuestWidget />
         </div>
         <PromoCodeWidget />
+        <GoalWidget />
       </div>
 
       {/* Windows layer */}

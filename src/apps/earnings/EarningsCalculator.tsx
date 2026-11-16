@@ -31,6 +31,7 @@ import { useRcLeague } from '../../lib/rcLeague'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
 import { SortMenu, type EarningsSort } from './SortMenu'
+import { formatEta, etaDate, LS_EARNINGS_DAILY, EARNINGS_DAILY_EVENT } from '../../lib/eta'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { usePrices } from '../../hooks/usePrices'
@@ -117,33 +118,6 @@ function toGh(value: number, unit: PowerUnit): number {
 }
 
 /** "3h", "4d 6h", "2y 10d" — how long until a balance reaches the minimum withdrawal. */
-// Under a day: hours (5h). A day or more: days + hours (1d 4h).
-// A month or more: months + days (3m 20d). A year or more: years, months, days (1y 1m 23d).
-// Months and years follow the real calendar.
-function formatEta(days: number): string {
-  if (!Number.isFinite(days) || days <= 0) return '—'
-  if (days * 24 < 1) return '< 1h'
-  const hours = Math.ceil(days * 24)
-  if (hours < 24) return `${hours}h`
-  const start = new Date(), end = new Date(start.getTime() + days * 86400000)
-  let y = end.getFullYear() - start.getFullYear()
-  let m = end.getMonth() - start.getMonth()
-  let dd = end.getDate() - start.getDate()
-  if (dd < 0) { m--; dd += new Date(end.getFullYear(), end.getMonth(), 0).getDate() }
-  if (m < 0) { y--; m += 12 }
-  if (y > 0) return [`${y}y`, m && `${m}m`, dd && `${dd}d`].filter(Boolean).join(' ')
-  if (m > 0) return dd ? `${m}m ${dd}d` : `${m}m`
-  const d = Math.floor(hours / 24), h = hours % 24
-  return h ? `${d}d ${h}h` : `${d}d`
-}
-
-/** "Nov 29" this year, "Jan 7, 2028" for another year. */
-function etaDate(days: number): string {
-  const end = new Date(Date.now() + days * 86400000)
-  const sameYear = end.getFullYear() === new Date().getFullYear()
-  return end.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
   if (gh >= 1e12) return { value: gh / 1e12, unit: 'Zh/s' }
   if (gh >= 1e9) return { value: gh / 1e9, unit: 'Eh/s' }
@@ -665,6 +639,18 @@ export default function EarningsCalculator() {
       ...rows.filter(r => CURRENCY_CONFIG[r.currency].inGame),
     ]
   })()
+
+  // Share each coin's coins-per-day with the desktop widgets (goal time estimate)
+  const dailyKey = earnings.map(r => `${r.currency}:${r.perDay}`).join('|')
+  useEffect(() => {
+    if (!dailyKey) return
+    try {
+      localStorage.setItem(LS_EARNINGS_DAILY, JSON.stringify({
+        at: Date.now(), league: selectedLeague, perDay: Object.fromEntries(earnings.map(r => [r.currency, r.perDay])),
+      }))
+      window.dispatchEvent(new Event(EARNINGS_DAILY_EVENT))
+    } catch { /* ignore */ }
+  }, [dailyKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Power split + screenshot ──
   const powerText = `${power} ${unit}`
