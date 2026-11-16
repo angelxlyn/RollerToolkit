@@ -121,7 +121,7 @@ function formatEta(days: number): string {
   if (!Number.isFinite(days) || days <= 0) return '—'
   const hours = Math.ceil(days * 24)
   if (days * 24 < 1) return '< 1h'
-  if (hours < 48) return `${hours}h`
+  if (hours < 24) return `${hours}h`
   const d = Math.floor(hours / 24), h = hours % 24
   if (d < 365) return h ? `${d}d ${h}h` : `${d}d`
   const y = Math.floor(d / 365), rd = d % 365
