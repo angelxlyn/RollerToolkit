@@ -138,7 +138,8 @@ async function syncMiners(supabase: any, sheets: any, sheetId: string, sheetTitl
 }
 
 // ── Sync racks ────────────────────────────────
-// RollerCoin's format: rack_id | name | cells | bonus | set_id
+// RollerCoin's format: rack_id | name | cells | bonus (%) | set_id
+// The sheet shows the bonus as in the game (0.5 = 0.5%); the database keeps RollerCoin's x100 (50).
 async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -150,6 +151,12 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
   const header = rows[0].map(h => h.trim().toLowerCase())
   const col = (row: string[], name: string) => { const i = header.indexOf(name); return i >= 0 ? (row[i] ?? '').trim() : '' }
   const num = (row: string[], name: string, fallback: number) => { const v = col(row, name).replace(/,/g, ''); return v === '' ? fallback : Number(v) || fallback }
+  // percent column: header "bonus (%)", "bonus %" or "bonus"; value "0.5" or "0.5%"
+  const pct = (row: string[], name: string) => {
+    const i = header.findIndex(h => h.replace(/\s*\(?%\)?\s*$/, '') === name)
+    const v = i >= 0 ? (row[i] ?? '').trim().replace(/[,%\s]/g, '') : ''
+    return v === '' ? 0 : Number(v) || 0
+  }
 
   // only link sets that exist (racks.set_id references sets.id)
   const { data: setRows } = await supabase.from('sets').select('id')
@@ -164,7 +171,7 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
       id,
       name: col(row, 'name'),
       cells: num(row, 'cells', 8),
-      bonus: num(row, 'bonus', 0),
+      bonus: Math.round(pct(row, 'bonus') * 100),
       set_id: setId && validSetIds.has(setId) ? setId : null,
       updated_at: new Date().toISOString(),
     })
@@ -179,7 +186,8 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 
 // ── Sync sets ─────────────────────────────────
 // RollerCoin's format, one row per set level:
-// set_id | name | level | condition_type | condition_amount | bonus_power | percent_power
+// set_id | name | level | condition_type | condition_amount | bonus_power | percent_power (%)
+// percent_power is shown as in the game (5 = 5%); the database keeps RollerCoin's x100 (500).
 async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
@@ -191,6 +199,11 @@ async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
   const header = rows[0].map(h => h.trim().toLowerCase())
   const col = (row: string[], name: string) => { const i = header.indexOf(name); return i >= 0 ? (row[i] ?? '').trim() : '' }
   const num = (row: string[], name: string) => { const v = col(row, name).replace(/,/g, ''); return v === '' ? 0 : Number(v) || 0 }
+  const pctOf = (row: string[], name: string) => {
+    const i = header.findIndex(h => h.replace(/\s*\(?%\)?\s*$/, '') === name)
+    const v = i >= 0 ? (row[i] ?? '').trim().replace(/[,%\s]/g, '') : ''
+    return v === '' ? 0 : Number(v) || 0
+  }
 
   const bySet = new Map<string, any>()
   for (const row of rows.slice(1)) {
@@ -204,7 +217,7 @@ async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
         condition_type: col(row, 'condition_type') || 'unique_miner',
         condition_amount: num(row, 'condition_amount'),
         bonus_power: num(row, 'bonus_power'),
-        percent_power: num(row, 'percent_power'),
+        percent_power: Math.round(pctOf(row, 'percent_power') * 100),
       })
     }
     bySet.set(id, set)
