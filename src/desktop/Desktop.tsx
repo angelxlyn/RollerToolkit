@@ -77,11 +77,11 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
       <div key={refreshKey} className={refreshKey ? 'absolute inset-0 animate-fade-in' : 'absolute inset-0'}>
         <WallpaperLayer />
         <DesktopIcons onOpen={wm.open} />
-        {/* widgets, top right */}
+        {/* widgets: bonus quest top right; the promo code icon can be dragged anywhere */}
         <div className="absolute top-4 right-4 z-10 flex flex-col gap-3 select-text">
           <BonusQuestWidget />
-          <PromoCodeWidget />
         </div>
+        <PromoCodeWidget />
       </div>
 
       {/* Windows layer */}
