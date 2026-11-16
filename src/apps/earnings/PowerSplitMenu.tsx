@@ -51,7 +51,7 @@ function CoinIcon({ src }: { src?: string }) {
 }
 
 /** Dropdown that shows the coin icon and short name. */
-function CoinSelect({ value, options, onChange }: {
+export function CoinSelect({ value, options, onChange }: {
   value: CurrencyKey | ''
   options: SplitOption[]
   onChange: (c: CurrencyKey) => void
