@@ -6,6 +6,7 @@
 export interface ImageCell {
   main: string
   usd?: string
+  sub?: string     // grey second line (e.g. the withdraw date)
   muted?: boolean
 }
 
@@ -123,11 +124,12 @@ export async function renderEarningsImage(input: ImageInput): Promise<Blob> {
         ctx.fillText(cell.main, rx, y + 30)
         return
       }
+      const second = cell.usd ?? cell.sub
       ctx.fillStyle = '#cbd5e1'; ctx.font = mono(14)
-      ctx.fillText(cell.main, rx, cell.usd ? y + 23 : y + 30)
-      if (cell.usd) {
-        ctx.fillStyle = '#4ade80'; ctx.font = font(12, 500)
-        ctx.fillText(cell.usd, rx, y + 40)
+      ctx.fillText(cell.main, rx, second ? y + 23 : y + 30)
+      if (second) {
+        ctx.fillStyle = cell.usd ? '#4ade80' : '#64748b'; ctx.font = font(12, 500)
+        ctx.fillText(second, rx, y + 40)
       }
     })
     if (ri < input.rows.length - 1) line(y + ROW_H)
