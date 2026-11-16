@@ -13,7 +13,7 @@ const goalIcon = Object.values(import.meta.glob('../assets/desktop-icons/goal.{p
 
 const LS_STATE = 'roller_toolkit_goal'
 const ICON = 56, BTN_W = 92, BTN_H = 92, CARD_W = 272, CARD_H = 320
-const BAR_W = 560, BAR_H = 112  // pinned: a wide card, controls on top, progress below
+const BAR_W = 560, BAR_H = 128  // pinned: a wide card, controls on top, progress below
 const COINS: CurrencyKey[] = ['btc', 'eth', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt']
 
 // haveAt / haveCoin: when and for which coin "I have" was last typed, so the balance can grow until
@@ -138,6 +138,10 @@ export function GoalWidget() {
       </div>
     </div>
   )
+  // ≈ estimates under the inputs: a USD goal shows the coins, a coin goal and the balance show USD
+  const goalHint = goalIn > 0 && !cfg.inGame && price > 0
+    ? `≈ ${mode === 'usd' ? `${formatCrypto(goalCoins, cfg.symbol)} ${cfg.symbol}` : formatUSD(goalIn * price)}` : ''
+  const balanceHint = have > 0 && !cfg.inGame && price > 0 ? `≈ ${formatUSD(have * price)}` : ''
   const earnedVisible = earned > 0 && /[1-9]/.test(formatCrypto(earned, cfg.symbol))
   const growNote = earnedVisible
     ? <span className="text-[11px] text-emerald-400" title="Your typed balance plus earnings since you typed it, from the Earnings Calculator">+{formatCrypto(earned, cfg.symbol)} since typed · now {formatCrypto(have, cfg.symbol)}</span>
@@ -164,16 +168,14 @@ export function GoalWidget() {
         <label className="block">
           <span className="text-[11px] text-slate-400">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
           <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
-          {goalIn > 0 && !cfg.inGame && price > 0 && (
-            <span className="text-[11px] text-slate-500">≈ {mode === 'usd' ? `${formatCrypto(goalCoins, cfg.symbol)} ${cfg.symbol}` : formatUSD(goalIn * price)}</span>
-          )}
+          {goalHint && <span className="text-[11px] text-slate-500">{goalHint}</span>}
         </label>
         <label className="block">
-          <span className="text-[11px] text-slate-400">I have ({cfg.symbol})</span>
+          <span className="text-[11px] text-slate-400">Balance ({cfg.symbol})</span>
           <input value={state.have} onChange={e => setHave(e.target.value)} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
           <span className="flex flex-wrap gap-x-2">
             {growNote}
-            {have > 0 && !cfg.inGame && price > 0 && <span className="text-[11px] text-slate-500">≈ {formatUSD(have * price)}</span>}
+            {balanceHint && <span className="text-[11px] text-slate-500">{balanceHint}</span>}
           </span>
         </label>
         <label className="flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer select-none">
@@ -202,18 +204,23 @@ export function GoalWidget() {
         style={{ left: card.pos.x, top: card.pos.y, width: barW }}
         className="absolute z-10 touch-none cursor-grab active:cursor-grabbing rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text space-y-2"
       >
-        <div className="flex items-end gap-2.5">
-          {goalIcon ? <img src={goalIcon} alt="" className="h-9 w-9 object-contain shrink-0" /> : <span className="h-9 w-9 shrink-0 flex items-center justify-center"><Target className="h-6 w-6 text-fuchsia-300" /></span>}
-          <div data-no-drag className="w-[200px] shrink-0">{coinPicker}</div>
+        <div className="flex items-start gap-2.5">
+          {/* each column: 16px label · 36px control · 16px estimate, so the controls line up */}
+          <div className="pt-4 shrink-0">
+            {goalIcon ? <img src={goalIcon} alt="" className="h-9 w-9 object-contain" /> : <span className="h-9 w-9 flex items-center justify-center"><Target className="h-6 w-6 text-fuchsia-300" /></span>}
+          </div>
+          <div data-no-drag className="w-[200px] shrink-0 pt-4">{coinPicker}</div>
           <label data-no-drag className="flex-1 min-w-0">
             <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
             <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{goalHint}</span>
           </label>
           <label data-no-drag className="flex-1 min-w-0" title={earned > 0 ? `Now ${formatCrypto(have, cfg.symbol)} with earnings since you typed it` : undefined}>
-            <span className="block text-[10px] leading-4 text-slate-400 truncate">I have ({cfg.symbol})</span>
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Balance ({cfg.symbol})</span>
             <input value={state.have} onChange={e => setHave(e.target.value)} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{balanceHint}</span>
           </label>
-          <div className="h-9 flex items-center">{pinButton}</div>
+          <div className="pt-4 h-[52px] flex items-center">{pinButton}</div>
         </div>
         {goalCoins > 0 ? (
           <div>
