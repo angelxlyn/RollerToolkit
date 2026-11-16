@@ -13,7 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Restrict to allowed tables as a security measure
-    const allowedTables = ['miners', 'racks', 'sets', 'block_rewards', 'block_times', 'change_history', 'sheets_config']
+    const allowedTables = ['miners', 'racks', 'sets', 'daily_bonus_quests', 'block_rewards', 'block_times', 'change_history', 'sheets_config']
     if (!allowedTables.includes(table)) {
         return res.status(403).json({ error: `Table '${table}' is not supported for administration.` })
     }
