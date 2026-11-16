@@ -21,7 +21,8 @@ import {
   Search,
   Image as ImageIcon,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Sparkles,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -41,9 +42,10 @@ import { RC } from '../lib/utils'
 import { RcCollectionImport } from './RcCollectionImport'
 import { SetsTab } from './SetsTab'
 import { RacksTab } from './RacksTab'
+import { QuestsTab } from './QuestsTab'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../types'
 
-type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'blocks' | 'history' | 'deleted' | 'rc-import'
+type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'quests' | 'blocks' | 'history' | 'deleted' | 'rc-import'
 
 const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
@@ -1602,6 +1604,7 @@ export default function AdminDashboard() {
     { id: 'rc-import', label: 'RollerCoin Import', icon: Database },
     { id: 'racks', label: 'Racks', icon: Grid },
     { id: 'sets', label: 'Sets', icon: Layers },
+    { id: 'quests', label: 'Bonus Quest', icon: Sparkles },
     { id: 'blocks', label: 'Block Settings', icon: Settings },
     { id: 'history', label: 'History', icon: History },
     { id: 'deleted', label: 'Deleted', icon: Trash2 },
@@ -1684,6 +1687,7 @@ export default function AdminDashboard() {
           )}
           {tab === 'racks' && <RacksTab />}
           {tab === 'sets' && <SetsTab />}
+          {tab === 'quests' && <QuestsTab />}
         </motion.div>
       </div>
     </div>
