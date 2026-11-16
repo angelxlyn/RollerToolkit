@@ -34,7 +34,7 @@ export function BonusQuestWidget() {
   return (
     <div
       data-desktop-widget
-      className="absolute top-4 right-4 z-10 w-64 rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/85 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text"
+      className="w-64 rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/85 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text"
     >
       <div className="flex items-center gap-2 mb-1.5">
         <Sparkles className="h-4 w-4 text-fuchsia-300" />
