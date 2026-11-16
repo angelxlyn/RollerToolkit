@@ -5,6 +5,7 @@
 //             which is the only place that says WHICH set a rack belongs to
 //   rack detail (click a rack in your room): one rack with its cells, bonus and set
 //   room-config (/api/game/room-config/<id>, public): every rack in a room, with its shelves
+//   marketplace (Marketplace → Racks, sale list): sellable racks with rack_percent and release date
 //
 // bonus (power_percent in set-info) = rack bonus % x100 (50 = 0.5%), on the miners on that rack.
 
@@ -13,6 +14,7 @@ export interface RackRow {
   name: string
   cells: number
   bonus: number
+  released_at: string | null  // YYYY-MM-DD
   set_name: string | null   // resolved to set_id against the sets table on import
 }
 
@@ -47,7 +49,7 @@ const en = (t: any) => String(t?.en ?? t ?? '').trim()
 
 export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; fromRooms: number } {
   const chunks = jsonChunks(text)
-  if (chunks.length === 0) throw new Error('No JSON found. Paste set-info and/or room-config responses.')
+  if (chunks.length === 0) throw new Error('No JSON found. Paste set-info, rack, room-config or marketplace responses.')
   const byId = new Map<string, RackRow>()
   let fromSets = 0, fromRooms = 0
   const merge = (r: RackRow) => {
@@ -57,6 +59,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
       name: prev.name || r.name,
       cells: r.cells || prev.cells,
       bonus: r.bonus || prev.bonus,
+      released_at: r.released_at ?? prev.released_at,
       set_name: r.set_name ?? prev.set_name,
     } : r)
   }
@@ -65,7 +68,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
     // set-info: { title, rack: { id, power_percent, title }, levels, miners }
     if (data?.rack?.id) {
       const name = en(data.rack.title)
-      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, bonus: num(data.rack.power_percent), set_name: en(data.title) || null })
+      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, bonus: num(data.rack.power_percent), released_at: null, set_name: en(data.title) || null })
       fromSets++
     }
     // rack detail: { rack_id, name, cells, bonus, rack_info, is_in_set, set: { title } }
@@ -76,6 +79,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
         id: String(data.rack_id), name,
         cells: num(data.cells) || (w && h ? w * h : cellsFromName(name) ?? 8),
         bonus: num(data.bonus),
+        released_at: null,
         set_name: data.is_in_set ? en(data.set?.title) || null : null,
       })
       fromSets++
@@ -86,7 +90,16 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
         if (!r?.rack_id) continue
         const name = en(r.name)
         const w = num(r.rack_info?.width), h = num(r.rack_info?.height)
-        merge({ id: String(r.rack_id), name, cells: num(r.cells) || (w && h ? w * h : cellsFromName(name) ?? 8), bonus: num(r.bonus), set_name: null })
+        merge({ id: String(r.rack_id), name, cells: num(r.cells) || (w && h ? w * h : cellsFromName(name) ?? 8), bonus: num(r.bonus), released_at: null, set_name: null })
+        fromRooms++
+      }
+    }
+    // marketplace: { items: [{ itemId, itemType: "rack", name, rack_percent, date, is_in_set }] }
+    if (Array.isArray(data?.items)) {
+      for (const it of data.items) {
+        if (it?.itemType !== 'rack' || !it?.itemId) continue
+        const name = en(it.name)
+        merge({ id: String(it.itemId), name, cells: cellsFromName(name) ?? 8, bonus: num(it.rack_percent), released_at: it.date ? String(it.date).slice(0, 10) : null, set_name: null })
         fromRooms++
       }
     }

@@ -11,6 +11,7 @@ create table public.racks (
   cells         integer not null default 8,       -- miner cells (8 = 4 shelves of 2)
   bonus         integer not null default 0,       -- rack bonus % x100 (50 = 0.5%), applies to miners on it
   set_id        text references public.sets(id) on delete set null,  -- the set this rack belongs to
+  released_at   date,                             -- RollerCoin's release date ("date" in the marketplace)
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   deleted_at    timestamptz

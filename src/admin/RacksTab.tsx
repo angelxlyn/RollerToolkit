@@ -43,7 +43,7 @@ export function RacksTab() {
         set_id = setIdByName.get(norm(r.set_name)) ?? null
         if (!set_id) missingSets.add(r.set_name)
       }
-      return { id: r.id, name: r.name, cells: r.cells, bonus: r.bonus, set_id }
+      return { id: r.id, name: r.name, cells: r.cells, bonus: r.bonus, set_id, released_at: r.released_at ?? existing.get(r.id)?.released_at ?? null }
     })
     return { fromSets: parsed.ok.fromSets, fromRooms: parsed.ok.fromRooms, rows, adds: rows.filter(r => !existing.has(r.id)).length, withSet: rows.filter(r => r.set_id).length, missingSets: [...missingSets] }
   }, [parsed, existing, setIdByName])
@@ -102,6 +102,7 @@ export function RacksTab() {
             <p>Paste one or more responses, one after another:</p>
             <p><b>Set racks</b>: logged in, open <b>Storage → Sets</b>, press <b>F12 → Network → Fetch/XHR</b>, click each set and copy each <b>set-info</b> Response. This links the rack to its set.</p>
             <p><b>Or one rack at a time</b>: in your room, click a rack and copy that rack's Response (it includes its set).</p>
+            <p><b>Sellable racks</b>: <b>Marketplace → Racks</b>, copy each page's sale-list Response (has the release date).</p>
             <p><b>Other racks</b>: any <b>room-config</b> response (a room fetched in the Room Simulator, or rollercoin.com/p/&lt;name&gt;).</p>
             <p>Only copy Responses, never the request headers. Import sets first so set racks can link to them.</p>
           </div>
@@ -116,7 +117,7 @@ export function RacksTab() {
           {plan && (
             <span className="text-xs text-slate-400">
               {plan.rows.length} racks · {plan.adds} new · {plan.withSet} linked to a set
-              {plan.fromSets ? ` · ${plan.fromSets} set-info` : ''}{plan.fromRooms ? ` · ${plan.fromRooms} from rooms` : ''}
+              {plan.fromSets ? ` · ${plan.fromSets} set-info` : ''}{plan.fromRooms ? ` · ${plan.fromRooms} from rooms/marketplace` : ''}
             </span>
           )}
           {plan && plan.missingSets.length > 0 && (
@@ -155,6 +156,7 @@ export function RacksTab() {
                   <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Cells</th>
                   <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Bonus</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Set</th>
+                  <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden sm:table-cell">Released</th>
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden md:table-cell">Rack ID</th>
                   <th className="py-3 px-4" />
                 </tr>
@@ -171,6 +173,7 @@ export function RacksTab() {
                     <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.cells}</td>
                     <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.bonus ? `+${(r.bonus / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '—'}</td>
                     <td className="py-3 px-4 text-sm text-slate-300">{r.set_id ? setNameById.get(r.set_id) ?? r.set_id : <span className="text-slate-600">—</span>}</td>
+                    <td className="py-3 px-4 text-sm text-slate-400 hidden sm:table-cell">{r.released_at ?? '—'}</td>
                     <td className="py-3 px-4 hidden md:table-cell"><code className="text-[11px] text-slate-500">{r.id}</code></td>
                     <td className="py-3 px-4 text-right">
                       <button
