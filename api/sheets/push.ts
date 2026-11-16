@@ -144,16 +144,16 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
   }
 
   // RollerCoin's format
-  // bonus shown as in the game (50 in the database = 0.5%)
-  const header = ['rack_id', 'name', 'cells', 'bonus (%)', 'set_id', 'date']
+  // bonus shown as in the game, in % (50 in the database = 0.5)
+  const header = ['rack_id', 'name', 'cells', 'bonus', 'set_id', 'date']
   const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, (r.bonus ?? 0) / 100, r.set_id ?? '', r.released_at ?? ''])
   await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:F`, [header, ...rows])
   return { count: rows.length }
 }
 
 // ── Push sets ─────────────────────────────────
-// percent_power shown as in the game (500 in the database = 5%); bonus_power in Gh/s
-const SET_COLUMNS = ['set_id', 'name', 'level', 'condition_type', 'condition_amount', 'bonus_power', 'percent_power (%)']
+// percent_power shown as in the game, in % (500 in the database = 5); bonus_power in Gh/s
+const SET_COLUMNS = ['set_id', 'name', 'level', 'condition_type', 'condition_amount', 'bonus_power', 'percent_power']
 async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   let allData: any[] = []
   let page = 0
