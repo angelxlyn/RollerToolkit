@@ -6,7 +6,9 @@ import { TASKBAR_H } from './windowStore'
 const PROMO_URL = 'https://rollercoin.com/sign-in?promocode='
 const LS_POS = 'roller_toolkit_promo_pos'
 const LS_HISTORY = 'roller_toolkit_promo_history'
-const ICON = 56          // icon size (px)
+const ICON = 56          // icon picture size (px), like the desktop icons
+const BTN_W = 92         // whole icon + label (px), same as a desktop icon cell
+const BTN_H = 92
 const PANEL_W = 256      // open box width (px)
 const MAX_HISTORY = 5
 
@@ -14,8 +16,8 @@ type Pos = { x: number; y: number }
 const read = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback } catch { return fallback } }
 const write = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* ignore */ } }
 const keepOnScreen = (p: Pos): Pos => ({
-  x: Math.min(Math.max(8, p.x), window.innerWidth - ICON - 8),
-  y: Math.min(Math.max(8, p.y), window.innerHeight - TASKBAR_H - ICON - 8),
+  x: Math.min(Math.max(8, p.x), window.innerWidth - BTN_W - 8),
+  y: Math.min(Math.max(8, p.y), window.innerHeight - TASKBAR_H - BTN_H - 8),
 })
 
 /**
@@ -23,7 +25,7 @@ const keepOnScreen = (p: Pos): Pos => ({
  * a RollerCoin promo code, press Enter, and RollerCoin opens in a new tab with the code filled in.
  */
 export function PromoCodeWidget() {
-  const [pos, setPos] = useState<Pos>(() => keepOnScreen(read<Pos>(LS_POS, { x: window.innerWidth - 16 - 256 - 12 - ICON, y: 16 }) /* left of the bonus quest card */))
+  const [pos, setPos] = useState<Pos>(() => keepOnScreen(read<Pos>(LS_POS, { x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */))
   const [open, setOpen] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
@@ -80,9 +82,9 @@ export function PromoCodeWidget() {
   }
 
   // open box: below the icon, or above it near the bottom; never off the side
-  const panelLeft = Math.min(Math.max(8, pos.x + ICON - PANEL_W), window.innerWidth - PANEL_W - 8)
-  const below = pos.y + ICON + 220 < window.innerHeight - TASKBAR_H
-  const panelStyle = below ? { left: panelLeft, top: pos.y + ICON + 6 } : { left: panelLeft, bottom: window.innerHeight - pos.y + 6 }
+  const panelLeft = Math.min(Math.max(8, pos.x + BTN_W - PANEL_W), window.innerWidth - PANEL_W - 8)
+  const below = pos.y + BTN_H + 220 < window.innerHeight - TASKBAR_H
+  const panelStyle = below ? { left: panelLeft, top: pos.y + BTN_H + 6 } : { left: panelLeft, bottom: window.innerHeight - pos.y + 6 }
 
   return (
     <>
@@ -91,10 +93,14 @@ export function PromoCodeWidget() {
         title="Promo code (drag to move)" aria-label="Enter a RollerCoin promo code"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
-        style={{ left: pos.x, top: pos.y, width: ICON, height: ICON }}
-        className="absolute z-10 touch-none cursor-grab active:cursor-grabbing rounded-2xl hover:bg-white/10 focus-visible:bg-white/10 p-1 transition-colors"
+        style={{ left: pos.x, top: pos.y, width: BTN_W }}
+        className="absolute z-10 flex flex-col items-center gap-1 rounded-lg px-1 pt-1.5 pb-1 touch-none select-none cursor-grab active:cursor-grabbing hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 transition-colors"
       >
-        <img src={promoIcon} alt="" draggable={false} className="h-full w-full object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]" />
+        <img src={promoIcon} alt="" draggable={false} style={{ width: ICON, height: ICON }} className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]" />
+        {/* label, same style as the desktop icons */}
+        <span className="text-[12px] leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)]">
+          Promo Code
+        </span>
       </button>
 
       {open && (
