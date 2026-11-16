@@ -138,7 +138,7 @@ async function syncMiners(supabase: any, sheets: any, sheetId: string, sheetTitl
 }
 
 // ── Sync racks ────────────────────────────────
-// RollerCoin's format: rack_id | name | cells | bonus (%) | set_id | date
+// Racks sheet: rack_id | name | cells | bonus | set_id  (optional: date)
 // The sheet shows the bonus as in the game (0.5 = 0.5%); the database keeps RollerCoin's x100 (50).
 async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
@@ -173,7 +173,8 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
       cells: num(row, 'cells', 8),
       bonus: Math.round(pct(row, 'bonus') * 100),
       set_id: setId && validSetIds.has(setId) ? setId : null,
-      released_at: /^\d{4}-\d{2}-\d{2}/.test(col(row, 'date')) ? col(row, 'date').slice(0, 10) : null,
+      // only when the sheet has a date column; otherwise keep the dates already in the database
+      ...(header.includes('date') ? { released_at: /^\d{4}-\d{2}-\d{2}/.test(col(row, 'date')) ? col(row, 'date').slice(0, 10) : null } : {}),
       updated_at: new Date().toISOString(),
     })
   }
