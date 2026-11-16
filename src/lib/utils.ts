@@ -41,9 +41,8 @@ export function formatCrypto(amount: number, symbol: string): string {
 
 // Format USD values
 export function formatUSD(amount: number): string {
-    if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(2)}M`
-    if (amount >= 1_000) return `$${(amount / 1_000).toFixed(2)}K`
-    if (amount >= 1) return `$${amount.toFixed(2)}`
+    // full amount with thousands separators: $3,300.12 (no K / M)
+    if (amount >= 1) return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     if (amount >= 0.01) return `$${amount.toFixed(4)}`
     return `$${amount.toFixed(8)}`
 }
