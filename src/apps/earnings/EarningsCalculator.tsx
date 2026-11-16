@@ -117,21 +117,24 @@ function toGh(value: number, unit: PowerUnit): number {
 }
 
 /** "3h", "4d 6h", "2y 10d" — how long until a balance reaches the minimum withdrawal. */
+// Under a day: hours (5h). A day or more: days + hours (1d 4h).
+// A month or more: months + days (3m 20d). A year or more: years, months, days (1y 1m 23d).
+// Months and years follow the real calendar.
 function formatEta(days: number): string {
   if (!Number.isFinite(days) || days <= 0) return '—'
-  const hours = Math.ceil(days * 24)
   if (days * 24 < 1) return '< 1h'
+  const hours = Math.ceil(days * 24)
   if (hours < 24) return `${hours}h`
-  const d = Math.floor(hours / 24), h = hours % 24
-  if (d < 365) return h ? `${d}d ${h}h` : `${d}d`
-  // a year or more: years, months and days on the real calendar (1y 1m 1d)
   const start = new Date(), end = new Date(start.getTime() + days * 86400000)
   let y = end.getFullYear() - start.getFullYear()
   let m = end.getMonth() - start.getMonth()
   let dd = end.getDate() - start.getDate()
   if (dd < 0) { m--; dd += new Date(end.getFullYear(), end.getMonth(), 0).getDate() }
   if (m < 0) { y--; m += 12 }
-  return [y && `${y}y`, m && `${m}m`, dd && `${dd}d`].filter(Boolean).join(' ') || '1y'
+  if (y > 0) return [`${y}y`, m && `${m}m`, dd && `${dd}d`].filter(Boolean).join(' ')
+  if (m > 0) return dd ? `${m}m ${dd}d` : `${m}m`
+  const d = Math.floor(hours / 24), h = hours % 24
+  return h ? `${d}d ${h}h` : `${d}d`
 }
 
 /** "Nov 29" this year, "Jan 7, 2028" for another year. */
