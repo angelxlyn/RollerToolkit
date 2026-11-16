@@ -124,8 +124,21 @@ function formatEta(days: number): string {
   if (hours < 24) return `${hours}h`
   const d = Math.floor(hours / 24), h = hours % 24
   if (d < 365) return h ? `${d}d ${h}h` : `${d}d`
-  const y = Math.floor(d / 365), rd = d % 365
-  return rd ? `${y}y ${rd}d` : `${y}y`
+  // a year or more: years, months and days on the real calendar (1y 1m 1d)
+  const start = new Date(), end = new Date(start.getTime() + days * 86400000)
+  let y = end.getFullYear() - start.getFullYear()
+  let m = end.getMonth() - start.getMonth()
+  let dd = end.getDate() - start.getDate()
+  if (dd < 0) { m--; dd += new Date(end.getFullYear(), end.getMonth(), 0).getDate() }
+  if (m < 0) { y--; m += 12 }
+  return [y && `${y}y`, m && `${m}m`, dd && `${dd}d`].filter(Boolean).join(' ') || '1y'
+}
+
+/** "Nov 29" this year, "Jan 7, 2028" for another year. */
+function etaDate(days: number): string {
+  const end = new Date(Date.now() + days * 86400000)
+  const sameYear = end.getFullYear() === new Date().getFullYear()
+  return end.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
@@ -687,7 +700,7 @@ export default function EarningsCalculator() {
                 main: formatCrypto(c.get(r), r.currency),
                 usd: usdDay != null && c.mult > 0 ? formatUSD(usdDay * c.mult) : undefined,
               })),
-              { main: r.withdrawDays != null ? formatEta(r.withdrawDays) : '—', muted: true },
+              { main: r.withdrawDays != null ? formatEta(r.withdrawDays) : '—', sub: r.withdrawDays != null ? etaDate(r.withdrawDays) : undefined },
             ],
           }
         }),
@@ -1352,12 +1365,10 @@ export default function EarningsCalculator() {
 
                       <td className="py-3 px-4 text-right">
                         {row.withdrawDays != null ? (
-                          <span
-                            className="text-sm font-mono text-slate-300"
-                            title={`Minimum withdrawal ${row.minWithdraw} ${cfg.symbol} · around ${new Date(Date.now() + row.withdrawDays * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}
-                          >
-                            {formatEta(row.withdrawDays)}
-                          </span>
+                          <div title={`Minimum withdrawal ${row.minWithdraw} ${cfg.symbol} · around ${new Date(Date.now() + row.withdrawDays * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}>
+                            <p className="text-sm font-mono text-slate-300">{formatEta(row.withdrawDays)}</p>
+                            <p className="text-xs text-slate-500">{etaDate(row.withdrawDays)}</p>
+                          </div>
                         ) : <span className="text-sm text-slate-600">—</span>}
                       </td>
                     </tr>
