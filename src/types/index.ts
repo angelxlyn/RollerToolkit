@@ -115,6 +115,7 @@ export interface Rack {
     cells: number               // miner cells (8 = 4 shelves of 2)
     bonus: number               // rack bonus % x100 (50 = 0.5%), on the miners placed on it
     set_id: string | null       // the set this rack belongs to
+    released_at: string | null  // release date (YYYY-MM-DD)
     set?: Pick<MinerSet, 'id' | 'name'> | null
     created_at: string
     updated_at: string

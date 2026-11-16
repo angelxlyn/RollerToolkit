@@ -145,9 +145,9 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
 
   // RollerCoin's format
   // bonus shown as in the game (50 in the database = 0.5%)
-  const header = ['rack_id', 'name', 'cells', 'bonus (%)', 'set_id']
-  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, (r.bonus ?? 0) / 100, r.set_id ?? ''])
-  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:E`, [header, ...rows])
+  const header = ['rack_id', 'name', 'cells', 'bonus (%)', 'set_id', 'date']
+  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, (r.bonus ?? 0) / 100, r.set_id ?? '', r.released_at ?? ''])
+  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:F`, [header, ...rows])
   return { count: rows.length }
 }
 
