@@ -1,4 +1,4 @@
-// Client side of the public-profile lookup (/api/rc/user).
+// Client side of the public-profile lookup (/api/rollercoin/user).
 
 export interface RcPowerData {
   games: number          // Gh/s
@@ -27,12 +27,12 @@ export interface RcUserLookup {
   room: { success: boolean; data: unknown }
 }
 
-const LS_LAST = 'roller_toolkit_rc_username'
+const LS_LAST = 'rollertoolkit_rc_username'
 export const loadLastUsername = () => { try { return localStorage.getItem(LS_LAST) ?? '' } catch { return '' } }
 export const saveLastUsername = (v: string) => { try { localStorage.setItem(LS_LAST, v) } catch { /* storage unavailable */ } }
 
 export async function fetchRcUser(username: string): Promise<RcUserLookup> {
-  const res = await fetch(`/api/rc/user?username=${encodeURIComponent(username.trim())}`)
+  const res = await fetch(`/api/rollercoin/user?username=${encodeURIComponent(username.trim())}`)
   const text = await res.text()
   let json: any = null
   try { json = JSON.parse(text) } catch { /* not JSON */ }

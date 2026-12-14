@@ -23,6 +23,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
+  CalendarDays,
+  PawPrint,
+  Trophy,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -32,20 +35,28 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Spinner } from '../components/ui/Spinner'
+import { ErrorState } from '../components/ui/ErrorState'
 import { Modal } from '../components/ui/Modal'
 import { useMiners } from '../hooks/useMiners'
 import { useRacks } from '../hooks/useRacks'
 import { useSets } from '../hooks/useSets'
 import { useBlockSettings } from '../hooks/useBlockSettings'
-import { LEAGUE_IMAGES, League } from '../constants'
+import { useLeagues } from '../hooks/useLeagues'
+import { leagueImageUrl } from '../lib/leagues'
 import { RC } from '../lib/utils'
-import { RcCollectionImport } from './RcCollectionImport'
 import { SetsTab } from './SetsTab'
 import { RacksTab } from './RacksTab'
+import { MinerImport } from './MinerImport'
 import { QuestsTab } from './QuestsTab'
+import { EventsTab } from './EventsTab'
+import { SeasonPassTab } from './SeasonPassTab'
+import { MergesAdmin } from './MergesAdmin'
+import { RoomAppearancesCard } from './RoomAppearancesCard'
+import { HamstersTab } from './HamstersTab'
+import { LiveLeagueStatsCard } from './LiveLeagueStatsCard'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../types'
 
-type Tab = 'overview' | 'miners' | 'racks' | 'sets' | 'quests' | 'blocks' | 'history' | 'deleted' | 'rc-import'
+type Tab = 'overview' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'history' | 'deleted'
 
 const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
@@ -54,6 +65,7 @@ const CURRENCY_ORDER: CurrencyKey[] = [
 const formatTableName = (name: string) => {
   if (name === 'block_rewards') return 'Block Rewards'
   if (name === 'block_times') return 'Block Times'
+  if (name === 'merges') return 'Merges (Miner Recipes)'
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
@@ -108,7 +120,9 @@ const getNumericStep = (value: string | number | null): string => {
 
 // ── Block settings tab ────────────────────────
 function BlockSettingsTab() {
-  const { rewards, times, loading, refetch } = useBlockSettings()
+  const { rewards, times, loading, error, refetch } = useBlockSettings()
+  const { leagues, loading: leaguesLoading, error: leaguesError, refetch: refetchLeagues } = useLeagues()
+  const leagueByName = new Map(leagues.map(league => [league.name.toUpperCase(), league]))
   const { user } = useAuth()
   const [savingAll, setSavingAll] = useState(false)
   const [edits, setEdits] = useState<Record<string, Record<string, string>>>({})
@@ -166,7 +180,16 @@ function BlockSettingsTab() {
     }
   }
 
-  if (loading) return <Spinner size="lg" label="Loading block settings..." className="py-12" />
+  if (loading || leaguesLoading) return <Spinner size="lg" label="Loading block settings..." className="py-12" />
+  if (error || leaguesError) {
+    return (
+      <ErrorState
+        title="Could not load block settings"
+        message={error ?? leaguesError}
+        onRetry={() => { refetch(); refetchLeagues() }}
+      />
+    )
+  }
 
   const availableCurrencies = CURRENCY_ORDER.filter(c =>
     rows.some(r => r[c] != null)
@@ -176,6 +199,7 @@ function BlockSettingsTab() {
 
   return (
     <div className="space-y-4">
+      <LiveLeagueStatsCard onBlocksUpdated={refetch} />
       <div className="flex items-center justify-between flex-wrap gap-4 bg-slate-900/10 p-1.5 rounded-2xl border border-slate-800/40">
         <div className="flex gap-1.5">
           {(['rewards', 'times'] as const).map(t => (
@@ -253,8 +277,7 @@ function BlockSettingsTab() {
             <tbody>
               {rows.map(row => {
                 const hasEdits = Object.keys(edits[row.league] ?? {}).length > 0
-                const leagueKey = row.league as League;
-                const imgUrl = LEAGUE_IMAGES[leagueKey];
+                const imgUrl = leagueImageUrl(leagueByName.get(row.league.toUpperCase())?.id)
                 return (
                   <tr key={row.league} className={`border-b border-slate-700/20 transition-colors hover:bg-slate-800/15 ${hasEdits ? 'bg-purple-500/5 hover:bg-purple-500/8' : ''}`}>
                     <td className="py-3 px-4 sticky left-0 bg-[#1a1328] border-r border-slate-700/50 text-center">
@@ -365,7 +388,10 @@ function SheetsSyncTab() {
         throw new Error(`Server returned status ${res.status}: ${text.substring(0, 150) || 'Empty body'}`)
       }
       if (!res.ok) throw new Error(data.error ?? 'Sync failed')
-      setMessage({ type: 'success', text: `${tableName} synced successfully — ${data.count ?? ''} records updated` })
+      setMessage({
+        type: 'success', text: `${formatTableName(tableName)} synced successfully — ${data.count ?? ''} records updated`
+          + (data.unmatched ? ` (${data.unmatched} recipes skipped: no miner in the database has their result_id${data.skippedIds?.length ? `: ${data.skippedIds.join(', ')}` : ''})` : '')
+      })
       setConfigs(prev => prev.map(c =>
         c.table_name === tableName
           ? { ...c, last_synced_at: new Date().toISOString() }
@@ -985,6 +1011,35 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
   )
 }
 
+type MinerSectionTab = 'miners' | 'merges' | 'racks' | 'sets'
+
+function MinerSection() {
+  const [activeTab, setActiveTab] = useState<MinerSectionTab>('miners')
+  const tabs: { id: MinerSectionTab; label: string }[] = [
+    { id: 'miners', label: 'Miners' },
+    { id: 'merges', label: 'Merges' },
+    { id: 'racks', label: 'Racks' },
+    { id: 'sets', label: 'Sets' },
+  ]
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 flex-wrap">
+        {tabs.map(t => (
+          <button key={t.id} type="button" onClick={() => setActiveTab(t.id)} aria-pressed={activeTab === t.id}
+            className={`px-3 py-1.5 rounded-lg text-xs border transition ${activeTab === t.id ? 'bg-purple-500/20 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {activeTab === 'miners' && <MinersTab />}
+      {activeTab === 'merges' && <MergesAdmin />}
+      {activeTab === 'racks' && <RacksTab />}
+      {activeTab === 'sets' && <SetsTab />}
+    </div>
+  )
+}
+
 // ── Simple miners list tab ─────────────────────
 function MinersTab() {
   const { miners, loading, refetch } = useMiners()
@@ -1174,6 +1229,8 @@ function MinersTab() {
 
   return (
     <div className="space-y-4">
+      <MinerImport miners={miners} sets={sets} onDone={refetch} />
+
       {/* Search and Filters panel */}
       <div className="flex flex-col gap-4 bg-slate-900/40 p-4 rounded-2xl border border-slate-800">
         <div className="flex flex-col md:flex-row gap-3 items-center justify-between">
@@ -1600,11 +1657,12 @@ export default function AdminDashboard() {
 
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
     { id: 'overview', label: 'Overview', icon: Database },
+    { id: 'events', label: 'Events', icon: CalendarDays },
+    { id: 'season_pass', label: 'Season Pass', icon: Trophy },
     { id: 'miners', label: 'Miners', icon: Zap },
-    { id: 'rc-import', label: 'RollerCoin Import', icon: Database },
-    { id: 'racks', label: 'Racks', icon: Grid },
-    { id: 'sets', label: 'Sets', icon: Layers },
+    { id: 'room_backgrounds', label: 'Room Backgrounds', icon: ImageIcon },
     { id: 'quests', label: 'Bonus Quest', icon: Sparkles },
+    { id: 'hamsters', label: 'Hamsters', icon: PawPrint },
     { id: 'blocks', label: 'Block Settings', icon: Settings },
     { id: 'history', label: 'History', icon: History },
     { id: 'deleted', label: 'Deleted', icon: Trash2 },
@@ -1675,8 +1733,8 @@ export default function AdminDashboard() {
         >
           {tab === 'blocks' && <BlockSettingsTab />}
           {tab === 'history' && <HistoryTab />}
-          {tab === 'miners' && <MinersTab />}
-          {tab === 'rc-import' && <RcCollectionImport />}
+          {tab === 'miners' && <MinerSection />}
+          {tab === 'room_backgrounds' && <RoomAppearancesCard />}
           {tab === 'deleted' && <DeletedTab />}
           {tab === 'overview' && (
             <OverviewTab
@@ -1685,9 +1743,10 @@ export default function AdminDashboard() {
               setCount={sets.length}
             />
           )}
-          {tab === 'racks' && <RacksTab />}
-          {tab === 'sets' && <SetsTab />}
           {tab === 'quests' && <QuestsTab />}
+          {tab === 'events' && <EventsTab />}
+          {tab === 'season_pass' && <SeasonPassTab />}
+          {tab === 'hamsters' && <HamstersTab />}
         </motion.div>
       </div>
     </div>

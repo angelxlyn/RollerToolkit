@@ -18,7 +18,7 @@ function loadForge() {
   try { const n = parseInt(localStorage.getItem(LS_FORGE) ?? '', 10); return n >= 1 && n <= 5 ? n : 1 } catch { return 1 }
 }
 
-/** Merge page: parts merging today, miner merging once the recipe data is in. */
+/** Merge page: parts merging and miner merging (recipes from the merges sheet). */
 export default function Merge() {
   // each Merge window keeps its own tab
   const [tab, setTab] = useState<TabId>('parts')
@@ -28,12 +28,12 @@ export default function Merge() {
     setForgeLevel(lvl)
     try { localStorage.setItem(LS_FORGE, String(lvl)) } catch { /* storage unavailable */ }
   }
-  const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
 
   return (
     <div className="space-y-6">
       <div className="max-w-7xl mx-auto px-1 sm:px-4 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="What to merge" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+        {/* two separate tab buttons */}
+        <div role="tablist" aria-label="What to merge" className="inline-flex gap-2">
           {TABS.map(t => {
             const Icon = t.icon
             const active = tab === t.id
@@ -48,7 +48,7 @@ export default function Merge() {
                   'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
                   active
                     ? 'bg-purple-500/20 text-white border border-purple-400/50 shadow-[0_0_12px_rgba(168,85,247,0.25)]'
-                    : 'text-slate-400 hover:text-white border border-transparent',
+                    : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 hover:border-slate-600',
                 )}
               >
                 <Icon className="h-4 w-4" />{t.label}
@@ -77,11 +77,6 @@ export default function Merge() {
               >Lvl {lvl}</button>
             ))}
           </div>
-          {discount > 0 && (
-            <span className="text-[10px] font-mono font-bold text-emerald-400 px-1.5 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/30">
-              −{(discount * 100).toFixed(0)}% parts &amp; merge fees
-            </span>
-          )}
         </div>
       </div>
 

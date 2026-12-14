@@ -1,5 +1,5 @@
 {
-  "name": "roller-toolkit",
+  "name": "rollertoolkit",
   "private": true,
   "version": "2.0.0",
   "type": "module",
@@ -10,7 +10,6 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.21.0",
     "@supabase/supabase-js": "^2.45.0",
     "clsx": "^2.1.1",
     "framer-motion": "^11.3.0",

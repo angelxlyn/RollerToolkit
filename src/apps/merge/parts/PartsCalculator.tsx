@@ -1,877 +1,342 @@
-import React, { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import {
-  Wrench,
-  RefreshCw,
-  Info,
-  Clipboard,
-  Plus,
-  Minus,
-  ArrowRight,
-  Sparkles
-} from 'lucide-react'
-import { Card }   from '../../../components/ui/Card'
-import { Button } from '../../../components/ui/Button'
-import { supabase } from '../../../lib/supabase'
-import {
-  LS_KEYS,
-  PART_TYPES,
-  RARITIES,
-  PART_LABELS,
-  RARITY_LABELS,
-  RARITY_COLORS,
-  CONVERTERS,
-  FORGE_DISCOUNTS,
-  DEFAULT_PRICES
-} from '../../../constants'
+import { useEffect, useMemo, useState } from 'react'
+import { Clipboard, Minus, Plus, Sparkles, ShoppingCart, Check, Repeat2 } from 'lucide-react'
+import { RC } from '../../../lib/utils'
+import { PART_TYPES, RARITIES, PART_LABELS, RARITY_LABELS, FORGE_DISCOUNTS } from '../../../constants'
 import type { PartType, PartRarity, PartPrices } from '../../../types'
+import { partIdOf, partPlan, bestPartPlan, parseBulkPaste, usePartPrices, useInventory, useConverters, type PartPlan, type BestPlan, type ConvTable } from '../partsShared'
+import rltIcon from '../../../assets/rewards/rlt.png'
+import { OwnedList } from '../OwnedList'
+import { PriceInput } from '../PriceInput'
 
-interface StartingPointAnalysisResult {
-  startingRarity: PartRarity
-  partsNeed: number
-  partsCost: number
-  mergeFee: number
-  totalCost: number
-  savings: number
-  directBuyTotalCost: number
+/**
+ * Parts tab of Merge. Left: which part, the target (rarity and how many more you need), marketplace
+ * prices and the parts you own (only the rarities up to the target). Right: the cheapest way to get them,
+ * then a card that flips between how many parts each starting rarity takes and what that costs.
+ */
+
+type Target = Exclude<PartRarity, 'common'>
+const TARGETS: Target[] = ['uncommon', 'rare', 'epic', 'legendary']
+const LS_PART = 'roller_parts_part'
+const LS_TARGET = 'roller_parts_target_rarity'
+const LS_QTY = 'roller_parts_target_qty'
+const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
+// every decimal RLT has (6 places: RollerCoin counts in millionths), without float noise like 0.30000000000000004
+const rlt = (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: 6 })
+
+/** the part's picture; its name only if the picture can't load */
+function PartIcon({ part, rarity, size = 24 }: { part: PartType; rarity: PartRarity; size?: number }) {
+  const [failed, setFailed] = useState(false)
+  const name = `${RARITY_LABELS[rarity]} ${PART_LABELS[part]}`
+  if (failed) return <span className="shrink-0 text-[11px] font-semibold text-slate-300">{RARITY_LABELS[rarity]}</span>
+  return <img src={RC.partImage(partIdOf(part, rarity))} alt={name} title={name} onError={() => setFailed(true)}
+    style={{ width: size, height: size, imageRendering: 'pixelated' }} className="object-contain shrink-0" loading="lazy" />
+}
+const Rlt = ({ size = 16 }: { size?: number }) => <img src={rltIcon} alt="RLT" style={{ width: size, height: size }} className="inline-block object-contain shrink-0" />
+
+function Section({ title, action, children }: { title?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="space-y-2">
+      {(title || action) && (
+        <div className="flex items-center gap-2">
+          {title && <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{title}</span>}
+          {action && <span className="ml-auto">{action}</span>}
+        </div>
+      )}
+      {children}
+    </div>
+  )
 }
 
-interface CraftStep {
-  fromRarity: PartRarity
-  toRarity: PartRarity
-  inputQty: number
-  outputQty: number
-  baseMergeFee: number
-  discountedMergeFee: number
-  totalStepFee: number
-}
-
-// ── Bulk Paste Parser ─────────────────────────
-function parseBulkPaste(text: string): Partial<PartPrices> {
-  const result: Partial<PartPrices> = {}
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
-
-  let isMultiLineFormat = false
-  for (const line of lines) {
-    if (
-      line.toLowerCase() === 'product' ||
-      line.toLowerCase().startsWith('quantity:') ||
-      line.toLowerCase() === 'from'
-    ) {
-      isMultiLineFormat = true
-      break
-    }
-  }
-
-  if (isMultiLineFormat) {
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]
-      for (const part of PART_TYPES) {
-        for (const rarity of RARITIES) {
-          const label = `${RARITY_LABELS[rarity]} ${PART_LABELS[part]}`
-          if (line.toLowerCase() === label.toLowerCase()) {
-            for (let j = i + 1; j < Math.min(lines.length, i + 8); j++) {
-              const subLine = lines[j]
-              if (subLine.toLowerCase() === 'product') {
-                break
-              }
-              if (subLine.toLowerCase().includes('quantity')) {
-                continue
-              }
-              const priceMatch = subLine.match(/(\d[\d,.]*)\s*(?:RLT)?/i)
-              if (priceMatch) {
-                const parsedVal = parseFloat(priceMatch[1].replace(/,/g, ''))
-                if (!isNaN(parsedVal) && parsedVal > 0) {
-                  if (!result[part]) {
-                    result[part] = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 }
-                  }
-                  result[part]![rarity] = parsedVal
-                  break
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // Fallback to line regex
-  for (const line of lines) {
-    for (const part of PART_TYPES) {
-      for (const rarity of RARITIES) {
-        const label  = `${RARITY_LABELS[rarity]} ${PART_LABELS[part]}`
-        const regex  = new RegExp(`${label}[^\\d]*(\\d[\\d,.]*)`, 'i')
-        const match  = line.match(regex)
-        if (match) {
-          const price = parseFloat(match[1].replace(/,/g, ''))
-          if (!isNaN(price)) {
-            if (!result[part]) {
-              result[part] = { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 }
-            }
-            if (result[part]![rarity] === undefined || result[part]![rarity] === 0) {
-              result[part]![rarity] = price
-            }
-          }
-        }
-      }
-    }
-  }
-  return result
-}
-
-/** Parts merge optimizer. The forge level is chosen on the Merge page, next to the Parts / Miners tabs. */
 export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) {
-  const [prices,       setPrices]       = useState<PartPrices>(DEFAULT_PRICES)
-  const [selectedPart, setSelectedPart] = useState<PartType>('fan')
-  const [showPaste,    setShowPaste]    = useState(false)
-  const [pasteText,    setPasteText]    = useState('')
-  const [pasteError,   setPasteError]   = useState('')
-  const [dbLoaded,     setDbLoaded]     = useState(false)
-  const [targetRarity, setTargetRarity] = useState<Exclude<PartRarity, 'common'>>('legendary')
-  const [targetQty,    setTargetQty]    = useState<number>(1)
-  const [activePathway, setActivePathway] = useState<PartRarity | null>(null)
+  const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
+  const [prices, setPrices] = usePartPrices()
+  const { inv, setHave } = useInventory()
+  const convs = useConverters()   // RollerCoin's current recipes (admin paste), else the built-in ones
+  const [part, setPartState] = useState<PartType>(() => (PART_TYPES.includes(read(LS_PART) as PartType) ? read(LS_PART) as PartType : 'fan'))
+  const [target, setTargetState] = useState<Target>(() => (TARGETS.includes(read(LS_TARGET) as Target) ? read(LS_TARGET) as Target : 'legendary'))
+  const [qty, setQtyState] = useState(() => Math.max(1, parseInt(read(LS_QTY) ?? '1', 10) || 1))
+  const setPart = (p: PartType) => { setPartState(p); save(LS_PART, p) }
+  const setTarget = (r: Target) => { setTargetState(r); save(LS_TARGET, r) }
+  const setQty = (n: number) => { const q = Math.max(1, Math.floor(n) || 1); setQtyState(q); save(LS_QTY, String(q)) }
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteMsg, setPasteMsg] = useState<string | null>(null)
 
-  // Load prices and configs
-  useEffect(() => {
-    supabase.from('parts_prices').select('data').single().then(({ data }) => {
-      if (data?.data) {
-        const saved = localStorage.getItem(LS_KEYS.PARTS_PRICES)
-        if (saved) {
-          try { setPrices(JSON.parse(saved)) } catch { setPrices(data.data) }
-        } else {
-          setPrices(data.data)
-        }
-      }
-      setDbLoaded(true)
-    })
+  const upTo = RARITIES.slice(0, RARITIES.indexOf(target) + 1)                 // common … target
+  const priced = upTo.filter(r => r !== 'common')                              // commons aren't sold
+  const ownable = upTo.slice(0, -1)                                            // the quantity is how many MORE you need,
+  const owned = useMemo(() => {                                                // so owned targets don't count
+    const o = { ...inv }; delete o[partIdOf(part, target)]; return o
+  }, [inv, part, target])
 
-    const savedTarget = localStorage.getItem('roller_parts_target_rarity')
-    if (savedTarget && ['uncommon', 'rare', 'epic', 'legendary'].includes(savedTarget)) {
-      setTargetRarity(savedTarget as Exclude<PartRarity, 'common'>)
-    }
-
-    const savedQty = localStorage.getItem('roller_parts_target_qty')
-    if (savedQty) {
-      const parsed = parseInt(savedQty)
-      if (parsed >= 1) setTargetQty(parsed)
-    }
-  }, [])
-
-  // Sync back to local storage
-  useEffect(() => {
-    if (dbLoaded) {
-      localStorage.setItem(LS_KEYS.PARTS_PRICES, JSON.stringify(prices))
-    }
-  }, [prices, dbLoaded])
-
-  const handlePriceChange = (rarity: PartRarity, value: string) => {
-    const num = parseFloat(value)
-    setPrices(prev => ({
-      ...prev,
-      [selectedPart]: { ...prev[selectedPart], [rarity]: isNaN(num) || num < 0 ? 0 : num },
-    }))
+  const setPrice = (r: PartRarity, v: string) => {
+    const n = parseFloat(v)
+    setPrices({ ...prices, [part]: { ...prices[part], [r]: Number.isFinite(n) && n > 0 ? n : 0 } })
   }
-
-  const handlePaste = () => {
-    setPasteError('')
+  const applyPaste = () => {
     const parsed = parseBulkPaste(pasteText)
-    if (Object.keys(parsed).length === 0) {
-      setPasteError('No prices detected. Verify layout format matching the Marketplace style.')
-      return
-    }
-    setPrices(prev => {
-      const next = { ...prev }
-      for (const part of PART_TYPES) {
-        if (parsed[part]) {
-          next[part] = { ...prev[part], ...parsed[part] }
-        }
-      }
-      return next
-    })
-    setPasteText('')
-    setShowPaste(false)
+    const parts = Object.keys(parsed) as PartType[]
+    if (!parts.length) { setPasteMsg('No prices found. Copy the parts list from RollerCoin\'s marketplace.'); return }
+    const next = { ...prices }
+    for (const p of parts) next[p] = { ...prices[p], ...parsed[p] }
+    setPrices(next)
+    setPasteText(''); setPasteOpen(false); setPasteMsg(`Prices updated for ${parts.map(p => PART_LABELS[p].toLowerCase()).join(', ')}.`)
   }
+  useEffect(() => { if (!pasteMsg) return; const t = setTimeout(() => setPasteMsg(null), 4000); return () => clearTimeout(t) }, [pasteMsg])
 
-  const handleReset = () => {
-    setPrices(DEFAULT_PRICES)
-    localStorage.removeItem(LS_KEYS.PARTS_PRICES)
-  }
+  // every way: buy at each rarity (target down to common) and merge up
+  const plans = useMemo(() => [...upTo].reverse().map(r => partPlan(part, r, target, qty, prices, owned, discount, convs)),
+    [part, target, qty, prices, owned, discount, convs]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the same ways without anything owned: how many parts each starting rarity takes, and their price
+  const fresh = useMemo(() => [...upTo].reverse().map(r => partPlan(part, r, target, qty, prices, {}, discount, convs)),
+    [part, target, qty, prices, discount, convs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const direct = plans[0]
+  // the cheapest mix: at each rarity, buy there or merge from below, whichever is cheaper (owned parts first)
+  const best = useMemo(() => {
+    const b = bestPartPlan(part, target, qty, prices, owned, discount, convs)
+    return b.feasible ? b : null
+  }, [part, target, qty, prices, owned, discount, convs])
 
-  const handleTargetRarityChange = (r: Exclude<PartRarity, 'common'>) => {
-    setTargetRarity(r)
-    localStorage.setItem('roller_parts_target_rarity', r)
-  }
-
-  const handleTargetQtyChange = (qty: number) => {
-    setTargetQty(qty)
-    localStorage.setItem('roller_parts_target_qty', qty.toString())
-  }
-
-  // Check if marketplace prices are completely missing to display warning banner
-  const arePricesMissing = Object.values(prices[selectedPart]).every(p => p === 0)
-
-  // Comprehensive pathway calculator applying forge discount to BOTH parts and merge fees
-  const computePathwayAnalysis = (part: PartType, startRarity: PartRarity): StartingPointAnalysisResult => {
-    const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
-
-    // Calculates part counts recursively, with step-by-step merge fee discount
-    function walkPath(currentRarity: PartRarity, currentQty: number): { partsNeed: number; mergeFee: number } {
-      if (currentRarity === startRarity) {
-        return { partsNeed: currentQty, mergeFee: 0 }
-      }
-      const idx = RARITIES.indexOf(currentRarity)
-      if (idx <= 0) {
-        return { partsNeed: currentQty, mergeFee: 0 }
-      }
-
-      const prevRarity = RARITIES[idx - 1]
-      const converter = CONVERTERS[part][currentRarity as Exclude<PartRarity, 'common'>]
-      
-      // Part counts are rounded off when forge discount is applied
-      const requiredPrevQty = Math.round(currentQty * converter.requiredParts * (1 - discount))
-      
-      const prevResult = walkPath(prevRarity, requiredPrevQty)
-      
-      // Forge discount applies to BOTH parts quantity and merge fee per craft step
-      const stepMergeFee = currentQty * converter.mergeFee * (1 - discount)
-
-      return {
-        partsNeed: prevResult.partsNeed,
-        mergeFee: prevResult.mergeFee + stepMergeFee
-      }
-    }
-
-    const path = walkPath(targetRarity, targetQty)
-    const priceOfStarting = prices[part][startRarity] || 0
-    const partsCost = path.partsNeed * priceOfStarting
-    const totalCost = partsCost + path.mergeFee
-    const targetPrice = prices[part][targetRarity] || 0
-    const directBuyTotalCost = targetQty * targetPrice
-    const savings = directBuyTotalCost - totalCost
-
-    return {
-      startingRarity: startRarity,
-      partsNeed: path.partsNeed,
-      partsCost,
-      mergeFee: path.mergeFee,
-      totalCost,
-      savings: isNaN(savings) ? 0 : savings,
-      directBuyTotalCost
-    }
-  }
-
-  // Pre-calculate pathways for selection block
-  const startingRarities = RARITIES.slice(0, RARITIES.indexOf(targetRarity) + 1).reverse()
-  const pathsAnalysis = startingRarities.map(r => computePathwayAnalysis(selectedPart, r))
-
-  // Core craft paths excluding target direct buy
-  const craftPaths = pathsAnalysis.filter(p => p.startingRarity !== targetRarity)
-  const bestCraftChoice = craftPaths.length > 0 && craftPaths.some(p => p.savings > 0)
-    ? craftPaths.reduce((best, curr) => (curr.savings > best.savings && curr.totalCost > 0 ? curr : best), craftPaths.filter(p => p.savings > 0)[0] || craftPaths[0])
-    : null
-
-  const validPaths = pathsAnalysis.filter(p => p.totalCost > 0)
-  const minTotalCost = validPaths.length > 0 ? Math.min(...validPaths.map(p => p.totalCost)) : 0
-
-  // Automatically select the best pathway as the open workflow guide
-  useEffect(() => {
-    if (bestCraftChoice && bestCraftChoice.savings > 0) {
-      setActivePathway(bestCraftChoice.startingRarity)
-    } else {
-      const alternatives = startingRarities.filter(r => r !== targetRarity)
-      if (alternatives.length > 0) {
-        setActivePathway(alternatives[0])
-      } else {
-        setActivePathway(null)
-      }
-    }
-  }, [selectedPart, targetRarity, targetQty, forgeLevel])
-
-  // Get progressive assembly recipe steps from start rarity up to target
-  const getRecipeSteps = (part: PartType, startRarity: PartRarity): CraftStep[] => {
-    if (startRarity === targetRarity) return []
-    const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
-    const steps: CraftStep[] = []
-
-    const startIdx = RARITIES.indexOf(startRarity)
-    const targetIdx = RARITIES.indexOf(targetRarity)
-
-    // Pre-calculate required quantities at each node going backward
-    const quantities = {} as Record<PartRarity, number>
-    quantities[targetRarity] = targetQty
-
-    for (let i = targetIdx; i > startIdx; i--) {
-      const parentRarity = RARITIES[i]
-      const childRarity = RARITIES[i - 1]
-      const parentQty = quantities[parentRarity]
-      const converter = CONVERTERS[part][parentRarity as Exclude<PartRarity, 'common'>]
-      quantities[childRarity] = Math.round(parentQty * converter.requiredParts * (1 - discount))
-    }
-
-    // Compose forwards steps
-    for (let i = startIdx; i < targetIdx; i++) {
-      const childRarity = RARITIES[i]
-      const parentRarity = RARITIES[i+1]
-      const parentQty = quantities[parentRarity]
-      const converter = CONVERTERS[part][parentRarity as Exclude<PartRarity, 'common'>]
-
-      steps.push({
-        fromRarity: childRarity,
-        toRarity: parentRarity,
-        inputQty: quantities[childRarity],
-        outputQty: parentQty,
-        baseMergeFee: converter.mergeFee,
-        discountedMergeFee: converter.mergeFee * (1 - discount),
-        totalStepFee: parentQty * converter.mergeFee * (1 - discount)
-      })
-    }
-
-    return steps
-  }
-
-  // Quick alternative highlights for sidebar preview summaries
-  const getAlternativeStats = (part: PartType) => {
-    const rIdx = RARITIES.indexOf(targetRarity)
-    if (rIdx <= 0) return { action: 'Direct Buy', cost: 0, savings: 0 }
-
-    const belowRarities = RARITIES.slice(0, rIdx)
-    let bestSavings = -Infinity
-    let bestCost = 0
-    let bestStart: PartRarity | null = null
-
-    belowRarities.forEach(r => {
-      const path = computePathwayAnalysis(part, r)
-      if (path.savings > bestSavings) {
-        bestSavings = path.savings
-        bestCost = path.totalCost
-        bestStart = r
-      }
-    })
-
-    const targetPrice = prices[part][targetRarity] || 0
-    const directCost = targetQty * targetPrice
-
-    if (bestSavings > 0 && bestStart) {
-      return { action: `Craft (from ${RARITY_LABELS[bestStart]})`, cost: bestCost, savings: bestSavings }
-    } else {
-      return { action: 'Direct Buy', cost: directCost, savings: 0 }
-    }
-  }
+  const inputCls = 'h-9 w-full bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-1 sm:px-4">
+    <div className="max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
+      {/* ── left: what you want, prices, what you own ── */}
+      <div className="rounded-2xl border border-slate-800 bg-[#0c0814] p-4 space-y-5">
+        <Section>
+          <div className="grid grid-cols-3 gap-2">
+            {PART_TYPES.map(p => (
+              <button key={p} type="button" onClick={() => setPart(p)} aria-pressed={part === p}
+                className={`flex flex-col items-center gap-1 rounded-xl border px-2 py-2.5 text-xs font-semibold transition ${part === p ? 'border-purple-400/60 bg-purple-500/15 text-white' : 'border-slate-800 text-slate-400 hover:text-white hover:border-slate-600'}`}>
+                <PartIcon part={p} rarity="common" size={36} />
+                {PART_LABELS[p]}
+              </button>
+            ))}
+          </div>
+        </Section>
 
-      {/* Modern page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-              <Wrench className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight">Parts Merge Optimizer</h1>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Calculate the absolute cheapest way to acquire legendary and epic parts under accurate Forge discounting.
-              </p>
+        <Section title="Target">
+          <div className="grid grid-cols-4 gap-1.5">
+            {TARGETS.map(r => (
+              <button key={r} type="button" onClick={() => setTarget(r)} aria-pressed={target === r} title={RARITY_LABELS[r]}
+                className={`flex flex-col items-center gap-1 rounded-lg border px-1 py-1.5 text-[11px] font-semibold transition ${target === r ? 'border-purple-400/60 bg-purple-500/15 text-white' : 'border-slate-800 text-slate-400 hover:text-white'}`}>
+                <PartIcon part={part} rarity={r} size={30} />{RARITY_LABELS[r]}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-400" title="How many more you need, on top of what you already have">Quantity needed</span>
+            <div className="ml-auto flex items-center rounded-lg border border-slate-700 bg-[#0f0b17]">
+              <button type="button" onClick={() => setQty(qty - 1)} className="px-2 py-2 text-slate-400 hover:text-white"><Minus className="h-3.5 w-3.5" /></button>
+              <input value={qty} onChange={e => setQty(Number(e.target.value))} inputMode="numeric" className="w-16 bg-transparent text-center text-sm font-bold text-white tabular-nums focus:outline-none" />
+              <button type="button" onClick={() => setQty(qty + 1)} className="px-2 py-2 text-slate-400 hover:text-white"><Plus className="h-3.5 w-3.5" /></button>
             </div>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowPaste(s => !s)}
-            className="text-slate-300 hover:bg-slate-800 border border-slate-800"
-            icon={<Clipboard className="h-4 w-4" />}
-          >
-            Bulk Paste
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleReset}
-            className="text-slate-400 hover:text-red-400 border border-slate-800"
-            icon={<RefreshCw className="h-4 w-4" />}
-          >
-            Reset
-          </Button>
-        </div>
+        </Section>
+
+        <Section title="Prices" action={
+          <button type="button" onClick={() => setPasteOpen(o => !o)} title="Paste prices from RollerCoin's marketplace"
+            className={`p-1 transition ${pasteOpen ? 'text-purple-300' : 'text-slate-400 hover:text-white'}`}>
+            <Clipboard className="h-4 w-4" />
+          </button>
+        }>
+          {pasteOpen && (
+            <div className="space-y-1.5">
+              <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={4} placeholder="Copy the parts list from RollerCoin's marketplace and paste it here"
+                className="w-full resize-y rounded-lg border border-slate-700 bg-[#0f0b17] p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+              <button type="button" onClick={applyPaste} disabled={!pasteText.trim()} className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read prices</button>
+            </div>
+          )}
+          {pasteMsg && <p className="text-[11px] text-emerald-400">{pasteMsg}</p>}
+          <div className="space-y-1.5">
+            {priced.map(r => (
+              <label key={r} className="flex items-center gap-3">
+                <PartIcon part={part} rarity={r} size={28} />
+                <span className="relative flex-1">
+                  <PriceInput value={prices[part][r] || 0} onChange={n => setPrice(r, String(n))} className={`${inputCls} pr-8 text-right`} />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2"><Rlt /></span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </Section>
+
+        <OwnedList title="Owned" values={inv} onSet={setHave}
+          items={ownable.map(r => ({ id: partIdOf(part, r), label: `${RARITY_LABELS[r]} ${PART_LABELS[part]}`, pic: (size: number) => <PartIcon part={part} rarity={r} size={size - 2} /> }))} />
       </div>
 
-      {/* Warning banner when prices are all zero */}
-      {arePricesMissing && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 flex gap-3 items-start"
-        >
-          <Info className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-          <div>
-            <h4 className="text-sm font-semibold text-amber-400">Marketplace Prices Not Configured</h4>
-            <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-              Please enter the current marketplace prices for RLT components in the left control panel, or click <span className="text-amber-400 font-medium cursor-pointer underline" onClick={() => setShowPaste(true)}>Bulk Paste</span> on top to import them instantly!
-            </p>
-          </div>
-        </motion.div>
-      )}
+      {/* ── right: the best way, then every way ── */}
+      <div className="space-y-5 min-w-0">
+        <BestWay best={best} direct={direct} part={part} target={target} qty={qty} />
 
-      {/* Collapse Paste Box */}
-      {showPaste && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          className="p-5 rounded-2xl bg-slate-950/90 border border-slate-800/80 shadow-2xl relative overflow-hidden"
-        >
-          <div className="absolute top-0 left-0 right-0 h-[2px] bg-purple-500/40" />
-          <h3 className="text-sm font-bold text-white mb-1 flex items-center gap-1.5">
-            <Clipboard className="h-4 w-4 text-purple-400" />
-            Bulk Paste Import Space
-          </h3>
-          <p className="text-xs text-slate-400 mb-3">
-            Copy and paste entire table lists or text blocks straight from the Rollercoin Marketplace. The intelligence engine extracts raw parts and values instantly.
-          </p>
-          <textarea
-            value={pasteText}
-            onChange={e => setPasteText(e.target.value)}
-            placeholder={`Example Marketplace lines:\nUncommon Fan\nPrice: 0.1234 RLT\nQuantity: 15\nOr single line formats: Rare Wire 0.45 RLT`}
-            className="w-full bg-slate-900 border border-slate-700/60 rounded-xl text-sm text-slate-100 px-4 py-3 focus:outline-none focus:border-purple-500 resize-none h-32 placeholder:text-slate-600 font-mono"
-          />
-          {pasteError && <p className="text-xs text-red-400 mt-1.5 font-medium">{pasteError}</p>}
-          <div className="flex gap-2 mt-3.5">
-            <Button size="sm" onClick={handlePaste} className="bg-purple-600 hover:bg-purple-700 text-white">
-              Parse & Update
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => { setShowPaste(false); setPasteText('') }} className="text-slate-400">
-              Clear
-            </Button>
-          </div>
-        </motion.div>
-      )}
+        <Conversion plans={plans} fresh={fresh} part={part} target={target} qty={qty} inv={owned} prices={prices} discount={discount} convs={convs} />
+      </div>
+    </div>
+  )
+}
 
-      {/* Core Responsive Bento Grid Dashboard */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+// rarity colors for the conversion matrix (like the sheet: gold, purple, blue, green, grey)
+const TINT: Record<PartRarity, string> = {
+  legendary: 'bg-amber-400/15 text-amber-200', epic: 'bg-purple-500/15 text-purple-200', rare: 'bg-sky-500/15 text-sky-200',
+  uncommon: 'bg-emerald-500/15 text-emerald-200', common: 'bg-slate-500/15 text-slate-200',
+}
 
-        {/* Column 1: Config and Prices inputs (40% desktop) */}
-        <div className="lg:col-span-5 space-y-6">
-
-          {/* Unified Setup Card */}
-          <Card className="bg-[#0c0814] border-slate-800/60 p-6 space-y-5 rounded-2xl shadow-xl">
-            
-            {/* Part Type Category Selection */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">
-                1. Select Part Segment
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                {PART_TYPES.map(part => (
-                  <button
-                    key={part}
-                    type="button"
-                    onClick={() => setSelectedPart(part)}
-                    className={`px-1.5 sm:px-3 py-2.5 rounded-xl text-[11px] sm:text-xs font-semibold uppercase tracking-wide sm:tracking-wider truncate border transition-all ${
-                      selectedPart === part
-                        ? 'bg-purple-500/10 border-purple-500/40 text-purple-400 shadow-md'
-                        : 'bg-[#0e0a19]/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    {PART_LABELS[part]}
-                  </button>
+/**
+ * Flip card. Front: how many parts of each lower rarity make ONE of each rarity (with the forge discount),
+ * like the conversion sheet. Back: for your target and quantity, each starting rarity with what you own:
+ * total, owned, to buy, parts cost, merge fees, total and what it saves against buying the target.
+ */
+function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, convs }: {
+  plans: PartPlan[]; fresh: PartPlan[]; part: PartType; target: PartRarity; qty: number
+  inv: Record<string, number>; prices: PartPrices; discount: number; convs: ConvTable
+}) {
+  const [flipped, setFlipped] = useState(false)
+  const made = [...RARITIES].reverse().filter(r => r !== 'common') as PartRarity[]            // legendary … uncommon
+  const from = RARITIES.filter(r => r !== 'legendary') as PartRarity[]                         // common … epic
+  // one of `r`, starting from `f` (nothing owned)
+  const one = (f: PartRarity, r: PartRarity) => partPlan(part, f, r, 1, prices, {}, discount, convs).buy
+  const direct = plans[0]
+  const ways = plans.filter(p => p.start !== target)
+  // both sides sit in the same grid cell: the card takes the taller side's height, no scrolling
+  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-[#0c0814] p-4 [backface-visibility:hidden] overflow-x-auto'
+  const head = (title: string, note?: string) => (
+    <div className="mb-3 flex items-center gap-2">
+      <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
+      {note && <span className="text-[11px] text-slate-500">{note}</span>}
+      <button type="button" onClick={() => setFlipped(f => !f)} title={flipped ? 'Show the conversion' : 'Show the prices'}
+        className="ml-auto grid h-8 w-8 place-items-center rounded-full border border-purple-400/50 text-purple-200 hover:bg-purple-500/15">
+        <Repeat2 className="h-4 w-4" />
+      </button>
+    </div>
+  )
+  return (
+    <div className="[perspective:1600px]">
+      <div className={`grid transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+        {/* front: the conversion matrix */}
+        <div className={face}>
+          {head('Parts conversion', `for 1 of each${discount > 0 ? ` · forge −${Math.round(discount * 100)}%` : ''}`)}
+          <table className="w-full border-separate border-spacing-1 text-sm">
+            <thead>
+              <tr>
+                <th />
+                {from.map(f => (
+                  <th key={f} className="pb-1 text-center text-[11px] font-semibold text-slate-400">
+                    <span className="inline-flex flex-col items-center gap-0.5"><PartIcon part={part} rarity={f} size={24} />from {RARITY_LABELS[f]}</span>
+                  </th>
                 ))}
-              </div>
-            </div>
-
-            {/* Raw Prices Input Field Bay */}
-            <div className="space-y-3 pt-1">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">
-                2. Market Price Inputs ({PART_LABELS[selectedPart]})
-              </span>
-              <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
-                {RARITIES.map(rarity => {
-                  const isTarget = rarity === targetRarity
-                  return (
-                    <div
-                      key={rarity}
-                      className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                        isTarget
-                          ? 'bg-purple-900/10 border-purple-500/30'
-                          : 'bg-[#07050b] border-slate-800/80 hover:border-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className={`w-2.5 h-2.5 rounded-full ${
-                          rarity === 'common' ? 'bg-slate-500' :
-                          rarity === 'uncommon' ? 'bg-emerald-500' :
-                          rarity === 'rare' ? 'bg-blue-500' :
-                          rarity === 'epic' ? 'bg-purple-500' : 'bg-amber-500'
-                        }`} />
-                        <span className={`text-xs font-semibold ${RARITY_COLORS[rarity]}`}>
-                          {RARITY_LABELS[rarity]}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 w-28 shrink-0 relative">
-                        <input
-                          type="number"
-                          value={prices[selectedPart][rarity] || ''}
-                          onChange={e => handlePriceChange(rarity, e.target.value)}
-                          placeholder="0.00"
-                          className="w-full text-right bg-slate-950 border border-slate-800 focus:border-purple-500/70 focus:outline-none rounded-lg text-xs font-semibold text-white px-2 py-1.5 pr-8 font-mono"
-                        />
-                        <span className="text-[9px] absolute right-2 text-slate-500 font-bold uppercase">RLT</span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-
-            {/* Target Configuration (Rarity & Quantity) */}
-            <div className="space-y-3 pt-2 border-t border-slate-800">
-              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block">
-                3. Select Target Goal
-              </span>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400">Target Rarity</label>
-                  <div className="relative">
-                    <select
-                      value={targetRarity}
-                      onChange={e => handleTargetRarityChange(e.target.value as any)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-white accent-slate-950 focus:outline-none focus:border-purple-500/70 font-semibold cursor-pointer"
-                    >
-                      <option value="uncommon">Uncommon</option>
-                      <option value="rare">Rare</option>
-                      <option value="epic">Epic</option>
-                      <option value="legendary">Legendary</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-400">Target Qty</label>
-                  <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl overflow-hidden px-1">
-                    <button
-                      type="button"
-                      onClick={() => handleTargetQtyChange(Math.max(1, targetQty - 1))}
-                      className="p-1 px-1.5 text-slate-400 hover:text-white"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <input
-                      type="number"
-                      min="1"
-                      value={targetQty}
-                      onChange={e => {
-                        const val = parseInt(e.target.value)
-                        handleTargetQtyChange(isNaN(val) || val < 1 ? 1 : val)
-                      }}
-                      className="w-full bg-transparent text-center text-xs font-bold text-white focus:outline-none font-mono py-1.5"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleTargetQtyChange(targetQty + 1)}
-                      className="p-1 px-1.5 text-slate-400 hover:text-white"
-                    >
-                      <Plus className="h-3 w-3" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </Card>
-
-          {/* Quick Stats Summary for alternative parts */}
-          <div className="grid grid-cols-1 gap-3">
-            {PART_TYPES.filter(p => p !== selectedPart).map(p => {
-              const alternative = getAlternativeStats(p)
-              return (
-                <div
-                  key={p}
-                  onClick={() => setSelectedPart(p)}
-                  className="p-3.5 bg-[#0c0814]/50 border border-slate-800 rounded-xl flex items-center justify-between cursor-pointer hover:bg-[#0c0814]/90 hover:border-slate-700 transition-all shadow-sm"
-                >
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-white">{PART_LABELS[p]}</p>
-                    <p className="text-[10px] text-slate-400">Recommend to: <span className="font-semibold text-emerald-400">{alternative.action}</span></p>
-                  </div>
-                  {alternative.savings > 0 ? (
-                    <div className="text-right">
-                      <p className="text-xs font-bold text-emerald-400 font-mono">+{alternative.savings.toFixed(4)} RLT</p>
-                      <p className="text-[9px] text-slate-500 uppercase tracking-wider">est savings</p>
-                    </div>
-                  ) : (
-                    <div className="text-right">
-                      <p className="text-xs font-bold text-slate-400 font-mono">{alternative.cost > 0 ? `${alternative.cost.toFixed(2)} RLT` : '—'}</p>
-                      <p className="text-[9px] text-slate-500 uppercase tracking-wider">est cost</p>
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
+              </tr>
+            </thead>
+            <tbody>
+              {made.map(r => (
+                <tr key={r} className={r === target ? 'outline outline-1 outline-purple-400/50 rounded-lg' : ''}>
+                  <td className={`rounded-lg px-2 py-2 ${TINT[r]}`}>
+                    <span className="flex items-center gap-2 font-semibold"><PartIcon part={part} rarity={r} size={24} />1 {RARITY_LABELS[r]}</span>
+                  </td>
+                  {from.map(f => RARITIES.indexOf(f) < RARITIES.indexOf(r)
+                    ? <td key={f} className={`rounded-lg px-2 py-2 text-center font-bold tabular-nums ${TINT[f]}`}>{one(f, r).toLocaleString()}</td>
+                    : <td key={f} />)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
-        {/* Column 2: Dashboard Results and Flow breakdown (60% desktop) */}
-        <div className="lg:col-span-7 space-y-6">
-
-          {/* Optimization Insight Alert Block */}
-          {arePricesMissing ? null : bestCraftChoice && bestCraftChoice.savings > 0 ? (
-            <motion.div
-              layoutId="optimization-alert"
-              className="p-4 rounded-2xl bg-emerald-950/20 border border-emerald-500/20 shadow-xl relative overflow-hidden"
-            >
-              <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-emerald-500" />
-              <div className="flex gap-3 items-start pl-1">
-                <Sparkles className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-sm font-bold text-emerald-400">Optimization Insight: Crafting saves money!</h4>
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    At current marketplace prices, crafting starting from <span className={`font-semibold uppercase ${RARITY_COLORS[bestCraftChoice.startingRarity]}`}>{RARITY_LABELS[bestCraftChoice.startingRarity]}</span> is your cheapest option.
-                  </p>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    You save <span className="text-emerald-400 font-mono font-bold">+{bestCraftChoice.savings.toFixed(4)} RLT</span> compared to purchasing the final target directly.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.div
-              layoutId="optimization-alert"
-              className="p-4 rounded-2xl bg-purple-950/20 border border-purple-500/20 shadow-xl relative overflow-hidden"
-            >
-              <div className="absolute top-0 bottom-0 left-0 w-1.5 bg-blue-500" />
-              <div className="flex gap-3 items-start pl-1">
-                <Info className="h-5 w-5 text-blue-400 shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-sm font-bold text-blue-400">Optimization Insight: Buy Directly from Marketplace</h4>
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    At current prices it is cheaper (or equal) to buy your target <span className={`${RARITY_COLORS[targetRarity]} font-semibold`}>{RARITY_LABELS[targetRarity]}</span> parts directly from the marketplace layout.
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Clean pathways list (No big blocky cards, just beautiful table lines) */}
-          <div className="bg-[#0c0814] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">Comparative Rarity Pathways</h3>
-                <p className="text-xs text-slate-400 mt-1">
-                  Compare total crafting pathways to buy {targetQty}× <span className={`${RARITY_COLORS[targetRarity]} font-semibold`}>{RARITY_LABELS[targetRarity]}</span> {PART_LABELS[selectedPart]} (Buy direct total: {(targetQty * (prices[selectedPart][targetRarity] || 0)).toFixed(4)} RLT)
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {pathsAnalysis.map(path => {
-                const isActive = activePathway === path.startingRarity
-                const isCheapest = path.totalCost > 0 && path.totalCost === minTotalCost
-                const isTargetDirectBuy = path.startingRarity === targetRarity
-
+        {/* back: your target and quantity, owned parts included */}
+        <div className={`${face} [transform:rotateY(180deg)]`}>
+          {head('Prices', `for ${qty.toLocaleString()} ${RARITY_LABELS[target]}`)}
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
+                <th className="py-1.5 pr-2 text-left font-semibold">Start from</th>
+                <th className="px-2 text-right font-semibold">Total</th>
+                <th className="px-2 text-right font-semibold">Owned</th>
+                <th className="px-2 text-right font-semibold">To buy</th>
+                <th className="px-2 text-right font-semibold">Parts cost</th>
+                <th className="px-2 text-right font-semibold">Merge fees</th>
+                <th className="px-2 text-right font-semibold">Total cost</th>
+                <th className="pl-2 text-right font-semibold">Saved</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map(p => {
+                const f = fresh.find(x => x.start === p.start)!
+                const own = p.start === target ? 0 : inv[partIdOf(part, p.start)] ?? 0
+                const save = direct.feasible && p.feasible && p.start !== target ? direct.total - p.total : null
                 return (
-                  <div
-                    key={path.startingRarity}
-                    onClick={() => {
-                      if (!isTargetDirectBuy) {
-                        setActivePathway(path.startingRarity)
-                      }
-                    }}
-                    className={`p-3.5 rounded-xl border cursor-pointer select-none transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                      isActive
-                        ? 'bg-purple-950/15 border-purple-500/40 shadow-inner ring-1 ring-purple-500/10'
-                        : 'bg-[#07050b]/60 border-slate-800 hover:border-slate-700/60 hover:bg-[#0e0a19]/30'
-                    } ${isCheapest ? 'ring-1 ring-emerald-500/20' : ''}`}
-                  >
-                    {/* Left stats */}
-                    <div className="flex items-center gap-3">
-                      <div className={`w-2.5 h-2.5 rounded-full ${
-                        path.startingRarity === 'common' ? 'bg-slate-500' :
-                        path.startingRarity === 'uncommon' ? 'bg-emerald-500' :
-                        path.startingRarity === 'rare' ? 'bg-blue-500' :
-                        path.startingRarity === 'epic' ? 'bg-purple-500' : 'bg-amber-500'
-                      }`} />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className={`text-xs font-bold uppercase tracking-wider leading-none ${RARITY_COLORS[path.startingRarity]}`}>
-                            {isTargetDirectBuy ? 'Direct Purchase (Target)' : `Draft from ${RARITY_LABELS[path.startingRarity]}`}
-                          </span>
-                          {isCheapest && (
-                            <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
-                              Best Path
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-400 mt-1">
-                          {isTargetDirectBuy ? (
-                            <span>Buy {targetQty}× directly from marketplace</span>
-                          ) : (
-                            <span>Needs <span className="font-mono text-white font-semibold">{path.partsNeed.toLocaleString()}</span>× {RARITY_LABELS[path.startingRarity]} components</span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Right costs and savings */}
-                    <div className="flex items-center justify-between sm:justify-end gap-6 border-t sm:border-t-0 border-slate-900 pt-2 sm:pt-0 shrink-0">
-                      <div className="text-left sm:text-right">
-                        <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Total Cost</span>
-                        <p className={`text-xs font-bold font-mono ${isCheapest ? 'text-emerald-400' : 'text-slate-300'}`}>
-                          {path.totalCost.toFixed(4)} RLT
-                        </p>
-                      </div>
-                      
-                      <div className="text-right w-20">
-                        <span className="text-[10px] text-slate-500 uppercase tracking-widest font-bold block">Profit/Save</span>
-                        {isTargetDirectBuy ? (
-                          <span className="text-xs text-slate-500 font-bold">—</span>
-                        ) : path.savings > 0 ? (
-                          <span className="text-xs text-emerald-400 font-bold font-mono">+{path.savings.toFixed(3)}</span>
-                        ) : (
-                          <span className="text-xs text-red-400 font-bold font-mono">{path.savings.toFixed(3)}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                  <tr key={p.start} className="h-[46px] border-b border-slate-800/60 last:border-0">
+                    <td className="pr-2 whitespace-nowrap"><span className="flex items-center gap-2"><PartIcon part={part} rarity={p.start} size={24} /><span className="text-slate-300">{RARITY_LABELS[p.start]}</span></span></td>
+                    <td className="px-2 text-right tabular-nums text-slate-200">{f.buy.toLocaleString()}</td>
+                    <td className="px-2 text-right tabular-nums text-slate-400">{own ? own.toLocaleString() : '—'}</td>
+                    <td className="px-2 text-right tabular-nums font-semibold text-white">{p.start === 'common' ? <span className="font-normal text-slate-600">—</span> : p.buy.toLocaleString()}</td>
+                    {p.feasible ? <>
+                      <td className="px-2 text-right tabular-nums text-slate-300">{rlt(p.partsCost)}</td>
+                      <td className="px-2 text-right tabular-nums text-slate-300">{rlt(p.fees)}</td>
+                      <td className="px-2 text-right"><span className="inline-flex items-center gap-1 tabular-nums font-bold text-white">{rlt(p.total)} <Rlt size={14} /></span></td>
+                      <td className={`pl-2 text-right tabular-nums ${save == null ? 'text-slate-600' : save > 1e-9 ? 'text-emerald-400' : 'text-slate-500'}`}>{save == null ? '—' : rlt(Math.max(0, save))}</td>
+                    </> : <td colSpan={4} className="text-right text-xs text-amber-300/90">{p.start === 'common' ? 'Commons aren\'t sold' : `Add the ${RARITY_LABELS[p.start]} price`}</td>}
+                  </tr>
                 )
               })}
-            </div>
-          </div>
-
-          {/* Interactive visual Assembly Workflow of the selected path recipe */}
-          <AnimatePresence mode="wait">
-            {activePathway && activePathway !== targetRarity && (
-              <motion.div
-                key={activePathway}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -15 }}
-                className="bg-[#0c0814] border border-slate-800/60 rounded-2xl p-6 shadow-xl space-y-5 relative overflow-hidden"
-              >
-                <div className="absolute top-0 left-0 right-0 h-[2px] bg-emerald-500/30" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-emerald-400" />
-                    <h3 className="text-xs font-bold text-white uppercase tracking-widest">
-                      Step-by-Step Craft Pathway Guide
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    Starts from {RARITY_LABELS[activePathway]} to {RARITY_LABELS[targetRarity]}
-                  </span>
-                </div>
-
-                {/* Vertical visual flowchart recipe steps */}
-                <div className="space-y-4 relative before:absolute before:top-2 before:bottom-2 before:left-[15px] before:w-[1px] before:bg-slate-800/80">
-                  
-                  {/* Step 0 Buy In */}
-                  {(() => {
-                    const startPathStats = computePathwayAnalysis(selectedPart, activePathway)
-                    return (
-                      <div className="flex items-start gap-4 relative">
-                        <div className="w-8 h-8 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0 z-10 text-white font-mono text-xs font-semibold">
-                          🛒
-                        </div>
-                        <div className="p-3 bg-slate-950/40 rounded-xl border border-slate-800/60 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-bold text-white uppercase tracking-wider">Purchase Raw Materials First</p>
-                            <p className="text-xs text-slate-400">
-                              Buy <span className="font-mono text-white font-bold">{startPathStats.partsNeed.toLocaleString()}</span>× <span className={`${RARITY_COLORS[activePathway]} font-semibold`}>{RARITY_LABELS[activePathway]}</span> {PART_LABELS[selectedPart]} components.
-                            </p>
-                          </div>
-                          <div className="text-left sm:text-right font-mono">
-                            <p className="text-xs text-slate-300 font-bold">{(startPathStats.partsCost).toFixed(4)} RLT</p>
-                            <p className="text-[9px] text-slate-500 font-sans uppercase">parts cost</p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })()}
-
-                  {/* Progressive Assembly Steps */}
-                  {getRecipeSteps(selectedPart, activePathway).map((step, idx) => {
-                    return (
-                      <div key={idx} className="flex items-start gap-4 relative">
-                        <div className="w-8 h-8 rounded-full bg-purple-950/40 border border-purple-500/30 flex items-center justify-center shrink-0 z-10 text-purple-400 font-mono text-xs font-bold">
-                          {idx + 1}
-                        </div>
-                        <div className="p-3 bg-slate-950/40 rounded-xl border border-slate-800/60 flex-1 space-y-2">
-                          
-                          {/* Visual conversion formula header */}
-                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-b border-slate-900/40 pb-2">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-[11px] font-mono font-bold text-slate-300">
-                                {step.inputQty.toLocaleString()}×
-                              </span>
-                              <span className={`text-[10px] font-bold uppercase tracking-wider ${RARITY_COLORS[step.fromRarity]}`}>
-                                {RARITY_LABELS[step.fromRarity]}
-                              </span>
-                              <ArrowRight className="h-3 w-3 text-slate-600" />
-                              <span className="text-[11px] font-mono font-bold text-white">
-                                {step.outputQty.toLocaleString()}×
-                              </span>
-                              <span className={`text-[10px] font-bold uppercase tracking-wider ${RARITY_COLORS[step.toRarity]}`}>
-                                {RARITY_LABELS[step.toRarity]}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Technical Merge Cost Breakdown */}
-                          <div className="grid grid-cols-2 gap-4 text-xs font-medium text-slate-400">
-                            <div>
-                              <p className="text-[9px] uppercase font-bold text-slate-500">Discounted Merge Fee/ea</p>
-                              <p className="font-mono text-slate-300 mt-0.5">{step.discountedMergeFee.toFixed(4)} RLT</p>
-                            </div>
-                            <div className="text-right">
-                              <p className="text-[9px] uppercase font-bold text-slate-500">Step Total Merge Cost</p>
-                              <p className="font-mono text-slate-300 mt-0.5">{step.totalStepFee.toFixed(4)} RLT</p>
-                            </div>
-                          </div>
-
-                        </div>
-                      </div>
-                    )
-                  })}
-
-                  {/* Summary Total Step */}
-                  {(() => {
-                    const finalPathStats = computePathwayAnalysis(selectedPart, activePathway)
-                    return (
-                      <div className="flex items-start gap-4 relative">
-                        <div className="w-8 h-8 rounded-full bg-emerald-950/30 border border-emerald-500/20 flex items-center justify-center shrink-0 z-10 text-emerald-400 font-mono text-xs">
-                          🏆
-                        </div>
-                        <div className="p-4 bg-emerald-950/10 border border-emerald-800/30 rounded-2xl flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                          <div className="space-y-0.5">
-                            <h4 className="text-xs font-bold text-white uppercase tracking-wider">Final Goal Achieved</h4>
-                            <p className="text-xs text-slate-400">
-                              Completed {targetQty}× <span className={`font-semibold uppercase ${RARITY_COLORS[targetRarity]}`}>{RARITY_LABELS[targetRarity]}</span> components.
-                            </p>
-                          </div>
-                          
-                          <div className="space-y-1 text-left sm:text-right shrink-0">
-                            <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">Summing Route Total</p>
-                            <p className="text-lg font-mono font-bold text-white">{finalPathStats.totalCost.toFixed(4)} RLT</p>
-                            <p className="text-[10.5px] text-slate-400">
-                              Direct Buy total: <span className="font-mono text-slate-400">{(finalPathStats.directBuyTotalCost).toFixed(4)} RLT</span>
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })()}
-
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
+            </tbody>
+          </table>
+          <p className="mt-2 text-[11px] text-slate-500">Each row buys only at that rarity. Total: parts of that rarity it takes; owned parts on the way are used first. The best way above can mix rarities, so it can be cheaper than every row.</p>
         </div>
-
       </div>
+    </div>
+  )
+}
 
+/** the cheapest way: what to use and buy (it can mix rarities), then parts, merge fees, total and what it saves */
+function BestWay({ best, direct, part, target, qty }: { best: BestPlan | null; direct: PartPlan; part: PartType; target: PartRarity; qty: number }) {
+  const save = best && direct.feasible ? direct.total - best.total : null
+  const list = (m: Partial<Record<PartRarity, number>>) => RARITIES.filter(r => (m[r] ?? 0) > 0).map(r => [r, m[r]!] as const)
+  const used = best ? list(best.used) : [], bought = best ? list(best.buy) : [], crafted = best ? list(best.crafted) : []
+  const onlyBuysTarget = bought.length === 1 && bought[0][0] === target && !crafted.length
+  const stat = (label: string, value: string, bold = false, cls = 'text-slate-200') => (
+    <div>
+      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className={`flex items-center gap-1 text-base tabular-nums ${bold ? 'font-bold text-white' : cls}`}>{value} <Rlt size={16} /></p>
+    </div>
+  )
+  return (
+    <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Sparkles className="h-4 w-4 text-emerald-300" />
+        <h3 className="text-sm font-bold text-white">Best way to get {qty.toLocaleString()} more</h3>
+        <PartIcon part={part} rarity={target} size={24} />
+      </div>
+      {!best ? (
+        <p className="text-sm text-amber-300">Add prices (or the parts you own) to work out the best way.</p>
+      ) : <>
+        <ul className="space-y-1.5">
+          {used.map(([r, n]) => (
+            <li key={`own-${r}`} className="flex items-center gap-2 text-sm text-slate-200">
+              <Check className="h-4 w-4 text-emerald-400" />Use <b className="tabular-nums text-white">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={22} />you own
+            </li>
+          ))}
+          {bought.map(([r, n]) => (
+            <li key={`buy-${r}`} className="flex items-center gap-2 text-sm text-slate-200">
+              <ShoppingCart className="h-4 w-4 text-sky-300" />Buy <b className="tabular-nums text-white">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={22} />
+            </li>
+          ))}
+          {crafted.length > 0 && (
+            <li className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+              <Sparkles className="h-4 w-4 text-purple-300" />and merge up into
+              {crafted.map(([r, n], i) => (
+                <span key={r} className="inline-flex items-center gap-1">{i > 0 && <span className="text-slate-600">·</span>}<b className="tabular-nums text-slate-200">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={20} /></span>
+              ))}
+            </li>
+          )}
+          {!bought.length && !crafted.length && <li className="text-sm text-emerald-300">You already have enough.</li>}
+        </ul>
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/10 pt-3">
+          {stat('Parts cost', rlt(best.partsCost))}
+          {stat('Merge fees', rlt(best.fees))}
+          {stat('Total', rlt(best.total), true)}
+          {save != null && !onlyBuysTarget && stat('Saved vs buying', rlt(Math.max(0, save)), false, save > 1e-9 ? 'text-emerald-400' : 'text-slate-400')}
+        </div>
+      </>}
     </div>
   )
 }

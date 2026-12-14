@@ -8,7 +8,8 @@ import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { useSets } from '../hooks/useSets'
 import { formatHashrate } from '../lib/utils'
-import { parseSets, levelRewardText, setPreviewUrl, setRewardFor } from '../lib/rcSets'
+import { parseSets, levelRewardText, setPreviewUrl, setRewardFor, type SetLevel } from '../lib/rcSets'
+import { ImportPreview, diff, type PreviewItem } from './ImportPreview'
 
 /** Admin: sets in RollerCoin's format, imported from the sets/list response. */
 export function SetsTab() {
@@ -25,10 +26,29 @@ export function SetsTab() {
     if (!text.trim()) return null
     try { return { ok: parseSets(text) } } catch (e: any) { return { err: e.message as string } }
   }, [text])
-  const existing = useMemo(() => new Set(sets.map(s => s.id)), [sets])
-  const plan = parsed && 'ok' in parsed && parsed.ok
-    ? { rows: parsed.ok.rows, adds: parsed.ok.rows.filter(r => !existing.has(r.id)).length, skipped: parsed.ok.skipped }
-    : null
+  const existing = useMemo(() => new Map(sets.map(s => [s.id, s])), [sets])
+  // preview: new sets, and existing ones whose name or levels change
+  const plan = useMemo(() => {
+    if (!parsed || !('ok' in parsed) || !parsed.ok) return null
+    const levelText = (levels: SetLevel[]) => levels.map(l => `${l.condition_amount}: ${levelRewardText(l, formatHashrate)}`).join(' · ')
+    const key = (levels: SetLevel[]) => JSON.stringify(levels.map(l => [l.level, l.condition_type, l.condition_amount, l.bonus_power, l.percent_power]))
+    const added: PreviewItem[] = [], changed: PreviewItem[] = []
+    const rows: typeof parsed.ok.rows = []
+    for (const r of parsed.ok.rows) {
+      const old = existing.get(r.id)
+      if (!old) {
+        added.push({ key: r.id, title: r.name, image: setPreviewUrl(r.id), pixel: true, lines: [`${r.levels.length} level${r.levels.length === 1 ? '' : 's'}`, levelText(r.levels)] })
+        rows.push(r); continue
+      }
+      const oldLevels = (old.levels ?? []) as SetLevel[]
+      const lines = [
+        old.name !== r.name && diff('Name', old.name, r.name),
+        key(oldLevels) !== key(r.levels) && diff('Levels', levelText(oldLevels), levelText(r.levels)),
+      ].filter(Boolean)
+      if (lines.length) { changed.push({ key: r.id, title: r.name, image: setPreviewUrl(r.id), pixel: true, lines }); rows.push(r) }
+    }
+    return { rows, total: parsed.ok.rows.length, adds: added.length, added, changed, skipped: parsed.ok.skipped }
+  }, [parsed, existing])
 
   const runImport = async () => {
     if (!plan || plan.rows.length === 0) return
@@ -41,7 +61,7 @@ export function SetsTab() {
         changes: { added: plan.adds, updated: plan.rows.length - plan.adds }, changed_by: user?.email,
       }).catch(err => console.error('Error logging import to change_history:', err))
       pushTableToSheets('sets').catch(err => console.error('[SHEETS] Background push failed for sets:', err))
-      setDone(`Imported ${plan.rows.length} sets (${plan.adds} new, ${plan.rows.length - plan.adds} updated).`)
+      setDone(`Saved ${plan.adds} new and ${plan.rows.length - plan.adds} updated sets.`)
       setText('')
       refetch()
     } catch (e: any) {
@@ -80,11 +100,7 @@ export function SetsTab() {
         </div>
         <p className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-          <span>
-            Logged in on rollercoin.com, open <b>Storage → Sets</b>, press <b>F12 → Network → Fetch/XHR</b>, filter <b>sets/list</b>,
-            refresh, and copy the <b>Response</b> (raise <code>limit</code> in the URL if there are more than 24 sets).
-            Only copy the Response, never the request headers.
-          </span>
+          <span><b>Storage → Sets</b>: <code>sets/list</code></span>
         </p>
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
@@ -92,16 +108,15 @@ export function SetsTab() {
           className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
         />
         <div className="mt-3 flex items-center gap-3 flex-wrap">
-          <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>Import sets</Button>
-          {plan && (
-            <span className="text-xs text-slate-400">
-              {plan.rows.length} sets found · {plan.adds} new · {plan.rows.length - plan.adds} to update{plan.skipped ? ` · ${plan.skipped} skipped` : ''}
-            </span>
-          )}
+          <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>
+            {plan && plan.rows.length ? `Add ${plan.adds} new${plan.rows.length > plan.adds ? ` · update ${plan.rows.length - plan.adds}` : ''}` : 'Import sets'}
+          </Button>
+          {plan && <span className="text-xs text-slate-400">{plan.total} sets in this paste{plan.skipped ? ` · ${plan.skipped} skipped` : ''}</span>}
           {parsed && 'err' in parsed && <span className="text-xs text-amber-300 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{parsed.err}</span>}
           {done && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5" />{done}</span>}
           {error && <span className="text-xs text-red-400 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{error}</span>}
         </div>
+        {plan && <ImportPreview added={plan.added} changed={plan.changed} unchanged={plan.total - plan.rows.length} noun="sets" />}
       </Card>
 
       {/* List */}

@@ -1,0 +1,35 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { createServiceSupabase } from './_supabase.js'
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store')
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
+
+  try {
+    const supabase = createServiceSupabase()
+    const { data, error } = await supabase
+      .from('change_history')
+      .select('id, created_at, action, changes')
+      .eq('table_name', 'block_rewards')
+      .in('action', ['daily_sync', 'daily_sync_partial', 'live_upload'])
+      .eq('record_id', 'all_leagues')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (error) throw new Error(`Could not read the latest block reward report: ${error.message}`)
+    const changes = Array.isArray(data?.changes?.reward_changes) ? data.changes.reward_changes : []
+    const sheetPushErrors = Array.isArray(data?.changes?.sheet_push_errors) ? data.changes.sheet_push_errors : []
+    const failedLeagues = Array.isArray(data?.changes?.failed_leagues) ? data.changes.failed_leagues : []
+    return res.status(200).json({
+      update: data ? {
+        id: data.id, syncedAt: data.created_at, source: data.action === 'live_upload' ? 'live' : 'daily',
+        changes, sheetPushErrors, failedLeagues,
+      } : null,
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown lookup error'
+    console.error('Block reward report lookup failed:', message)
+    return res.status(500).json({ error: 'Could not load the latest block reward report.' })
+  }
+}

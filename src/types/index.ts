@@ -1,5 +1,5 @@
 // ============================================
-// RollerCoin Toolkit — TypeScript Types
+// RollerToolkit — TypeScript Types
 // ============================================
 
 // ── Auth ──────────────────────────────────────
@@ -41,6 +41,16 @@ export interface RarityData {
     market_id: string | null
 }
 
+/** a merge recipe exactly as RollerCoin gives it (the key in MergeRecipes is the result's rarity) */
+export interface MergeRecipe {
+    result_id: string                    // the miner you craft (RollerCoin miner_id)
+    miners: { id: string; count: number }[] // the miner(s) it needs
+    parts: { id: string; count: number }[]  // the part(s) it needs: some recipes need 2 or 3 kinds (see PART_IDS)
+    currency: string; price: number       // price in whole coins, as RollerCoin shows it (40 = 40 RLT)
+    other?: string                        // any other kind of required item, "type:id:count|…" (normally none)
+}
+export type MergeRecipes = Partial<Record<'uncommon' | 'rare' | 'epic' | 'legendary' | 'unreal', MergeRecipe>>
+
 export interface Miner {
     id: string
     name: string
@@ -49,6 +59,8 @@ export interface Miner {
     tags: string[]
     sellable: boolean
     set_id: string | null
+    /** rarities that count for the set (some sets only include e.g. the Legendary and Unreal versions); null = every rarity */
+    set_rarities: string[] | null
     set?: MinerSet | null
 
     common: RarityData
@@ -58,6 +70,8 @@ export interface Miner {
     legendary: RarityData
     unreal: RarityData
     legacy: RarityData
+
+    recipes: MergeRecipes
 
     created_at: string
     updated_at: string
@@ -73,6 +87,8 @@ export interface MinerRow {
     tags: string[]
     sellable: boolean
     set_id: string | null
+    set_rarities?: string[] | null
+    sort_order?: number | null
 
     common_power: number | null
     common_bonus: number | null
@@ -102,6 +118,8 @@ export interface MinerRow {
     legacy_bonus: number | null
     legacy_market_id: string | null
 
+    recipes?: MergeRecipes | null
+
     created_at: string
     updated_at: string
     deleted_at: string | null
@@ -116,6 +134,7 @@ export interface Rack {
     bonus: number               // rack bonus % x100 (50 = 0.5%), on the miners placed on it
     set_id: string | null       // the set this rack belongs to
     released_at: string | null  // release date (YYYY-MM-DD)
+    sellable?: boolean | null   // can be sold on the marketplace (null = not known)
     set?: Pick<MinerSet, 'id' | 'name'> | null
     created_at: string
     updated_at: string

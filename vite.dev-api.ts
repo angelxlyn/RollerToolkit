@@ -7,7 +7,7 @@ import { loadEnv, type Plugin, type ViteDevServer } from 'vite'
  * Runs the Vercel functions in /api during `npm run dev`, so features like
  * "fetch by RollerCoin name" work locally before deploying.
  *
- * /api/rc/user?username=x  →  default export of api/rc/user.ts, called with
+ * /api/rollercoin/user?username=x  →  default export of api/rollercoin/user.ts, called with
  * a small Vercel-style req/res (req.query, req.body, res.status().json()).
  * Dev server only: the live site still uses Vercel's real functions.
  */

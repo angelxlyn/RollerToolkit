@@ -1,60 +1,168 @@
-import { useEffect, useState } from 'react'
-import { Sparkles, X, Lock } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { serverNow, syncServerTime } from '../lib/serverTime'
+import { Sparkles, X, Pin, PinOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { rewardText, type BonusQuest } from '../lib/rcQuests'
+import { rewardText, rewardParts, questTitle, type BonusQuest, type QuestReward } from '../lib/rcQuests'
+import { LOCAL_ADMIN, localRows } from '../lib/localAdmin'
+import { useWidgetDrag, iconAbove } from './useWidgetDrag'
+import { usePopupPlace } from './usePopupPlace'
+import { useIconSize, useShowIcons } from './prefs'
+import { useWidgetOpen } from './widgets'
 
-const LS_HIDDEN = 'roller_toolkit_bonus_quest_hidden' // end_date the player closed
+// icon: src/assets/desktop-icons/bonus_quest.png (or .webp/.svg/.gif); falls back to a drawn icon
+const questIcon = Object.values(import.meta.glob('../assets/desktop-icons/bonus_quest.{png,webp,svg,gif}', { eager: true, import: 'default' }))[0] as string | undefined
+
+// reward icons: src/assets/rewards/<name>, named after the coin (rlt, rst, twt), the reward type
+// (season_xp, power, battery, speed_up_item) or an item's id; coins also fall back to assets/coins
+const byName = (files: Record<string, string>) => Object.fromEntries(Object.entries(files).map(([path, url]) => [path.split('/').pop()!.replace(/\.\w+$/, '').toLowerCase(), url]))
+const REWARD_ICONS = byName(import.meta.glob('../assets/rewards/*.{png,webp,svg,gif}', { eager: true, import: 'default' }) as Record<string, string>)
+const COIN_ICONS = byName(import.meta.glob('../assets/coins/*.{png,webp,svg,gif}', { eager: true, import: 'default' }) as Record<string, string>)
+function rewardIcon(r: QuestReward): string | undefined {
+  if (r.type === 'money') { const c = rewardParts(r).name.toLowerCase(); return REWARD_ICONS[c] ?? COIN_ICONS[c] }
+  return REWARD_ICONS[r.type.toLowerCase()] ?? (r.item_id ? REWARD_ICONS[r.item_id.toLowerCase()] : undefined)
+}
+
+const LS_PINNED = 'rollertoolkit_bonus_quest_pinned'
 
 const left = (ms: number) => {
   const m = Math.max(0, Math.floor(ms / 60000))
   const h = Math.floor(m / 60)
   return h ? `${h}h ${m % 60}m` : `${m}m`
 }
+const CARD_W = 256, CARD_H = 130
 
-/** Desktop widget: today's hidden bonus quest (same for every player), until the daily reset. */
+/**
+ * Desktop widget: today's hidden bonus quest (same for every player), until the daily reset.
+ * Like the Goal: an icon you can drag; click it for the quest card, or pin the card to keep it on
+ * the desktop. Closing or unpinning only turns it back into the icon, so it can't get lost.
+ */
 export function BonusQuestWidget() {
   const [quest, setQuest] = useState<{ end_date: string; bonus: BonusQuest } | null>(null)
-  const [now, setNow] = useState(Date.now())
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(LS_HIDDEN) } catch { return null } })
+  const [loaded, setLoaded] = useState(false)
+  const [now, setNow] = useState(serverNow())
+  const [open, setOpen] = useState(false)
+  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
+  const showIcons = useShowIcons()
+  const [flash, setFlash] = useState(false)
+  const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
+  // pinned by default, so the quest shows on the desktop the way it always has
+  const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem(LS_PINNED) !== '0' } catch { return true } })
+  const setPinned = (v: boolean) => {
+    // pin where it is now: the card takes the open popup's spot; unpinning puts the icon just above the card's right end (where it was)
+    if (v) {
+      const r = cardRef.current?.getBoundingClientRect()
+      card.moveTo(r ? { x: r.left, y: r.top } : { x: icon.pos.x + BTN_W - CARD_W, y: icon.pos.y })
+    } else icon.moveTo({ x: card.pos.x + CARD_W - BTN_W, y: iconAbove(card.pos.y, BTN_H) })
+    setPinnedState(v); setOpen(false)
+    try { localStorage.setItem(LS_PINNED, v ? '1' : '0') } catch { /* ignore */ }
+  }
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  // icon top right; the pinned card where the old fixed card was
+  const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o))
+  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }))
+  useWidgetOpen('bonus_quest', () => { if (pinned) flashCard(); else setOpen(true) })
+  const popupStyle = usePopupPlace(open && !pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, CARD_W, cardRef)
 
   useEffect(() => {
     let alive = true
+    syncServerTime().then(() => alive && setNow(serverNow()))
+    const t = setInterval(() => setNow(serverNow()), 30_000)
+    if (LOCAL_ADMIN) {
+      const pick = () => {
+        setQuest(localRows<any>('daily_bonus_quests').filter(q => new Date(q.end_date).getTime() > serverNow())
+          .sort((a, b) => a.end_date.localeCompare(b.end_date))[0] ?? null)
+        setLoaded(true)
+      }
+      pick()
+      window.addEventListener('rt-local-db', pick)
+      return () => { alive = false; clearInterval(t); window.removeEventListener('rt-local-db', pick) }
+    }
     supabase.from('daily_bonus_quests').select('end_date, bonus')
       .gt('end_date', new Date().toISOString()).order('end_date', { ascending: true }).limit(1).maybeSingle()
-      .then(({ data }) => { if (alive) setQuest((data as any) ?? null) }, () => {})
-    const t = setInterval(() => setNow(Date.now()), 30_000)
+      .then(({ data }) => { if (alive) { setQuest((data as any) ?? null); setLoaded(true) } }, () => { if (alive) setLoaded(true) })
     return () => { alive = false; clearInterval(t) }
   }, [])
 
-  if (!quest) return null
-  const ends = new Date(quest.end_date).getTime()
-  if (ends <= now || hidden === quest.end_date) return null
-  const close = () => { setHidden(quest.end_date); try { localStorage.setItem(LS_HIDDEN, quest.end_date) } catch { /* ignore */ } }
+  // close the popup card on Escape / click away (a pinned card stays)
+  useEffect(() => {
+    if (!open || pinned) return
+    const onDown = (e: PointerEvent) => { if (!cardRef.current?.contains(e.target as Node) && !(e.target as HTMLElement).closest('[data-quest-icon]')) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey) }
+  }, [open, pinned])
 
-  return (
-    <div
-      data-desktop-widget
-      className="w-64 rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/85 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text"
-    >
-      <div className="flex items-center gap-2 mb-1.5">
-        <Sparkles className="h-4 w-4 text-fuchsia-300" />
-        <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Bonus quest</p>
-        <button type="button" onClick={close} title="Hide until tomorrow" className="ml-auto p-0.5 rounded text-slate-400 hover:text-white">
+  if (!loaded) return null
+  const ends = quest ? new Date(quest.end_date).getTime() : 0
+  const live = quest && ends > now ? quest : null
+
+  const header = (
+    <div className="flex items-center gap-2 mb-1.5">
+      {questIcon ? <img src={questIcon} alt="" className="h-4 w-4 object-contain" /> : <Sparkles className="h-4 w-4 text-fuchsia-300" />}
+      <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Bonus Quest</p>
+      <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'}
+        className="ml-auto p-0.5 rounded text-slate-400 hover:text-white">
+        {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+      </button>
+      {!pinned && (
+        <button type="button" data-no-drag onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
           <X className="h-3.5 w-3.5" />
         </button>
-      </div>
-      <p className="text-sm font-semibold text-white leading-snug">{quest.bonus.title}</p>
-      <div className="mt-1.5 flex flex-wrap gap-1">
-        {quest.bonus.rewards.map((r, i) => (
-          <span key={i} className="text-[11px] px-1.5 py-0.5 rounded-md bg-white/10 text-slate-100">{rewardText(r)}</span>
-        ))}
-      </div>
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-        {quest.bonus.unlock_after
-          ? <span className="flex items-center gap-1"><Lock className="h-3 w-3" />After {quest.bonus.unlock_after} daily quests</span>
-          : <span />}
-        <span>Resets in {left(ends - now)}</span>
-      </div>
+      )}
     </div>
+  )
+  const body = live ? (
+    <>
+      <p className="text-sm font-semibold text-white leading-snug">{questTitle(live.bonus)}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {live.bonus.rewards.map((r, i) => {
+          const src = rewardIcon(r)
+          return src ? (
+            <span key={i} title={rewardText(r)} className="inline-flex items-center gap-1.5 text-sm font-semibold px-2 py-1 rounded-lg bg-white/10 text-white">
+              <img src={src} alt={rewardParts(r).name} className="h-6 w-6 object-contain" />{rewardParts(r).amount}
+            </span>
+          ) : <span key={i} className="text-sm px-2 py-1 rounded-lg bg-white/10 text-slate-100">{rewardText(r)}</span>
+        })}
+        <span className="ml-auto flex flex-col items-end text-[11px] leading-tight text-slate-400 whitespace-nowrap" title="Until the daily reset"><span>Resets in</span><span className="text-slate-200 font-semibold">{left(ends - now)}</span></span>
+      </div>
+    </>
+  ) : <p className="text-sm text-slate-400">Today's bonus quest isn't posted yet. Check back later.</p>
+  const cardCls = 'rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
+
+  if (pinned) {
+    return (
+      <div ref={cardRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: CARD_W }}
+        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+        {header}
+        <div data-no-drag className="cursor-auto">{body}</div>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <button
+        type="button" data-desktop-widget data-quest-icon {...icon.handlers}
+        title="Bonus quest (drag to move)" aria-label="Bonus quest"
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
+        style={{ left: icon.pos.x, top: icon.pos.y, width: BTN_W }}
+        className={`absolute z-10 ${showIcons ? '' : 'invisible pointer-events-none'} flex flex-col items-center gap-1 rounded-lg px-1 pt-1.5 pb-1 touch-none select-none cursor-grab active:cursor-grabbing hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 transition-colors`}
+      >
+        {questIcon
+          ? <img src={questIcon} alt="" draggable={false} style={{ width: ICON, height: ICON }} className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]" />
+          : <span style={{ width: ICON, height: ICON }} className="flex items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-500 to-purple-700 shadow-[0_3px_6px_rgba(0,0,0,0.5)]"><Sparkles className="h-8 w-8 text-white" /></span>}
+        <span style={{ fontSize: LABEL }} className="leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)]">
+          Bonus quest
+        </span>
+      </button>
+      {open && (
+        <div ref={cardRef} data-desktop-widget style={popupStyle} className={`absolute z-[15] ${cardCls}`}>
+          {header}
+          {body}
+        </div>
+      )}
+    </>
   )
 }

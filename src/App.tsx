@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth }      from './context/AuthContext'
 import { PageLoader }   from './components/ui/Spinner'
+import { LOCAL_ADMIN }  from './lib/localAdmin'
 
 const Desktop            = lazy(() => import('./desktop/Desktop'))
 const AdminLogin         = lazy(() => import('./admin/AdminLogin'))
@@ -13,6 +14,9 @@ const AdminDashboard     = lazy(() => import('./admin/AdminDashboard'))
 // Only redirects AFTER auth state is confirmed
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { user, isAllowed, loading } = useAuth()
+
+  // dev server on localhost, before Supabase is set up: no sign-in needed
+  if (LOCAL_ADMIN) return <>{children}</>
 
   // Still checking auth — don't redirect yet
   if (loading) return <PageLoader label="Checking access..." />

@@ -1,6 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './supabaseClient.js'
+import { sheetToMiners, sheetToRecipes, findTab } from './_miners.js'
+
+const LEAGUE_ORDER = [
+  'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III',
+  'GOLD I', 'GOLD II', 'GOLD III', 'PLATINUM I', 'PLATINUM II', 'PLATINUM III',
+  'DIAMOND I', 'DIAMOND II', 'DIAMOND III', 'TITAN I', 'TITAN II', 'TITAN III',
+  'EMERALD I', 'EMERALD II', 'EMERALD III', 'LEGEND',
+]
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
@@ -45,110 +53,71 @@ async function getSheetId(supabase: any, tableName: string): Promise<string> {
 }
 
 // ── Sync miners ───────────────────────────────
-async function syncMiners(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: sheetId,
-    range: `${sheetTitle}!A:AB`,
-  })
-  const rows: string[][] = res.data.values ?? []
-  if (rows.length < 2) return { count: 0 }
+// The "miners" spreadsheet has two tabs in RollerCoin's format (see _miners.ts).
+async function syncMiners(supabase: any, sheets: any, sheetId: string) {
+  const basicTab = await findTab(sheets, sheetId, ['basic', 'miners_basic'])
+  const mergeTab = await findTab(sheets, sheetId, ['merge', 'miners_merge'])
+  if (!basicTab && !mergeTab) throw new Error('The miners spreadsheet needs a "basic" tab and/or a "merge" tab.')
+  const read = async (tab: string | null) => tab
+    ? ((await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'${tab}'!A:Z` })).data.values ?? []) as string[][]
+    : []
+  const [basic, merge] = await Promise.all([read(basicTab), read(mergeTab)])
 
-  const header = rows[0]
-  const data   = rows.slice(1)
-
-  // Fetch valid set IDs to safeguard against foreign key violations
   const { data: setRows } = await supabase.from('sets').select('id')
-  const validSetIds = new Set((setRows ?? []).map((s: any) => s.id))
+  const validSetIds = new Set<string>((setRows ?? []).map((s: any) => s.id))
+  const { rows } = sheetToMiners(basic, merge, validSetIds)
+  if (!rows.length) return { count: 0 }
 
-  const upserts = data.filter(r => r[0]).map(row => {
-    const get = (col: string) => {
-      const idx = header.findIndex(h => h.trim().toLowerCase() === col.toLowerCase())
-      return idx >= 0 ? (row[idx] ?? '').trim() : ''
-    }
-    const getNum = (col: string) => {
-      const v = get(col)
-      return v === '' ? null : parseFloat(v.replace(/,/g, ''))
-    }
-    const getInt = (col: string) => {
-      const v = getNum(col)
-      return v === null ? null : Math.round(v)
-    }
-
-    let parsedSetId = get('Set') ? get('Set').toLowerCase().replace(/[^a-z0-9]+/g, '_') : null
-    if (parsedSetId === 'asgardian' && !validSetIds.has('asgardian') && validSetIds.has('asguardian')) {
-      parsedSetId = 'asguardian'
-    }
-    if (parsedSetId && !validSetIds.has(parsedSetId)) {
-      parsedSetId = null
-    }
-
-    return {
-      id:       get('Image ID') || get('image id'),
-      name:     get('Miner'),
-      cell:     parseInt(get('Cell') || '1') || 1,
-      description: get('Description'),
-      tags:     get('Tags') ? get('Tags').split(',').map((t: string) => t.trim()).filter(Boolean) : [],
-      sellable: get('Sellable').toLowerCase() !== 'false',
-      set_id:   parsedSetId,
-
-      common_power:     getInt('Common Power'),
-      common_bonus:     getNum('Common Bonus'),
-      common_market_id: get('Common Market ID') || null,
-
-      uncommon_power:     getInt('Uncommon Power'),
-      uncommon_bonus:     getNum('Uncommon Bonus'),
-      uncommon_market_id: get('Uncommon Market ID') || null,
-
-      rare_power:     getInt('Rare Power'),
-      rare_bonus:     getNum('Rare Bonus'),
-      rare_market_id: get('Rare Market ID') || null,
-
-      epic_power:     getInt('Epic Power'),
-      epic_bonus:     getNum('Epic Bonus'),
-      epic_market_id: get('Epic Market ID') || null,
-
-      legendary_power:     getInt('Legendary Power'),
-      legendary_bonus:     getNum('Legendary Bonus'),
-      legendary_market_id: get('Legendary Market ID') || null,
-
-      unreal_power:     getInt('Unreal Power'),
-      unreal_bonus:     getNum('Unreal Bonus'),
-      unreal_market_id: get('Unreal Market ID') || null,
-
-      legacy_power:     getInt('Legacy Power'),
-      legacy_bonus:     getNum('Legacy Bonus'),
-      legacy_market_id: get('Legacy Market ID') || null,
-
-      updated_at: new Date().toISOString(),
-    }
-  })
-
-  // Deduplicate upserts by id to avoid ON CONFLICT duplicate row error
-  const uniqueUpsertsMap = new Map<string, any>()
-  for (const item of upserts) {
-    if (item.id) {
-      uniqueUpsertsMap.set(item.id, item)
-    }
+  // upsert in chunks (a few thousand rows)
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from('miners').upsert(rows.slice(i, i + 500), { onConflict: 'id' })
+    if (error) throw new Error(`Miners upsert failed: ${error.message}`)
   }
-  const uniqueUpserts = Array.from(uniqueUpsertsMap.values())
+  return { count: rows.length }
+}
 
-  const { error } = await supabase.from('miners').upsert(uniqueUpserts, { onConflict: 'id' })
-  if (error) throw new Error(`Miners upsert failed: ${error.message}`)
-  return { count: uniqueUpserts.length }
+// ── Sync merges (miner merge recipes) ─────────
+// Its own spreadsheet; the "recipes" tab (or the first tab). Updates only each miner's recipes.
+async function syncMerges(supabase: any, sheets: any, sheetId: string) {
+  const tab = await findTab(sheets, sheetId, ['recipes', 'merges', 'merge_recipes'])
+    ?? (await sheets.spreadsheets.get({ spreadsheetId: sheetId })).data.sheets?.[0]?.properties?.title
+  if (!tab) throw new Error('The merges spreadsheet has no tabs.')
+  const sheet = ((await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'${tab}'!A:Z` })).data.values ?? []) as string[][]
+  if (sheet.length < 2) throw new Error(`The "${tab}" tab is empty.`)
+
+  // the miners already in the database, to match recipes to (sync miners first)
+  const cols = ['id', 'name', ...['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'].map(r => `${r}_market_id`)].join(',')
+  const miners: any[] = []
+  for (let page = 0; ; page++) {
+    const { data, error } = await supabase.from('miners').select(cols).range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    miners.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
+  if (!miners.length) throw new Error('No miners in the database yet: sync miners first.')
+
+  const { rows, matched, unmatched, skippedIds } = sheetToRecipes(sheet, miners)
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from('miners').upsert(rows.slice(i, i + 500), { onConflict: 'id' })
+    if (error) throw new Error(`Recipes update failed: ${error.message}`)
+  }
+  return { count: matched, unmatched, skippedIds: skippedIds.slice(0, 50) }
 }
 
 // ── Sync racks ────────────────────────────────
-// Racks sheet: rack_id | name | cells | bonus | set_id  (optional: date)
+// Racks sheet: rack_id | name | cells | bonus | set_id | sellable  (optional: date)
 // The sheet shows the bonus as in the game (0.5 = 0.5%); the database keeps RollerCoin's x100 (50).
 async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
-    range: `${sheetTitle}!A:F`,
+    range: `${sheetTitle}!A:H`,
   })
   const rows: string[][] = res.data.values ?? []
   if (rows.length < 2) return { count: 0 }
 
   const header = rows[0].map(h => h.trim().toLowerCase())
+  // TRUE / FALSE (or yes / no, 1 / 0); empty = not known
+  const sell = (row: string[]) => { const v = col(row, 'sellable').toLowerCase(); return /^(true|yes|y|1)$/.test(v) ? true : /^(false|no|n|0)$/.test(v) ? false : null }
   const col = (row: string[], name: string) => { const i = header.indexOf(name); return i >= 0 ? (row[i] ?? '').trim() : '' }
   const num = (row: string[], name: string, fallback: number) => { const v = col(row, name).replace(/,/g, ''); return v === '' ? fallback : Number(v) || fallback }
   // percent column: header "bonus (%)", "bonus %" or "bonus"; value "0.5" or "0.5%"
@@ -173,6 +142,8 @@ async function syncRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
       cells: num(row, 'cells', 8),
       bonus: Math.round(pct(row, 'bonus') * 100),
       set_id: setId && validSetIds.has(setId) ? setId : null,
+      // only when the sheet has a sellable column; otherwise keep what's in the database
+      ...(header.includes('sellable') ? { sellable: sell(row) } : {}),
       // only when the sheet has a date column; otherwise keep the dates already in the database
       ...(header.includes('date') ? { released_at: /^\d{4}-\d{2}-\d{2}/.test(col(row, 'date')) ? col(row, 'date').slice(0, 10) : null } : {}),
       updated_at: new Date().toISOString(),
@@ -244,15 +215,9 @@ async function syncBlockRewards(supabase: any, sheets: any, sheetId: string, she
   const header = rows[0]
   const data   = rows.slice(1)
 
-  const leagues = [
-    'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III',
-    'GOLD I', 'GOLD II', 'GOLD III', 'PLATINUM I', 'PLATINUM II', 'PLATINUM III',
-    'DIAMOND I', 'DIAMOND II', 'DIAMOND III'
-  ]
-
   const upserts = data.filter(r => r[0]).map(row => {
     const league = row[0].trim().toUpperCase()
-    const league_order = leagues.indexOf(league) + 1
+    const league_order = LEAGUE_ORDER.indexOf(league) + 1
 
     const getNum = (col: string) => {
       const idx = header.findIndex(h => h.trim().toUpperCase() === col.toUpperCase())
@@ -307,15 +272,9 @@ async function syncBlockTimes(supabase: any, sheets: any, sheetId: string, sheet
   const header = rows[0]
   const data   = rows.slice(1)
 
-  const leagues = [
-    'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III',
-    'GOLD I', 'GOLD II', 'GOLD III', 'PLATINUM I', 'PLATINUM II', 'PLATINUM III',
-    'DIAMOND I', 'DIAMOND II', 'DIAMOND III'
-  ]
-
   const upserts = data.filter(r => r[0]).map(row => {
     const league = row[0].trim().toUpperCase()
-    const league_order = leagues.indexOf(league) + 1
+    const league_order = LEAGUE_ORDER.indexOf(league) + 1
 
     const getInt = (col: string) => {
       const idx = header.findIndex(h => h.trim().toUpperCase() === col.toUpperCase())
@@ -381,10 +340,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const sheetTitle = await getBestSheetTitle(sheets, sheetId, candidates)
 
-    let result = { count: 0 }
+    let result: { count: number; unmatched?: number; skippedIds?: string[] } = { count: 0 }
 
     switch (table) {
-      case 'miners':        result = await syncMiners(supabase, sheets, sheetId, sheetTitle); break
+      case 'miners':        result = await syncMiners(supabase, sheets, sheetId); break
+      case 'merges':        result = await syncMerges(supabase, sheets, sheetId); break
       case 'racks':         result = await syncRacks(supabase, sheets, sheetId, sheetTitle);  break
       case 'sets':          result = await syncSets(supabase, sheets, sheetId, sheetTitle);   break
       case 'block_rewards': result = await syncBlockRewards(supabase, sheets, sheetId, sheetTitle); break
@@ -407,7 +367,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       changed_by:  user?.email,
     })
 
-    return res.status(200).json({ success: true, count: result.count })
+    return res.status(200).json({ success: true, count: result.count, unmatched: result.unmatched, skippedIds: result.skippedIds })
   } catch (error: any) {
     console.error('Sheets sync error:', error)
     return res.status(500).json({ error: error.message ?? 'Sync failed' })

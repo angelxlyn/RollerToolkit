@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Palette, ArrowDownAZ, RefreshCw } from 'lucide-react'
+import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
-import { DesktopIcons, cellsByName } from './DesktopIcons'
+import { DesktopIcons, cellsByName, cellsByUse } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
 import { Taskbar } from './Taskbar'
 import { BonusQuestWidget } from './BonusQuestWidget'
 import { PromoCodeWidget } from './PromoCodeWidget'
 import { GoalWidget } from './GoalWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
-import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, readPref, usePref } from './prefs'
+import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, readPref, usePref, type IconSize } from './prefs'
 import type { AppId } from '../apps/registry'
 
 /**
@@ -41,16 +41,19 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const navigate = useNavigate()
   const compact = useCompact()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [sub, setSub] = useState<'view' | 'sort' | null>(null)   // the open side menu
   // "Refresh" redraws the wallpaper and icons (open apps are left alone)
   const [refreshKey, setRefreshKey] = useState(0)
   const [, setCells] = usePref(PREF_ICON_CELLS, {})
+  const [iconSize, setIconSize] = usePref<IconSize>(PREF_ICON_SIZE, 'medium')
+  const [showIcons, setShowIcons] = usePref<boolean>(PREF_SHOW_ICONS, true)
   const started = useRef(false)
 
   // Startup: the Welcome window (unless turned off), then the app from an old link like /earnings
   useEffect(() => {
     if (started.current) return
     started.current = true
-    if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome')
+    if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome', { silent: true })
     if (initialApp) {
       wm.open(initialApp)
       navigate('/', { replace: true })
@@ -72,16 +75,14 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         // custom menu on the bare desktop only; apps keep the normal browser menu
         if ((e.target as HTMLElement).closest('[data-window], [data-desktop-icon], [data-start-menu], [data-desktop-widget]')) return
         e.preventDefault()
-        setMenu({ x: e.clientX, y: e.clientY })
+        setMenu({ x: e.clientX, y: e.clientY }); setSub(null)
       }}
     >
       <div key={refreshKey} className={refreshKey ? 'absolute inset-0 animate-fade-in' : 'absolute inset-0'}>
         <WallpaperLayer />
         <DesktopIcons onOpen={wm.open} />
-        {/* widgets: bonus quest top right; the promo code icon can be dragged anywhere */}
-        <div className="absolute top-4 right-4 z-10 flex flex-col gap-3 select-text">
-          <BonusQuestWidget />
-        </div>
+        {/* widgets: icons you can drag anywhere (bonus quest and goal can also be pinned as cards) */}
+        <BonusQuestWidget />
         <PromoCodeWidget />
         <GoalWidget />
       </div>
@@ -97,25 +98,60 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
 
       <Taskbar />
 
-      {menu && (
-        <div
-          role="menu"
-          className="fixed z-[1100] w-52 rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1 shadow-2xl"
-          style={{ left: Math.min(menu.x, window.innerWidth - 216), top: Math.min(menu.y, window.innerHeight - TASKBAR_H - 130) }}
-          onPointerDown={e => e.stopPropagation()}
-        >
-          {[
-            { label: 'Sort icons by name', icon: ArrowDownAZ, run: () => setCells(cellsByName()) },
-            { label: 'Refresh', icon: RefreshCw, run: () => setRefreshKey(k => k + 1) },
-            { label: 'Personalize…', icon: Palette, run: () => wm.open('personalize') },
-          ].map(item => (
-            <button key={item.label} role="menuitem" type="button" onClick={() => { item.run(); setMenu(null) }}
-              className="w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10">
-              <item.icon className="h-4 w-4 text-fuchsia-300" />{item.label}
+      {menu && (() => {
+        // Windows-style: View › and Sort by › open a side menu on hover (to the left if there's no room)
+        const W = 216, SUB_W = 200
+        const left = Math.min(menu.x, window.innerWidth - W - 8)
+        const top = Math.max(8, Math.min(menu.y, window.innerHeight - TASKBAR_H - 200))
+        const subSide = left + W + SUB_W > window.innerWidth - 8 ? 'right-full mr-1' : 'left-full ml-1'
+        const row = 'w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10'
+        const panel = 'rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1 shadow-2xl'
+        const close = () => { setMenu(null); setSub(null) }
+        const parent = (id: 'view' | 'sort', label: string, Icon: typeof LayoutGrid, children: React.ReactNode) => (
+          <div className="relative" onMouseEnter={() => setSub(id)}>
+            <button role="menuitem" aria-haspopup="menu" aria-expanded={sub === id} type="button" onClick={() => setSub(s => (s === id ? null : id))}
+              className={`${row} ${sub === id ? 'bg-white/10' : ''}`}>
+              <Icon className="h-4 w-4 text-fuchsia-300" />{label}<ChevronRight className="ml-auto h-4 w-4 text-slate-400" />
             </button>
-          ))}
-        </div>
-      )}
+            {sub === id && <div role="menu" className={`absolute top-0 ${subSide} ${panel}`} style={{ width: SUB_W }}>{children}</div>}
+          </div>
+        )
+        const mark = (on: boolean, kind: 'radio' | 'check') => (
+          <span className="w-4 flex justify-center">{on && (kind === 'radio' ? <span className="h-1.5 w-1.5 rounded-full bg-fuchsia-300" /> : <Check className="h-3.5 w-3.5 text-fuchsia-300" />)}</span>
+        )
+        return (
+          <div role="menu" className={`fixed z-[1100] ${panel}`} style={{ left, top, width: W }} onPointerDown={e => e.stopPropagation()}>
+            {parent('view', 'View', LayoutGrid, <>
+              {([['large', 'Large icons'], ['medium', 'Medium icons'], ['small', 'Small icons']] as [IconSize, string][]).map(([v, label]) => (
+                <button key={v} role="menuitemradio" aria-checked={iconSize === v} type="button" onClick={() => { setIconSize(v); close() }} className={row}>
+                  {mark(iconSize === v, 'radio')}{label}
+                </button>
+              ))}
+              <div className="my-1 border-t border-white/10" />
+              <button role="menuitemcheckbox" aria-checked={showIcons} type="button" onClick={() => { setShowIcons(!showIcons); close() }} className={row}>
+                {mark(showIcons, 'check')}Show desktop icons
+              </button>
+            </>)}
+            {parent('sort', 'Sort by', ArrowUpDown, <>
+              <button role="menuitem" type="button" onClick={() => { setCells(cellsByName()); close() }} className={row}>
+                <ArrowDownAZ className="h-4 w-4 text-fuchsia-300" />Name
+              </button>
+              <button role="menuitem" type="button" onClick={() => { setCells(cellsByUse()); close() }} className={row} title="The apps you open most come first">
+                <Flame className="h-4 w-4 text-fuchsia-300" />Most used
+              </button>
+            </>)}
+            <div onMouseEnter={() => setSub(null)}>
+              <button role="menuitem" type="button" onClick={() => { setRefreshKey(k => k + 1); close() }} className={row}>
+                <RefreshCw className="h-4 w-4 text-fuchsia-300" />Refresh
+              </button>
+              <div className="my-1 border-t border-white/10" />
+              <button role="menuitem" type="button" onClick={() => { wm.open('personalize'); close() }} className={row}>
+                <Palette className="h-4 w-4 text-fuchsia-300" />Personalize
+              </button>
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

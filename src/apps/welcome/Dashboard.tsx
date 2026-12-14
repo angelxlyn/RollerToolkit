@@ -3,10 +3,6 @@ import { useOptionalWindowManager } from '../../desktop/windowStore'
 import type { AppId } from '../registry'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Calculator,
-  Merge,
-  Monitor,
-  Search,
   Youtube,
   Play,
   X,
@@ -17,8 +13,8 @@ import {
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Spinner } from '../../components/ui/Spinner'
+import { AppIcon } from '../../desktop/AppIcon'
 import { useVideos } from '../../hooks/useVideos'
-import { cn } from '../../lib/utils'
 import type { Video } from '../../types'
 
 // ── Tool cards config ─────────────────────────
@@ -26,56 +22,93 @@ const TOOLS = [
   {
     id: 'earnings',
     app: 'earnings' as AppId,
-    icon: Calculator,
     label: 'Earnings Calculator',
     description: 'Simulate your crypto earnings per block, day, month, and year based on your mining power and league.',
-    color: 'text-purple-400',
-    bg: 'bg-purple-500/10',
     border: 'border-purple-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
-    badge: 'Most Used',
-    badgeColor: 'bg-purple-500/20 text-purple-400',
   },
   {
-    id: 'parts',
+    id: 'merge',
     app: 'merge' as AppId,
-    icon: Merge,
-    label: 'Merge',
-    description: 'Find the cheapest way to merge parts up a rarity — craft vs. buy with real marketplace prices. Miner merging is coming soon.',
-    color: 'text-blue-400',
-    bg: 'bg-blue-500/10',
+    label: 'Merges',
+    description: 'Find the cheapest way to merge parts up a rarity — craft vs. buy with real marketplace prices — and plan miner merges step by step.',
     border: 'border-blue-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(59,130,246,0.15)]',
-    badge: 'Save RLT',
-    badgeColor: 'bg-blue-500/20 text-blue-400',
   },
   {
     id: 'simulator',
     app: 'simulator' as AppId,
-    icon: Monitor,
     label: 'Room Simulator',
     description: 'Fetch or paste your room and inventory, optimize it for your league, then fine-tune it by hand.',
-    color: 'text-purple-400',
-    bg: 'bg-purple-500/10',
     border: 'border-purple-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
-    badge: 'Visual',
-    badgeColor: 'bg-purple-500/20 text-purple-400',
   },
   {
     id: 'miners',
     app: 'miners' as AppId,
-    icon: Search,
-    label: 'Miner Search',
-    description: 'Browse every miner in the game. Search by name, upload a screenshot for AI identification, and find marketplace links.',
-    color: 'text-green-400',
-    bg: 'bg-green-500/10',
+    label: 'Miner Collection',
+    description: 'Browse the miner collection, search by name, compare stats and rarities, and open marketplace listings.',
     border: 'border-green-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(34,197,94,0.15)]',
-    badge: 'AI-Powered',
-    badgeColor: 'bg-green-500/20 text-green-400',
+  },
+  {
+    id: 'hamsters',
+    app: 'hamsters' as AppId,
+    label: 'Hamsters / Expedition',
+    description: 'Browse hamsters and sets, compare stats, and plan expeditions.',
+    border: 'border-amber-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(245,158,11,0.15)]',
+  },
+  {
+    id: 'events',
+    app: 'events' as AppId,
+    label: 'Events',
+    description: 'Track event progress, levels, tasks, and rewards.',
+    border: 'border-sky-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(14,165,233,0.15)]',
+  },
+  {
+    id: 'achievements',
+    app: 'achievements' as AppId,
+    label: 'Achievements',
+    description: 'Browse RollerCoin achievements and track your progress.',
+    border: 'border-amber-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(245,158,11,0.15)]',
+  },
+  {
+    id: 'season_pass',
+    app: 'season_pass' as AppId,
+    label: 'Season Pass',
+    description: 'See season levels, free and pass rewards, and totals.',
+    border: 'border-fuchsia-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(217,70,239,0.15)]',
   },
 ]
+
+type SlideDirection = 1 | -1
+const carouselCardSlide = {
+  enter: (direction: SlideDirection) => ({ x: direction > 0 ? '100%' : '-100%' }),
+  center: { x: 0 },
+  exit: (direction: SlideDirection) => ({ x: direction > 0 ? '-100%' : '100%' }),
+}
+const TOOL_BREAKPOINTS: [number, number][] = [[1280, 4], [768, 3], [640, 2]]
+const VIDEO_BREAKPOINTS: [number, number][] = [[1024, 3], [640, 2]]
+
+function getCarouselVisibleCount(width: number, breakpoints: [number, number][]) {
+  return breakpoints.find(([minWidth]) => width >= minWidth)?.[1] ?? 1
+}
+
+function useCarouselVisibleCount(breakpoints: [number, number][]) {
+  const [count, setCount] = useState(() => getCarouselVisibleCount(window.innerWidth, breakpoints))
+
+  useEffect(() => {
+    const update = () => setCount(getCarouselVisibleCount(window.innerWidth, breakpoints))
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [breakpoints])
+
+  return count
+}
 
 // ── Video Modal ───────────────────────────────
 function VideoModal({
@@ -371,62 +404,65 @@ export default function Dashboard() {
 
   const [activeToolIndex, setActiveToolIndex] = useState(0)
   const [activeVideoIndex, setActiveVideoIndex] = useState(0)
+  const [toolDirection, setToolDirection] = useState<SlideDirection>(1)
+  const [videoDirection, setVideoDirection] = useState<SlideDirection>(1)
+  const [isToolsHovered, setIsToolsHovered] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
+  const visibleToolCount = useCarouselVisibleCount(TOOL_BREAKPOINTS)
+  const visibleVideoCount = useCarouselVisibleCount(VIDEO_BREAKPOINTS)
 
   const nextTool = () => {
-    setActiveToolIndex((prev) => (prev === TOOLS.length - 1 ? 0 : prev + 1))
+    setToolDirection(1)
+    setActiveToolIndex(prev => (prev === TOOLS.length - 1 ? 0 : prev + 1))
   }
 
   const prevTool = () => {
-    setActiveToolIndex((prev) => (prev === 0 ? TOOLS.length - 1 : prev - 1))
+    setToolDirection(-1)
+    setActiveToolIndex(prev => (prev === 0 ? TOOLS.length - 1 : prev - 1))
   }
 
   const nextVideo = () => {
     if (!videos || videos.length === 0) return
+    setVideoDirection(1)
     setActiveVideoIndex((prev) => (prev === videos.length - 1 ? 0 : prev + 1))
   }
 
   const prevVideo = () => {
     if (!videos || videos.length === 0) return
+    setVideoDirection(-1)
     setActiveVideoIndex((prev) => (prev === 0 ? videos.length - 1 : prev - 1))
   }
 
-  const getVisibleTools = () => {
-    const n = TOOLS.length
-    const items = []
-    const count = Math.min(4, n)
-    for (let i = 0; i < count; i++) {
-      items.push(TOOLS[(activeToolIndex + i) % n])
-    }
-    return items
+  const getVisibleTools = (count: number) => {
+    return Array.from({ length: count }, (_, i) => TOOLS[(activeToolIndex + i) % TOOLS.length])
   }
 
-  const getVisibleVideos = () => {
+  const getVisibleVideos = (count: number) => {
     if (!videos || videos.length === 0) return []
     const n = videos.length
-    const items = []
-    const count = Math.min(3, n)
-    for (let i = 0; i < count; i++) {
-      items.push(videos[(activeVideoIndex + i) % n])
-    }
-    return items
+    return Array.from({ length: Math.min(count, n) }, (_, i) => videos[(activeVideoIndex + i) % n])
   }
+
+  useEffect(() => {
+    if (isToolsHovered) return
+    const timer = setTimeout(() => {
+      setToolDirection(1)
+      setActiveToolIndex(prev => (prev === TOOLS.length - 1 ? 0 : prev + 1))
+    }, 10000)
+    return () => clearTimeout(timer)
+  }, [activeToolIndex, isToolsHovered])
 
   // 10s Auto-Advance with timer reset on interaction (depends on activeVideoIndex or active inline playing or hovering)
   useEffect(() => {
     if (!videos || videos.length === 0 || activeVideo !== null || inlineIsPlaying || isHovered) return
 
     const timer = setTimeout(() => {
+       setVideoDirection(1)
        setActiveVideoIndex((prev) => (prev === videos.length - 1 ? 0 : prev + 1))
     }, 10000)
 
     return () => clearTimeout(timer)
   }, [videos, activeVideo, activeVideoIndex, inlineIsPlaying, isHovered])
-
-  const containerVariants = {
-    hidden: {},
-    visible: { transition: { staggerChildren: 0.08 } },
-  }
 
   return (
     <div className="space-y-8">
@@ -436,7 +472,7 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1328] via-[#201734] to-[#1a1328] border border-slate-700/50 p-8 md:p-12"
+        className="relative mx-6 overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1328] via-[#201734] to-[#1a1328] border border-slate-700/50 p-8 md:p-12"
       >
         <div
           className="absolute inset-0 opacity-30"
@@ -462,87 +498,81 @@ export default function Dashboard() {
         </div>
       </motion.div>
 
-      {/* Tools Carousel */}
+      {/* Tools */}
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex items-center justify-between px-6">
           <h2 className="font-display font-bold text-xl text-white">Tools</h2>
-          <span className="text-sm text-slate-500 xl:hidden">
-            Tool {activeToolIndex + 1} of {TOOLS.length}
-          </span>
+          <span className="text-sm text-slate-500 xl:hidden">Tool {activeToolIndex + 1} of {TOOLS.length}</span>
         </div>
-        
-        <div className="relative flex items-center group/tools">
-          {/* Navigation Arrows */}
+        <div
+          onMouseEnter={() => setIsToolsHovered(true)}
+          onMouseLeave={() => setIsToolsHovered(false)}
+          className="relative flex items-center group/tools"
+        >
           <button
             onClick={prevTool}
-            className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
+            className="absolute left-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100"
             aria-label="Previous tool"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-
-          <div className="w-full overflow-hidden px-1 py-1">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeToolIndex}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.2 }}
-                className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 w-full"
-              >
-                {getVisibleTools().map((tool, idx) => (
-                  <div
-                    key={tool.id + '-' + idx}
-                    className={cn(
-                      "w-full h-full",
-                      idx === 1 ? "hidden sm:block" : "",
-                      idx === 2 ? "hidden md:block" : "",
-                      idx === 3 ? "hidden xl:block" : ""
-                    )}
+          <div className="w-full min-w-0 overflow-hidden px-6 py-1">
+            <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+              <AnimatePresence initial={false} mode="popLayout" custom={toolDirection}>
+                {getVisibleTools(visibleToolCount).map(tool => (
+                  <motion.div
+                    key={tool.id}
+                    layout="position"
+                    custom={toolDirection}
+                    variants={carouselCardSlide}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={{
+                      x: { duration: 0.7, ease: 'easeInOut' },
+                      layout: { duration: 0.7, ease: 'easeInOut' },
+                    }}
+                    className="h-full w-full"
                   >
                     <Card
                       hover
-                      className={`cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300 h-full`}
+                      className={`h-full cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300`}
                       onClick={() => windows?.open(tool.app)}
                     >
-                      <div className="flex flex-col h-full gap-3.5 p-5">
+                      <div className="flex h-full flex-col gap-3.5 p-5">
                         <div className="flex items-center gap-3">
-                          <div className={`h-11 w-11 rounded-xl ${tool.bg} border ${tool.border} flex items-center justify-center shrink-0`}>
-                            <tool.icon className={`h-5 w-5 ${tool.color}`} />
-                          </div>
-                          <h3 className="font-display font-semibold text-white text-base leading-tight">{tool.label}</h3>
+                          <AppIcon id={tool.app} size={44} className="shrink-0" />
+                          <h3 className="font-display text-base font-semibold leading-tight text-white">{tool.label}</h3>
                         </div>
-                        <div className="flex-1">
-                          <p className="text-slate-400 text-sm leading-relaxed">{tool.description}</p>
-                        </div>
+                        <p className="flex-1 text-sm leading-relaxed text-slate-400">{tool.description}</p>
                       </div>
                     </Card>
-                  </div>
+                  </motion.div>
                 ))}
-              </motion.div>
-            </AnimatePresence>
+              </AnimatePresence>
+            </div>
           </div>
-
           <button
             onClick={nextTool}
-            className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100 xl:hidden"
+            className="absolute right-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100"
             aria-label="Next tool"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
-
-        {/* Dots */}
-        <div className="flex justify-center gap-1.5 mt-2 xl:hidden">
-          {TOOLS.map((_, idx) => (
+        <div className="mt-2 flex justify-center gap-1.5">
+          {TOOLS.map((tool, idx) => (
             <button
-              key={idx}
-              onClick={() => setActiveToolIndex(idx)}
+              key={tool.id}
+              onClick={() => {
+                setToolDirection(idx >= activeToolIndex ? 1 : -1)
+                setActiveToolIndex(idx)
+              }}
               className={`h-2 rounded-full transition-all duration-300 ${
                 activeToolIndex === idx ? 'w-6 bg-purple-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
               }`}
-              aria-label={`Go to tool ${idx + 1}`}
+              aria-label={`Go to tool ${idx + 1}: ${tool.label}`}
+              aria-current={activeToolIndex === idx ? 'true' : undefined}
             />
           ))}
         </div>
@@ -550,7 +580,7 @@ export default function Dashboard() {
 
       {/* Video guides Carousel */}
       <div>
-        <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="mb-4 flex flex-wrap items-center gap-3 px-6">
           <div className="flex items-center gap-2">
             <Youtube className="h-5 w-5 text-red-500" />
             <h2 className="font-display font-bold text-xl text-white">RollerCoin 101</h2>
@@ -571,7 +601,7 @@ export default function Dashboard() {
           </div>
         ) : videosError ? (
           <div className="text-center py-12 rounded-2xl bg-[#1a1328]/30 border border-slate-800">
-            <p className="text-slate-400 text-sm">Couldn't load video guides.</p>
+            <p role="alert" className="break-words text-slate-400 text-sm">Couldn't load video guides: {videosError}</p>
             <button onClick={refetchVideos} className="mt-2 text-sm font-medium text-purple-400 hover:text-purple-300">
               Try again
             </button>
@@ -589,31 +619,30 @@ export default function Dashboard() {
             {/* Left controller */}
             <button
               onClick={prevVideo}
-              className="absolute -left-2 md:-left-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
+              className="absolute left-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
               aria-label="Previous video"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
 
             {/* Video content */}
-            <div className="w-full overflow-hidden px-1 py-1">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={activeVideoIndex}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.2 }}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full"
-                >
-                  {getVisibleVideos().map((video, idx) => (
-                    <div
-                      key={video.id + '-' + idx}
-                      className={cn(
-                        "w-full",
-                        idx === 1 ? "hidden sm:block" : "",
-                        idx === 2 ? "hidden lg:block" : ""
-                      )}
+            <div className="w-full min-w-0 overflow-hidden px-6 py-1">
+              <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <AnimatePresence initial={false} mode="popLayout" custom={videoDirection}>
+                  {getVisibleVideos(visibleVideoCount).map(video => (
+                    <motion.div
+                      key={video.id}
+                      layout="position"
+                      custom={videoDirection}
+                      variants={carouselCardSlide}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={{
+                        x: { duration: 0.7, ease: 'easeInOut' },
+                        layout: { duration: 0.7, ease: 'easeInOut' },
+                      }}
+                      className="w-full"
                     >
                       <VideoCard
                         video={video}
@@ -634,16 +663,16 @@ export default function Dashboard() {
                           }
                         }}
                       />
-                    </div>
+                    </motion.div>
                   ))}
-                </motion.div>
-              </AnimatePresence>
+                </AnimatePresence>
+              </div>
             </div>
 
             {/* Right controller */}
             <button
               onClick={nextVideo}
-              className="absolute -right-2 md:-right-6 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
+              className="absolute right-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
               aria-label="Next video"
             >
               <ChevronRight className="h-5 w-5" />
@@ -657,7 +686,10 @@ export default function Dashboard() {
             {videos.map((_, idx) => (
               <button
                 key={idx}
-                onClick={() => setActiveVideoIndex(idx)}
+                onClick={() => {
+                  setVideoDirection(idx >= activeVideoIndex ? 1 : -1)
+                  setActiveVideoIndex(idx)
+                }}
                 className={`h-2 rounded-full transition-all duration-300 ${
                   activeVideoIndex === idx ? 'w-6 bg-red-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
                 }`}

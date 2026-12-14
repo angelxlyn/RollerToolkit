@@ -8,6 +8,8 @@
 // All rarities of a miner share `filename`, which is also the image name
 // (static.rollercoin.com/static/img/market/miners/<filename>.gif) and our miner id.
 
+import { jsonChunks } from './rcRacks'
+
 export const RARITY_COLUMNS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'] as const
 export type RarityColumn = typeof RARITY_COLUMNS[number]
 
@@ -91,4 +93,56 @@ export function planImport(miners: CatalogMiner[], existingIds: Set<string>) {
     else inserts.push({ description: '', tags: [], set_id: null, ...cols })
   }
   return { inserts, updates }
+}
+
+// ── Storage → Collection responses (/api/storage/collection/items?type=basic|merge), pasted ──
+
+export interface CollectionMiner {
+  id: string                 // filename
+  name: string
+  cell: number
+  description: string
+  sellable: boolean
+  set_name: string | null    // set_title.en, matched to a set by name on import
+  /** the rarities in this paste that are in the set, and those that aren't (sets can include only some rarities) */
+  in_set: RarityColumn[]
+  not_in_set: RarityColumn[]
+  /** the rarities in this paste: power (Gh/s), bonus (%), market_id (RollerCoin's miner_id) */
+  rarities: Partial<Record<RarityColumn, { power: number; bonus: number; market_id: string }>>
+  order: number              // position in the paste (the responses come newest first)
+}
+
+/**
+ * Reads one or more collection responses pasted one after another (Basic and Merge pages).
+ * Each item is one rarity of a miner; they're grouped by filename into one miner each.
+ */
+export function parseCollectionResponses(text: string): { miners: CollectionMiner[]; entries: number; skipped: number } {
+  const chunks = jsonChunks(text)
+  if (chunks.length === 0) throw new Error('No JSON found. Paste the collection/items responses (Basic and Merge pages).')
+  const items: any[] = chunks.flatMap((j: any) => j?.data?.items ?? j?.items ?? (Array.isArray(j) ? j : []))
+  if (items.length === 0) throw new Error('No "items" found. Paste the storage/collection/items responses.')
+  const en = (t: any) => String(t?.en ?? t ?? '').trim()
+  const byId = new Map<string, CollectionMiner>()
+  let skipped = 0, order = 0
+  for (const raw of items) {
+    const name = en(raw?.name)
+    const filename = String(raw?.filename ?? '').trim()
+    const power = Number(raw?.power)
+    const bonus = Number(raw?.bonus_power ?? raw?.bonus_percent)
+    const rarity = rarityFor({ type: String(raw?.type ?? ''), level: Number(raw?.level) })
+    const marketId = String(raw?.miner_id ?? '').trim()
+    if (!name || !filename || filename.length > 120 || /\s/.test(filename) || !Number.isFinite(power) || !rarity) { skipped++; continue }
+    const m = byId.get(filename) ?? {
+      id: filename, name, cell: Number(raw?.width) === 1 ? 1 : 2, description: en(raw?.description),
+      sellable: false, set_name: null, in_set: [], not_in_set: [], rarities: {}, order: order++,
+    }
+    m.rarities[rarity] = { power, bonus: (Number.isFinite(bonus) ? bonus : 0) / 100, market_id: marketId }
+    if (raw?.is_can_be_sold_on_mp) m.sellable = true
+    if (!m.description) m.description = en(raw?.description)
+    const setTitle = en(raw?.set_title)
+    if (raw?.is_in_set && setTitle) { m.set_name = setTitle; m.in_set.push(rarity) }
+    else m.not_in_set.push(rarity)
+    byId.set(filename, m)
+  }
+  return { miners: [...byId.values()].sort((a, b) => a.order - b.order), entries: items.length, skipped }
 }

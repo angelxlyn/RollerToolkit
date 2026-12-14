@@ -136,7 +136,7 @@ export function usePrices() {
         }
 
         // Try APIs in order: user preferred first, then others
-        let preferred = localStorage.getItem('roller_toolkit_preferred_api') as PriceSource | null
+        let preferred = localStorage.getItem('rollertoolkit_preferred_api') as PriceSource | null
         if (preferred === 'coincap' as any || preferred === 'auto' as any || !preferred) {
             preferred = 'binance'
         }

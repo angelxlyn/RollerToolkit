@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import { APP_BY_ID, isAppId, type AppId } from '../apps/registry'
+import { countAppOpen } from './prefs'
 
 /**
  * Window manager: which apps are open, where their windows are, which one
@@ -112,7 +113,8 @@ function loadState(): State {
 interface WindowManager {
   windows: WinState[]
   activeId: AppId | null
-  open: (id: AppId) => void
+  /** `silent`: opened by the site itself (e.g. Welcome at startup), so it doesn't count as a use */
+  open: (id: AppId, opts?: { silent?: boolean }) => void
   focus: (id: AppId) => void
   close: (id: AppId) => void
   minimize: (id: AppId) => void
@@ -147,7 +149,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
 
   const toggleFromTaskbar = useCallback((id: AppId) => {
     const w = state.windows.find(x => x.id === id)
-    if (!w) return dispatch({ type: 'open', id })
+    if (!w) { countAppOpen(id); return dispatch({ type: 'open', id }) }
     if (!w.minimized && state.activeId === id) dispatch({ type: 'minimize', id })
     else dispatch({ type: 'focus', id })
   }, [state.windows, state.activeId])
@@ -155,7 +157,7 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
   const api = useMemo<WindowManager>(() => ({
     windows: state.windows,
     activeId: state.activeId,
-    open: id => dispatch({ type: 'open', id }),
+    open: (id, opts) => { if (!opts?.silent) countAppOpen(id); dispatch({ type: 'open', id }) },
     focus: id => dispatch({ type: 'focus', id }),
     close: id => dispatch({ type: 'close', id }),
     minimize: id => dispatch({ type: 'minimize', id }),

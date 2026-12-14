@@ -6,60 +6,60 @@ import { RC } from '../../lib/utils'
 // ── Donation options ──────────────────────────
 const DONATION_OPTIONS = [
   {
-    id:     'maya',
-    symbol: 'Maya',
-    name:   'Maya',
-    qr:     '/qrs/maya.jpg',
-    icon:   '/currencies/maya.webp',
-    value:  null,
-  },
-  {
-    id:     'gcash',
-    symbol: 'GCash',
-    name:   'GCash',
-    qr:     '/qrs/gcash.jpg',
-    icon:   '/currencies/gcash.webp',
-    value:  null,
-  },
-  {
-    id:     'btc',
+    id: 'btc',
     symbol: 'BTC',
-    name:   'Bitcoin',
-    value:  'bc1qygj65t5zjn7xttvgs0nkemjyj5hluqug2x8c3x',
-    qr:     '/qrs/btc.jpg',
-    icon:   RC.currencyIcon('btc'),
+    name: 'Bitcoin',
+    value: 'bc1qygj65t5zjn7xttvgs0nkemjyj5hluqug2x8c3x',
+    qr: '/qrs/btc.jpg',
+    icon: RC.currencyIcon('btc'),
   },
   {
-    id:     'eth',
+    id: 'eth',
     symbol: 'ETH',
-    name:   'Ethereum',
-    value:  '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
-    qr:     '/qrs/eth.jpg',
-    icon:   RC.currencyIcon('eth'),
+    name: 'Ethereum',
+    value: '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
+    qr: '/qrs/eth.jpg',
+    icon: RC.currencyIcon('eth'),
   },
   {
-    id:     'bnb',
+    id: 'bnb',
     symbol: 'BNB',
-    name:   'BSC',
-    value:  '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
-    qr:     '/qrs/bnb.jpg',
-    icon:   RC.currencyIcon('bnb'),
+    name: 'BSC',
+    value: '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
+    qr: '/qrs/bnb.jpg',
+    icon: RC.currencyIcon('bnb'),
   },
   {
-    id:     'sol',
+    id: 'sol',
     symbol: 'SOL',
-    name:   'Solana',
-    value:  'At8TFKEMjzzv5hmDbp2Z7UGEzBpL9F4hyTX8dxuKUZPo',
-    qr:     '/qrs/sol.jpg',
-    icon:   RC.currencyIcon('sol'),
+    name: 'Solana',
+    value: 'At8TFKEMjzzv5hmDbp2Z7UGEzBpL9F4hyTX8dxuKUZPo',
+    qr: '/qrs/sol.jpg',
+    icon: RC.currencyIcon('sol'),
   },
   {
-    id:     'trx',
+    id: 'trx',
     symbol: 'TRX',
-    name:   'Tron',
-    value:  'TCaxuDwtSHDGmkHL6k4has1LVsFbRAosb3',
-    qr:     '/qrs/trx.jpg',
-    icon:   RC.currencyIcon('trx'),
+    name: 'Tron',
+    value: 'TCaxuDwtSHDGmkHL6k4has1LVsFbRAosb3',
+    qr: '/qrs/trx.jpg',
+    icon: RC.currencyIcon('trx'),
+  },
+  {
+    id: 'maya',
+    symbol: 'Maya',
+    name: 'Maya',
+    qr: '/qrs/maya.jpg',
+    icon: '/currencies/maya.webp',
+    value: null,
+  },
+  {
+    id: 'gcash',
+    symbol: 'GCash',
+    name: 'GCash',
+    qr: '/qrs/gcash.jpg',
+    icon: '/currencies/gcash.webp',
+    value: null,
   },
 ]
 
@@ -72,7 +72,7 @@ function formatAddress(addr: string): string {
 
 /** Donation addresses with copy buttons and QR codes (used by the Support app). */
 export function DonationList() {
-  const [copiedId,   setCopiedId]   = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const [selectedQr, setSelectedQr] = useState<DonationOption | null>(null)
 
   const copyToClipboard = async (value: string, id: string) => {
@@ -85,67 +85,67 @@ export function DonationList() {
 
   return (
     <>
-          {/* Donation list */}
-          <div className="space-y-1 ">
-            {DONATION_OPTIONS.map(opt => (
-              <div
-                key={opt.id}
-                className="flex items-center gap-3 p-3 hover:bg-white/5 rounded-2xl transition-all"
-              >
-                {/* Icon */}
-                <div className="w-11 h-11 rounded-full bg-slate-800 border border-white/5 flex items-center justify-center overflow-hidden shrink-0">
-                  <img
-                    src={opt.icon}
-                    alt={opt.symbol}
-                    className="w-full h-full object-cover"
-                    onError={e => {
-                      const el = e.target as HTMLImageElement
-                      el.style.display = 'none'
-                      if (el.parentElement) {
-                        el.parentElement.innerHTML = `<span class="text-white font-bold text-xs">${opt.symbol[0]}</span>`
-                      }
-                    }}
-                  />
-                </div>
+      {/* Donation list */}
+      <div className="space-y-1 ">
+        {DONATION_OPTIONS.map(opt => (
+          <div
+            key={opt.id}
+            className="flex items-center gap-3 p-3 hover:bg-white/5 rounded-2xl transition-all"
+          >
+            {/* Icon */}
+            <div className="w-11 h-11 rounded-full bg-slate-800 border border-white/5 flex items-center justify-center overflow-hidden shrink-0">
+              <img
+                src={opt.icon}
+                alt={opt.symbol}
+                className="w-full h-full object-cover"
+                onError={e => {
+                  const el = e.target as HTMLImageElement
+                  el.style.display = 'none'
+                  if (el.parentElement) {
+                    el.parentElement.innerHTML = `<span class="text-white font-bold text-xs">${opt.symbol[0]}</span>`
+                  }
+                }}
+              />
+            </div>
 
-                {/* Info */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-sm font-bold text-white">{opt.symbol}</span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[10px] text-slate-400">{opt.name}</span>
-                  </div>
-                  {opt.value && (
-                    <p className="font-mono text-[11px] text-slate-500 truncate">
-                      {formatAddress(opt.value)}
-                    </p>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    onClick={() => setSelectedQr(opt)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
-                    title="Show QR Code"
-                  >
-                    <QrCode className="w-4 h-4" />
-                  </button>
-                  {opt.value && (
-                    <button
-                      onClick={() => copyToClipboard(opt.value!, opt.id)}
-                      className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
-                      title="Copy Address"
-                    >
-                      {copiedId === opt.id
-                        ? <Check className="w-4 h-4 text-fuchsia-400" />
-                        : <Copy className="w-4 h-4" />
-                      }
-                    </button>
-                  )}
-                </div>
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 mb-0.5">
+                <span className="text-sm font-bold text-white">{opt.symbol}</span>
+                <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[10px] text-slate-400">{opt.name}</span>
               </div>
-            ))}
+              {opt.value && (
+                <p className="font-mono text-[11px] text-slate-500 truncate">
+                  {formatAddress(opt.value)}
+                </p>
+              )}
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                onClick={() => setSelectedQr(opt)}
+                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                title="Show QR Code"
+              >
+                <QrCode className="w-4 h-4" />
+              </button>
+              {opt.value && (
+                <button
+                  onClick={() => copyToClipboard(opt.value!, opt.id)}
+                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
+                  title="Copy Address"
+                >
+                  {copiedId === opt.id
+                    ? <Check className="w-4 h-4 text-fuchsia-400" />
+                    : <Copy className="w-4 h-4" />
+                  }
+                </button>
+              )}
+            </div>
           </div>
+        ))}
+      </div>
 
       {/* QR Modal */}
       <AnimatePresence>

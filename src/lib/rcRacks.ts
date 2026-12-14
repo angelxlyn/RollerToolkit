@@ -7,6 +7,9 @@
 //   room-config (/api/game/room-config/<id>, public): every rack in a room, with its shelves
 //   marketplace (Marketplace → Racks, sale list): sellable racks with rack_percent and release date
 //
+// sellable: marketplace racks are sellable; the others say so when they have RollerCoin's
+// is_can_be_sold_on_mp flag, otherwise it stays unknown (null).
+//
 // bonus (power_percent in set-info) = rack bonus % x100 (50 = 0.5%), on the miners on that rack.
 
 export interface RackRow {
@@ -16,6 +19,7 @@ export interface RackRow {
   bonus: number
   released_at: string | null  // YYYY-MM-DD
   set_name: string | null   // resolved to set_id against the sets table on import
+  sellable?: boolean | null
 }
 
 /** Every top-level JSON object/array in a paste, so several responses can be pasted one after another. */
@@ -46,6 +50,11 @@ const cellsFromName = (name: string) => {
 }
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const en = (t: any) => String(t?.en ?? t ?? '').trim()
+/** RollerCoin's "can be sold on the marketplace" flag, when the object has one */
+const sellFlag = (o: any): boolean | null => {
+  const v = o?.is_can_be_sold_on_mp ?? o?.is_can_be_sold ?? o?.sellable
+  return typeof v === 'boolean' ? v : null
+}
 
 export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; fromRooms: number } {
   const chunks = jsonChunks(text)
@@ -61,6 +70,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
       bonus: r.bonus || prev.bonus,
       released_at: r.released_at ?? prev.released_at,
       set_name: r.set_name ?? prev.set_name,
+      sellable: r.sellable ?? prev.sellable ?? null,
     } : r)
   }
   for (const chunk of chunks) {
@@ -68,7 +78,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
     // set-info: { title, rack: { id, power_percent, title }, levels, miners }
     if (data?.rack?.id) {
       const name = en(data.rack.title)
-      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, bonus: num(data.rack.power_percent), released_at: null, set_name: en(data.title) || null })
+      merge({ id: String(data.rack.id), name, cells: cellsFromName(name) ?? 8, bonus: num(data.rack.power_percent), released_at: null, set_name: en(data.title) || null, sellable: sellFlag(data.rack) })
       fromSets++
     }
     // rack detail: { rack_id, name, cells, bonus, rack_info, is_in_set, set: { title } }
@@ -81,6 +91,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
         bonus: num(data.bonus),
         released_at: null,
         set_name: data.is_in_set ? en(data.set?.title) || null : null,
+        sellable: sellFlag(data) ?? sellFlag(data.rack_info),
       })
       fromSets++
     }
@@ -90,7 +101,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
         if (!r?.rack_id) continue
         const name = en(r.name)
         const w = num(r.rack_info?.width), h = num(r.rack_info?.height)
-        merge({ id: String(r.rack_id), name, cells: num(r.cells) || (w && h ? w * h : cellsFromName(name) ?? 8), bonus: num(r.bonus), released_at: null, set_name: null })
+        merge({ id: String(r.rack_id), name, cells: num(r.cells) || (w && h ? w * h : cellsFromName(name) ?? 8), bonus: num(r.bonus), released_at: null, set_name: null, sellable: sellFlag(r) ?? sellFlag(r.rack_info) })
         fromRooms++
       }
     }
@@ -99,7 +110,7 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
       for (const it of data.items) {
         if (it?.itemType !== 'rack' || !it?.itemId) continue
         const name = en(it.name)
-        merge({ id: String(it.itemId), name, cells: cellsFromName(name) ?? 8, bonus: num(it.rack_percent), released_at: it.date ? String(it.date).slice(0, 10) : null, set_name: null })
+        merge({ id: String(it.itemId), name, cells: cellsFromName(name) ?? 8, bonus: num(it.rack_percent), released_at: it.date ? String(it.date).slice(0, 10) : null, set_name: null, sellable: true })
         fromRooms++
       }
     }

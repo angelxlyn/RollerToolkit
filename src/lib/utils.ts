@@ -8,6 +8,8 @@ export function cn(...inputs: ClassValue[]) {
 
 // Format large numbers (e.g. 1500000 → 1.5 Mh/s)
 export function formatPower(gh: number): string {
+    if (gh >= 1_000_000_000_000_000) return `${(gh / 1_000_000_000_000_000).toFixed(2)} Yh/s`
+    if (gh >= 1_000_000_000_000) return `${(gh / 1_000_000_000_000).toFixed(2)} Zh/s`
     if (gh >= 1_000_000_000) return `${(gh / 1_000_000_000).toFixed(2)} Eh/s`
     if (gh >= 1_000_000) return `${(gh / 1_000_000).toFixed(2)} Ph/s`
     if (gh >= 1_000) return `${(gh / 1_000).toFixed(2)} Th/s`
@@ -85,11 +87,13 @@ export function debounce<T extends (...args: any[]) => any>(
 // Parse power input string to Gh/s number
 // e.g. "1.5 Th/s" → 1500, "500 Gh/s" → 500
 export function parsePowerToGh(value: string): number {
-    const match = value.trim().match(/^([\d.]+)\s*(Gh|Th|Ph|Eh)?/i)
+    const match = value.trim().match(/^([\d.]+)\s*(Gh|Th|Ph|Eh|Zh|Yh)?/i)
     if (!match) return 0
     const num = parseFloat(match[1])
     const unit = (match[2] || 'Gh').toLowerCase()
     switch (unit) {
+        case 'yh': return num * 1_000_000_000_000_000
+        case 'zh': return num * 1_000_000_000_000
         case 'eh': return num * 1_000_000_000
         case 'ph': return num * 1_000_000
         case 'th': return num * 1_000
@@ -98,6 +102,12 @@ export function parsePowerToGh(value: string): number {
 }
 
 // RollerCoin image URLs
+/** coin icons pasted in src/assets/coins, by file name without the extension */
+const LOCAL_COINS: Record<string, string> = Object.fromEntries(
+    Object.entries(import.meta.glob('../assets/coins/*.{svg,png,webp}', { eager: true, import: 'default' }) as Record<string, string>)
+        .map(([path, url]) => [path.split('/').pop()!.replace(/\.\w+$/, '').toLowerCase(), url]),
+)
+
 export const RC = {
     // imageId = the miner's RollerCoin `filename` (a few contain & ! ’ or non-Latin letters, so encode it)
     minerImage: (imageId: string) =>
@@ -122,10 +132,11 @@ export const RC = {
     legacyIcon: () =>
         `https://productionassets.rollercoin.com/main-app/c44c5a724873d7f236a0d5193ee5c4aa/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`,
 
+    // the icons in assets/coins (btc.svg, rlt.svg, …) first; RollerCoin's wallet icon for any other coin
     currencyIcon: (symbol: string) => {
         const s = symbol.toLowerCase();
         const iconName = s === 'pol' ? 'matic' : s;
-        return `https://rollercoin.com/static/img/wallet/${iconName}.svg`;
+        return LOCAL_COINS[iconName] ?? `https://rollercoin.com/static/img/wallet/${iconName}.svg`;
     },
 
     partImage: (id: string) =>
@@ -163,12 +174,19 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 // Sleep utility for async flows
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-/** Gh/s → "1.250 Eh/s" (3 decimals, Gh/Th/Ph/Eh/Zh). */
+/** Gh/s → a readable SI hashrate (3 decimals, Gh/Th/Ph/Eh/Zh/Yh). */
 export function formatHashrate(gh: number): string {
   if (!gh || gh <= 0) return '0 Gh/s'
+  if (gh >= 1e15) return `${(gh / 1e15).toFixed(3)} Yh/s`
   if (gh >= 1e12) return `${(gh / 1e12).toFixed(3)} Zh/s`
   if (gh >= 1e9) return `${(gh / 1e9).toFixed(3)} Eh/s`
   if (gh >= 1e6) return `${(gh / 1e6).toFixed(3)} Ph/s`
   if (gh >= 1e3) return `${(gh / 1e3).toFixed(3)} Th/s`
-  return `${gh.toFixed(3)} Gh/s`
+  // Gh/s is the base unit: no padded decimals (1 Gh/s, not 1.000 Gh/s)
+  return `${Number(gh.toFixed(3)).toLocaleString()} Gh/s`
+}
+
+/** whether this rarity of a miner counts for its set (some sets only include the higher rarities) */
+export function inSet(m: { set_id: string | null; set_rarities?: string[] | null }, rarity: string): boolean {
+  return !!m.set_id && (!m.set_rarities || m.set_rarities.includes(rarity))
 }

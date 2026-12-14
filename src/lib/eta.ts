@@ -30,7 +30,7 @@ export function etaDate(days: number): string {
 }
 
 // The Earnings Calculator saves each coin's coins-per-day here, so widgets can estimate time to a goal.
-export const LS_EARNINGS_DAILY = 'roller_toolkit_earnings_daily'
+export const LS_EARNINGS_DAILY = 'rollertoolkit_earnings_daily'
 export const EARNINGS_DAILY_EVENT = 'rt-earnings-daily'
 export interface EarningsDaily { at: number; league: string; perDay: Record<string, number>; source?: string }
 export function readEarningsDaily(): EarningsDaily | null {

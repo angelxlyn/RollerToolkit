@@ -2,28 +2,27 @@ import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as RPoint
 import { cn } from '../lib/utils'
 import { APPS, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
-import { PREF_ICON_CELLS, usePref } from './prefs'
+import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, ICON_SIZES, readPref, usePref, useIconSize, useShowIcons, type IconSize } from './prefs'
 import { TASKBAR_H } from './windowStore'
 
 /**
  * Desktop shortcuts on a snap grid. Drag (mouse/pen) to rearrange; positions are saved.
  * Double-click (or tap on touch screens, or Enter) opens the app.
  */
-const CELL_W = 100
-const CELL_H = 112
-const PAD = 10
+const PAD = 10   // cell size comes from the desktop's icon size (View: small / medium / large)
 type Cell = { c: number; r: number }
 
 const DESKTOP_APPS = APPS.filter(a => a.onDesktop)
 
-function useDeskRows() {
-  const calc = () => Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / CELL_H))
+function useDeskRows(cellH: number) {
+  const calc = () => Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / cellH))
   const [rows, setRows] = useState(calc)
   useEffect(() => {
+    setRows(calc())
     const on = () => setRows(calc())
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
-  }, [])
+  }, [cellH]) // eslint-disable-line react-hooks/exhaustive-deps
   return rows
 }
 
@@ -47,15 +46,27 @@ function layoutCells(saved: Partial<Record<AppId, Cell>>, rows: number): Record<
   return out
 }
 
-/** Every shortcut in A–Z order, filling columns top to bottom (for "Sort icons by name"). */
-export function cellsByName(): Partial<Record<AppId, Cell>> {
-  const rows = Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / CELL_H))
-  const sorted = [...DESKTOP_APPS].sort((a, b) => (a.label ?? a.title).localeCompare(b.label ?? b.title))
+/** shortcuts in this order, filling columns top to bottom */
+function cellsInOrder(sorted: typeof DESKTOP_APPS): Partial<Record<AppId, Cell>> {
+  const cellH = (ICON_SIZES[readPref<IconSize>(PREF_ICON_SIZE, 'medium')] ?? ICON_SIZES.medium).cellH
+  const rows = Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / cellH))
   return Object.fromEntries(sorted.map((a, i) => [a.id, { c: Math.floor(i / rows), r: i % rows }]))
+}
+const byName = (a: typeof DESKTOP_APPS[number], b: typeof DESKTOP_APPS[number]) => (a.label ?? a.title).localeCompare(b.label ?? b.title)
+
+/** Sort by › Name: A–Z */
+export function cellsByName() { return cellsInOrder([...DESKTOP_APPS].sort(byName)) }
+
+/** Sort by › Most used: the apps opened most often first (ties A–Z) */
+export function cellsByUse() {
+  const opens = readPref<Record<string, number>>(PREF_APP_OPENS, {})
+  return cellsInOrder([...DESKTOP_APPS].sort((a, b) => (opens[b.id] ?? 0) - (opens[a.id] ?? 0) || byName(a, b)))
 }
 
 export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id: AppId) => void }) {
-  const rows = useDeskRows()
+  const { icon: ICON, cellW: CELL_W, cellH: CELL_H, label: LABEL } = useIconSize()
+  const show = useShowIcons()
+  const rows = useDeskRows(CELL_H)
   const [saved, setSaved] = usePref<Partial<Record<AppId, Cell>>>(PREF_ICON_CELLS, {})
   const cells = useMemo(() => layoutCells(saved, rows), [saved, rows])
   const [selected, setSelected] = useState<AppId | null>(null)
@@ -115,6 +126,7 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
     }
   }
 
+  if (!show) return null
   return (
     <div className="absolute inset-x-0 top-0 z-10 pointer-events-none" style={{ bottom: TASKBAR_H }} role="list" aria-label="Desktop">
       {DESKTOP_APPS.map(app => {
@@ -144,8 +156,8 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
             )}
             style={{ left, top, width: CELL_W - 8 }}
           >
-            <AppIcon id={app.id} size={56} />
-            <span className="text-[12px] leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)] line-clamp-2">
+            <AppIcon id={app.id} size={ICON} />
+            <span style={{ fontSize: LABEL }} className="leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)] line-clamp-2">
               {app.label ?? app.title}
             </span>
           </button>

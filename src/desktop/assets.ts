@@ -5,7 +5,8 @@
  *   src/assets/wallpapers/thumbs/ optional small preview with the same name (else the full picture is used)
  *   src/assets/desktop-icons/    <app id>.png (or .webp/.gif/.svg)       → replaces that app's icon
  *
- * App ids: earnings, simulator, merge, miners, hamsters, events, support, welcome, personalize
+ * App ids: earnings, simulator, merge, miners, hamsters, events, support, welcome, personalize,
+ *          achievements, season_pass (widgets: bonus_quest, promocode, goal)
  */
 import type { AppId } from '../apps/registry'
 
@@ -38,6 +39,8 @@ export const WALLPAPERS: Wallpaper[] = [
 
 export const DEFAULT_WALLPAPER_ID = WALLPAPERS[0].id
 
-export const APP_ICON_URL: Partial<Record<AppId, string>> = Object.fromEntries(
+/** every picture in src/assets/desktop-icons, by file name (apps and widgets) */
+export const ICON_URL: Record<string, string> = Object.fromEntries(
   Object.entries(iconFiles).map(([path, url]) => [baseName(path), url]),
 )
+export const APP_ICON_URL = ICON_URL as Partial<Record<AppId, string>>

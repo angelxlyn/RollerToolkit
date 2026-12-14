@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from './assets'
-import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, usePref, type WallpaperFit } from './prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, usePref, type WallpaperFit, type FocusPoint, focusStyle } from './prefs'
 import { TASKBAR_H } from './windowStore'
 import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 
@@ -8,6 +8,7 @@ import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 export const WallpaperLayer = memo(function WallpaperLayer() {
   const [id] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
   const [fit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
+  const [focus] = usePref<Record<string, FocusPoint>>(PREF_WALLPAPER_POS, {})
   const user = useUserWallpapers()
   const isUser = id.startsWith(USER_PREFIX)
   // an uploaded wallpaper (kept in this browser), or one of the included ones
@@ -20,7 +21,8 @@ export const WallpaperLayer = memo(function WallpaperLayer() {
     <div className="absolute inset-0 z-0 overflow-hidden bg-[#140a2e]" aria-hidden="true">
       {wp.url
         ? fit === 'fill'
-          ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none" />
+          ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none"
+              style={focusStyle(focus[id])} />
           : (
             <>
               {/* the same picture, blurred, fills any gap when the screen is a different shape */}
