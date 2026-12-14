@@ -9,16 +9,18 @@ src/
     merge/                 Merges: Merge.tsx (tabs + forge level)
       parts/                 parts merge optimizer
       miners/                miner merging (coming soon)
-    miner-search/          Miner Search
+    miner-collection/      Miner Collection
     welcome/               About / Welcome (home page content)
     support/               Support (donations)
     personalize/           Personalize (wallpapers)
-    coming-soon/           Hamsters / Expedition, Events placeholders
+    events/                Events (running events, progression, race)
+    hamsters/              Hamsters / Expedition (survival chances, hamster list, sets)
   desktop/               the "operating system": windows, taskbar, icons, wallpaper
   admin/                 admin login + dashboard (/admin)
-  components/            shared building blocks (ui/, UsernameFetch)
+  components/            shared building blocks (ui/, UsernameFetch, InfoTip)
   hooks/ lib/ context/ constants/ types/   shared logic and data
   assets/                wallpapers, desktop icons (see the README in each)
+supabase/schema.sql      the whole database (run once in a new Supabase project)
 ```
 
 Adding an app: make a folder in `src/apps/`, then add an entry to

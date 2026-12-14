@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, X, History, Trash2 } from 'lucide-react'
+import { ArrowRight, X, History, Trash2, Pin, PinOff } from 'lucide-react'
 import promoIcon from '../assets/desktop-icons/promocode.png'
-import { TASKBAR_H } from './windowStore'
-import { useWidgetDrag } from './useWidgetDrag'
+import { useWidgetDrag, iconAbove } from './useWidgetDrag'
+import { usePopupPlace } from './usePopupPlace'
+import { useIconSize, useShowIcons } from './prefs'
+import { useWidgetOpen } from './widgets'
 
 const PROMO_URL = 'https://rollercoin.com/sign-in?promocode='
-const LS_POS = 'roller_toolkit_promo_pos'
-const LS_HISTORY = 'roller_toolkit_promo_history'
-const ICON = 56          // icon picture size (px), like the desktop icons
-const BTN_W = 92         // whole icon + label (px), same as a desktop icon cell
-const BTN_H = 92
+const LS_POS = 'rollertoolkit_promo_pos'
+const LS_HISTORY = 'rollertoolkit_promo_history'
+const LS_PINNED = 'rollertoolkit_promo_pinned'
 const PANEL_W = 256      // open box width (px)
 const MAX_HISTORY = 5
 
@@ -19,25 +19,43 @@ const write = (key: string, value: unknown) => { try { localStorage.setItem(key,
 /**
  * Desktop widget: the promo code icon. Drag it anywhere (the spot is remembered); click it to type
  * a RollerCoin promo code, press Enter, and RollerCoin opens in a new tab with the code filled in.
+ * Pin the box to keep it on the desktop (drag it by its edges); unpin to go back to the icon.
  */
 export function PromoCodeWidget() {
-  const { pos, handlers } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o))
+  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
+  const showIcons = useShowIcons()
+  const [flash, setFlash] = useState(false)
+  const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
+  const { pos, handlers, moveTo: moveIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o))
   const [open, setOpen] = useState(false)
+  const [pinned, setPinnedState] = useState(() => read<boolean>(LS_PINNED, false))
+  const setPinned = (v: boolean) => {
+    // pin where it is now: the box takes the open popup's spot; unpinning puts the icon just above the box's right end (where it was)
+    if (v) {
+      const r = panelRef.current?.getBoundingClientRect()
+      card.moveTo(r ? { x: r.left, y: r.top } : { x: pos.x + BTN_W - PANEL_W, y: pos.y })
+    } else moveIcon({ x: card.pos.x + PANEL_W - BTN_W, y: iconAbove(card.pos.y, BTN_H) })
+    setPinnedState(v); setOpen(false); setShowHistory(false); write(LS_PINNED, v)
+  }
+  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }))
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))
   const panelRef = useRef<HTMLDivElement>(null)
   const clean = code.trim()
 
-  // close on Escape, or on a click elsewhere when nothing is typed
+  useWidgetOpen('promocode', () => { if (pinned) flashCard(); else setOpen(true) })
+  const popupStyle = usePopupPlace(open && !pinned, { x: pos.x, y: pos.y, w: BTN_W, h: BTN_H }, PANEL_W, panelRef)
+
+  // close on Escape, or on a click elsewhere when nothing is typed (a pinned box stays)
   useEffect(() => {
-    if (!open) return
+    if (!open || pinned) return
     const onDown = (e: PointerEvent) => { if (!panelRef.current?.contains(e.target as Node) && !code.trim()) setOpen(false) }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey) }
-  }, [open, code])
+  }, [open, code, pinned])
 
   const openCode = (value: string) => {
     const v = value.trim()
@@ -45,13 +63,90 @@ export function PromoCodeWidget() {
     window.open(PROMO_URL + encodeURIComponent(v), '_blank', 'noopener,noreferrer')
     const next = [v, ...history.filter(h => h.toLowerCase() !== v.toLowerCase())].slice(0, MAX_HISTORY)
     setHistory(next); write(LS_HISTORY, next)
-    setCode(''); setShowHistory(false); setOpen(false)
+    setCode(''); setShowHistory(false); if (!pinned) setOpen(false)
   }
 
-  // open box: below the icon, or above it near the bottom; never off the side
-  const panelLeft = Math.min(Math.max(8, pos.x + BTN_W - PANEL_W), window.innerWidth - PANEL_W - 8)
-  const below = pos.y + BTN_H + 220 < window.innerHeight - TASKBAR_H
-  const panelStyle = below ? { left: panelLeft, top: pos.y + BTN_H + 6 } : { left: panelLeft, bottom: window.innerHeight - pos.y + 6 }
+  const panelCls = 'rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
+  const panelBody = (
+    <>
+      <div className="flex items-center gap-2 mb-2">
+        <img src={promoIcon} alt="" className="h-4 w-4 object-contain" />
+        <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Promo code</p>
+        <button
+          type="button" data-no-drag onClick={() => setShowHistory(h => !h)} disabled={history.length === 0}
+          title={history.length ? 'Recent codes' : 'No recent codes yet'} aria-pressed={showHistory}
+          className={`ml-auto p-0.5 rounded disabled:opacity-30 ${showHistory ? 'text-fuchsia-200' : 'text-slate-400 hover:text-white'}`}
+        >
+          <History className="h-3.5 w-3.5" />
+        </button>
+        <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'} className="p-0.5 rounded text-slate-400 hover:text-white">
+          {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+        </button>
+        {!pinned && (
+          <button type="button" onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+
+      <form data-no-drag onSubmit={e => { e.preventDefault(); openCode(code) }} className="flex gap-1.5">
+        <input
+          autoFocus={!pinned}
+          value={code}
+          onChange={e => setCode(e.target.value)}
+          placeholder="Enter code"
+          aria-label="RollerCoin promo code"
+          spellCheck={false}
+          autoComplete="off"
+          // explicit colours so no browser or global style can turn it white-on-white
+          style={{ backgroundColor: '#120a24', color: '#ffffff', caretColor: '#f0abfc', colorScheme: 'dark' }}
+          className="flex-1 min-w-0 border border-white/15 rounded-lg text-sm px-2.5 py-1.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500"
+        />
+        <button
+          type="submit" disabled={!clean} title="Open RollerCoin with this code"
+          className="shrink-0 px-2 rounded-lg bg-fuchsia-500/80 hover:bg-fuchsia-500 disabled:opacity-40 text-white"
+        >
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </form>
+
+      {showHistory && history.length > 0 && (
+        <div data-no-drag className="mt-2 border-t border-white/10 pt-2">
+          <div className="flex items-center mb-1">
+            <p className="text-[10px] uppercase tracking-wider text-slate-500">Recent</p>
+            <button
+              type="button" onClick={() => { setHistory([]); write(LS_HISTORY, []); setShowHistory(false) }}
+              title="Clear recent codes" className="ml-auto p-0.5 rounded text-slate-500 hover:text-red-300"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
+          <ul className="space-y-0.5">
+            {history.map(h => (
+              <li key={h}>
+                <button
+                  type="button" onClick={() => openCode(h)} title="Open RollerCoin with this code"
+                  className="w-full flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-mono text-slate-200 hover:bg-white/10"
+                >
+                  <span className="truncate">{h}</span>
+                  <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-slate-500" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+
+  if (pinned) {
+    return (
+      <div ref={panelRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: PANEL_W }}
+        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+        {panelBody}
+      </div>
+    )
+  }
 
   return (
     <>
@@ -61,82 +156,18 @@ export function PromoCodeWidget() {
         {...handlers}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
         style={{ left: pos.x, top: pos.y, width: BTN_W }}
-        className="absolute z-10 flex flex-col items-center gap-1 rounded-lg px-1 pt-1.5 pb-1 touch-none select-none cursor-grab active:cursor-grabbing hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 transition-colors"
+        className={`absolute z-10 ${showIcons ? '' : 'invisible pointer-events-none'} flex flex-col items-center gap-1 rounded-lg px-1 pt-1.5 pb-1 touch-none select-none cursor-grab active:cursor-grabbing hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-300 transition-colors`}
       >
         <img src={promoIcon} alt="" draggable={false} style={{ width: ICON, height: ICON }} className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]" />
         {/* label, same style as the desktop icons */}
-        <span className="text-[12px] leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)]">
+        <span style={{ fontSize: LABEL }} className="leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)]">
           Promo Code
         </span>
       </button>
 
       {open && (
-        <div
-          ref={panelRef} data-desktop-widget style={{ ...panelStyle, width: PANEL_W }}
-          className="absolute z-10 rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text"
-        >
-          <div className="flex items-center gap-2 mb-2">
-            <img src={promoIcon} alt="" className="h-4 w-4 object-contain" />
-            <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Promo code</p>
-            <button
-              type="button" onClick={() => setShowHistory(h => !h)} disabled={history.length === 0}
-              title={history.length ? 'Recent codes' : 'No recent codes yet'} aria-pressed={showHistory}
-              className={`ml-auto p-0.5 rounded disabled:opacity-30 ${showHistory ? 'text-fuchsia-200' : 'text-slate-400 hover:text-white'}`}
-            >
-              <History className="h-3.5 w-3.5" />
-            </button>
-            <button type="button" onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <form onSubmit={e => { e.preventDefault(); openCode(code) }} className="flex gap-1.5">
-            <input
-              autoFocus
-              value={code}
-              onChange={e => setCode(e.target.value)}
-              placeholder="Enter code"
-              aria-label="RollerCoin promo code"
-              spellCheck={false}
-              autoComplete="off"
-              // explicit colours so no browser or global style can turn it white-on-white
-              style={{ backgroundColor: '#120a24', color: '#ffffff', caretColor: '#f0abfc', colorScheme: 'dark' }}
-              className="flex-1 min-w-0 border border-white/15 rounded-lg text-sm px-2.5 py-1.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500"
-            />
-            <button
-              type="submit" disabled={!clean} title="Open RollerCoin with this code"
-              className="shrink-0 px-2 rounded-lg bg-fuchsia-500/80 hover:bg-fuchsia-500 disabled:opacity-40 text-white"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-
-          {showHistory && history.length > 0 && (
-            <div className="mt-2 border-t border-white/10 pt-2">
-              <div className="flex items-center mb-1">
-                <p className="text-[10px] uppercase tracking-wider text-slate-500">Recent</p>
-                <button
-                  type="button" onClick={() => { setHistory([]); write(LS_HISTORY, []); setShowHistory(false) }}
-                  title="Clear recent codes" className="ml-auto p-0.5 rounded text-slate-500 hover:text-red-300"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-              <ul className="space-y-0.5">
-                {history.map(h => (
-                  <li key={h}>
-                    <button
-                      type="button" onClick={() => openCode(h)} title="Open RollerCoin with this code"
-                      className="w-full flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-mono text-slate-200 hover:bg-white/10"
-                    >
-                      <span className="truncate">{h}</span>
-                      <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-slate-500" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        <div ref={panelRef} data-desktop-widget style={popupStyle} className={`absolute z-[15] ${panelCls}`}>
+          {panelBody}
         </div>
       )}
     </>

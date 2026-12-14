@@ -1,0 +1,588 @@
+import { jsonChunks } from './rcRacks'
+import { hamsterIconUrl } from './hamsterIcons'
+
+/**
+ * Hamsters ("pets" in RollerCoin's API) and Expeditions.
+ *
+ * Responses (login-only, pasted as text; Response bodies only, never request headers):
+ *   pets/sets             { sets: [{ _id, title, media.preview_url, levels: [{ level, extra_characteristics: [{type,value}],
+ *                                     condition_to_receive: { type: 'unique_pet', amount } }], pets: [{ _id, title, idle_url }] }] }
+ *   gym/hamsters-list     { pets: [{ pets_id, users_pets_id, name, title, level, characteristics: { health|strength|luck: { default, max } },
+ *                                     extra_characteristics, ultimate_abilities, pet_passive_abilities_groups, passive_abilities_groups, skins, media }] }
+ *   pets/user-pets        { items: [{ users_pets_id, name, level, media.preview.idle_url, extra_characteristics,
+ *                                     ultimate_abilities, passive_abilities_groups, set: { is_in_set, sets_modificators } }] }   (no stats)
+ *   expeditions/list      [{ id, title, duration_seconds, display_parameters: { difficulty, loot_chance, loot_value: { amount, max } }, media }]
+ *
+ * Survival chance, from RollerCoin's "Dev. Diaries Vol.18" (rollercoin.com/blog/dev-diaries-vol18):
+ *   final = basic chance (from the stats sum) + difficulty influence + survive abilities, capped at 100%.
+ *   The blog's table (50 → 20.38%, 150 → 33.83%, 200 → 47.75%, 250 → 66.47%, 300 → 90%) is matched to
+ *   within 0.06% by   20 + 70 × ((sum − 30) / 270)²   (min 20%, max 90%).
+ *   Update (rollercoin.com/blog/expedition-survival-chance-update, Dec 2026): up to 250 unchanged; the 90% cap
+ *   at 300 is replaced by 66.47% at 250 → 85% at 300 → 92% at 450, in straight lines (the blog's table:
+ *   275 → 75.74%, 325 → 86.17%, 350 → 87.33%, 400 → 89.67%). NEW_SURVIVAL switches between the two.
+ *   Difficulty 1 → +5%, 10 → −5%, evenly in between.
+ * Trip time, from RollerCoin's own page code: duration × (1 − speed% / 100), speed% = speed − negative speed
+ *   + set speed, at most 80%; the high-risk-high-reward ultimate multiplies it.
+ * Generations (RollerCoin blog): Gen 2 began with Ultimate Abilities (Plague Dancer), Gen 3 with the
+ *   Abilities Builder (Uncl'Azoth); Gen 1 has neither.
+ */
+
+export type StatKey = 'health' | 'strength' | 'luck'
+export const STATS: StatKey[] = ['health', 'strength', 'luck']
+export type Stats = Record<StatKey, number>
+export const STAT_MAX = 150
+export const ABILITY_BUILDER_ICON = hamsterIconUrl('ability_builder')
+
+export interface Ultimate { code: string; effect: number; targetCount: number; energy: number; title?: string }
+export interface BuilderLevelValue { level: number; value: number }
+export interface BuilderEffect {
+  code: string
+  value: number
+  type?: 'buff' | 'debuff'
+  title?: string
+  levelValues?: BuilderLevelValue[]
+  allowedItems?: string[]
+}
+export interface BuilderOption {
+  code: string
+  value: number
+  level?: number
+  allowedItems?: string[]
+  title?: string
+  levelValues?: BuilderLevelValue[]
+  effects?: BuilderEffect[]
+}
+/**
+ * One Ability Builder slot. `builds`: pick one build, each with a buff and a debuff (Cuscuz).
+ * `abilities`: pick one ability, whose value grows with the hamster's level (Uncl'Azoth).
+ */
+export interface BuilderSlot { slot: number; options: BuilderOption[]; title?: string; kind?: 'builds' | 'abilities' }
+
+/** a hamster type (the same for every player) */
+export interface Hamster {
+  id: string                 // pets_id, or "slug:<name>" until one is known
+  slug: string | null        // folder name in the picture links, e.g. "birthday_bob"
+  name: string
+  image: string | null
+  setId: string | null
+  gen: 1 | 2 | 3 | null      // admin can override; otherwise worked out from abilities
+  genManual?: boolean
+  /** stats at the level it starts at (usually 1); +1 point per level after that */
+  base: Stats | null
+  baseLevel: number
+  baseManual?: boolean
+  extras: Record<string, number>       // passive bonuses, e.g. speed_percent: 50
+  lootItems: string[]                  // what loot_percent applies to
+  ultimates: Ultimate[]
+  builder: BuilderSlot[]
+  /** abilities seen in a hamster paste (not just its name in the sets list) */
+  detailed?: boolean
+  background: string | null
+  skins: { level: number; image: string }[]
+  /** RollerCoin blog post about this hamster (its details before/when it's released); set by an admin */
+  blog?: string | null
+  /** release day (YYYY-MM-DD); no longer set in admin (the order below replaced it), kept for older rows */
+  released?: string | null
+  /** its place in the release order (1 = oldest), set by an admin; empty → after those, by RollerCoin's id */
+  order?: number | null
+}
+
+/** a one-time reward for reaching a set level; money is in whole coins (RollerCoin sends millionths) */
+export interface SetReward { type: string; currency?: string; amount: number; itemId?: string }
+export interface SetLevel { level: number; need: number; bonuses: { type: string; value: number }[]; rewards?: SetReward[] }
+export interface PetSet { id: string; name: string; image: string | null; levels: SetLevel[]; members: string[] }
+export interface Expedition { id: string; name: string; seconds: number; difficulty: number; lootChance: number; lootValue: number; image: string | null; tag: string | null }
+
+export interface HamsterDb { hamsters: Record<string, Hamster>; sets: PetSet[]; expeditions: Expedition[]; updatedAt: string | null }
+export const EMPTY_DB: HamsterDb = { hamsters: {}, sets: [], expeditions: [], updatedAt: null }
+export const nonZeroExtras = (extras: Record<string, number> | null | undefined): Record<string, number> =>
+  Object.fromEntries(Object.entries(extras ?? {}).filter(([, value]) => Number.isFinite(value) && value !== 0))
+
+/** one player's own hamster */
+export interface MyHamster {
+  uid: string                // users_pets_id, or a local id
+  hamsterId: string
+  name: string
+  level: number
+  setBonuses: { type: string; value: number }[] | null   // from a paste (sets_modificators)
+}
+
+type Obj = Record<string, any>
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
+const n = (v: unknown): number | null => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null)
+const text = (v: any): string => (typeof v === 'string' ? v : isObj(v) ? (v.en || Object.values(v).find(x => typeof x === 'string' && x) || '') : '')
+const slugOf = (url: unknown) => (typeof url === 'string' ? url.match(/\/pets\/([^/]+)\//)?.[1] ?? null : null)
+const abs = (url: unknown) => (typeof url !== 'string' || !url ? null : url.startsWith('http') ? url : `https://static.rollercoin.com/${url.replace(/^\//, '')}`)
+const sum = (s: Stats) => s.health + s.strength + s.luck
+
+function extrasOf(o: Obj): { extras: Record<string, number>; loot: string[] } {
+  const extras: Record<string, number> = {}
+  let loot: string[] = []
+  const raw = o.extra_characteristics
+  const entries = Array.isArray(raw)
+    ? raw.filter(isObj).map((entry: Obj) => [text(entry.type) || text(entry.code) || '', entry] as const)
+    : isObj(raw) ? Object.entries(raw) : []
+  for (const [k, v] of entries) {
+    if (!k) continue
+    const x = n(isObj(v) ? v.value : v)
+    if (x != null && x !== 0) extras[k] = x
+    if (k === 'loot_percent' && isObj(v) && Array.isArray(v.allowed_items)) loot = v.allowed_items
+  }
+  return { extras, loot }
+}
+const ultimatesOf = (o: Obj): Ultimate[] => (Array.isArray(o.ultimate_abilities) ? o.ultimate_abilities : []).filter(isObj)
+  .map((u: Obj) => ({
+    code: String(u.code ?? ''),
+    effect: n(u.effect_value) ?? 0,
+    targetCount: n(u.target_count) ?? 0,
+    energy: n(u.required_energy) ?? 0,
+    ...(text(u.type?.title) || text(u.title) ? { title: text(u.type?.title) || text(u.title) } : {}),
+  }))
+const levelValuesOf = (o: Obj): BuilderLevelValue[] => {
+  const raw = o.level_values ?? o.values_by_level ?? o.value_by_level ?? o.levels
+  const levelNumber = (value: unknown) => {
+    const direct = n(value)
+    if (direct != null) return direct
+    const label = String(value ?? '')
+    if (/basic/i.test(label)) return 1
+    const digits = label.match(/\d+(?:\.\d+)?/)
+    return digits ? n(digits[0]) : null
+  }
+  const entries = Array.isArray(raw)
+    ? raw.filter(isObj).map((entry: Obj) => ({ level: levelNumber(entry.level), value: n(entry.value ?? entry.effect_value ?? entry.amount) }))
+    : isObj(raw)
+      ? Object.entries(raw).map(([level, value]) => ({ level: levelNumber(level), value: n(isObj(value) ? value.value ?? value.effect_value ?? value.amount : value) }))
+      : []
+  return entries.filter((entry): entry is BuilderLevelValue => entry.level != null && entry.value != null)
+    .sort((a, b) => a.level - b.level)
+}
+/**
+ * One Ability Builder slot holds alternative builds; each build is a buff and a debuff that apply together.
+ * RollerCoin sends one group per build (several groups can share a slot, each listing its buff and debuff).
+ * Older imports turned each group into its own slot and each buff/debuff into its own build: put those
+ * back together (a slot entry whose choices are single effects mixing buffs and debuffs is one build),
+ * and merge entries that share a slot number.
+ */
+export function regroupBuilder(slots: BuilderSlot[] | null | undefined): BuilderSlot[] {
+  const typeOf = (e: BuilderEffect) => e.type ?? (e.code.startsWith('negative_') ? 'debuff' : 'buff')
+  const bySlot = new Map<number, BuilderOption[]>()
+  const meta = new Map<number, Pick<BuilderSlot, 'title' | 'kind'>>()   // the slot's name and type are kept
+  for (const entry of slots ?? []) {
+    const options = entry.options ?? []
+    const effects = options.map(builderEffects)
+    const types = new Set(effects.flat().map(typeOf))
+    if (entry.title || entry.kind) meta.set(entry.slot, { ...meta.get(entry.slot), ...(entry.title ? { title: entry.title } : {}), ...(entry.kind ? { kind: entry.kind } : {}) })
+    const isOneBuild = entry.kind !== 'abilities' && options.length >= 2 && effects.every(list => list.length === 1) && types.has('buff') && types.has('debuff')
+    const builds: BuilderOption[] = isOneBuild ? [{
+      code: effects[0][0].code,
+      value: effects[0][0].value,
+      ...(options[0].level != null ? { level: options[0].level } : {}),
+      effects: effects.flat().map(e => ({ ...e, type: typeOf(e) })),
+    }] : options
+    bySlot.set(entry.slot, [...(bySlot.get(entry.slot) ?? []), ...builds])
+  }
+  return [...bySlot.entries()].sort((a, b) => a[0] - b[0]).map(([slot, options]) => ({
+    slot,
+    ...meta.get(slot),
+    options: options.map((option, index) => ({ ...option, title: /^Build \d+$/.test(option.title ?? '') || !option.title ? `Build ${index + 1}` : option.title })),
+  }))
+}
+
+const builderOf = (o: Obj): BuilderSlot[] => regroupBuilder(builderGroupsOf(o))
+const builderGroupsOf = (o: Obj): BuilderSlot[] => {
+  const titles = new Map<string, string>()
+  const catalogGroups = Array.isArray(o.pet_passive_abilities_groups) ? o.pet_passive_abilities_groups.filter(isObj) : []
+  for (const group of catalogGroups) {
+    for (const ability of Array.isArray(group?.abilities) ? group.abilities : []) {
+      if (ability?.code) {
+        const title = text(ability.type?.title) || text(ability.title)
+        if (title) titles.set(String(ability.code), title)
+      }
+    }
+  }
+  const groups = catalogGroups.length
+    ? catalogGroups.map((group: Obj, index: number) => ({
+      ...group,
+      slot_index: group.slot_index ?? group.slot ?? index,
+      passive_abilities_group: group.abilities ?? group.passive_abilities_group ?? group.options ?? [],
+    }))
+    : Array.isArray(o.passive_abilities_groups) ? o.passive_abilities_groups.filter(isObj) : []
+  return groups.map((group: Obj) => ({
+      slot: n(group.slot_index) ?? 0,
+      options: (Array.isArray(group.passive_abilities_group) ? group.passive_abilities_group : []).filter(isObj).map((ability: Obj, index: number) => {
+        const code = String(ability.code ?? '')
+        const title = text(ability.type?.title) || text(ability.title) || titles.get(code)
+        const nestedEffects = Array.isArray(ability.effects)
+          ? ability.effects.filter(isObj)
+          : (['buff', 'debuff'] as const).filter(type => isObj(ability[type])).map(type => ({ ...ability[type], type }))
+        const values = levelValuesOf(ability)
+        const effects = nestedEffects.length ? nestedEffects.map((effect: Obj) => {
+          const effectCode = String(effect.code ?? '')
+          const effectType = text(effect.type?.title) || text(effect.type)
+          const effectValues = levelValuesOf(effect)
+          const effectTitle = text(effect.title) || titles.get(effectCode)
+          return {
+            code: effectCode,
+            value: n(effect.value) ?? effectValues.find(point => point.level === 1)?.value ?? 0,
+            ...(/debuff/i.test(effectType) ? { type: 'debuff' as const }
+              : /buff/i.test(effectType) ? { type: 'buff' as const } : {}),
+            ...(effectTitle ? { title: effectTitle } : {}),
+            ...(effectValues.length ? { levelValues: effectValues } : {}),
+            ...(Array.isArray(effect.allowed_items) ? { allowedItems: effect.allowed_items.map(String) } : {}),
+          }
+        }) : [{
+          code,
+          value: n(ability.value) ?? values.find(point => point.level === 1)?.value ?? 0,
+          ...(code.startsWith('negative_') ? { type: 'debuff' as const } : { type: 'buff' as const }),
+          ...(title ? { title } : {}),
+          ...(values.length ? { levelValues: values } : {}),
+          ...(Array.isArray(ability.allowed_items) ? { allowedItems: ability.allowed_items.map(String) } : {}),
+        }]
+        const primary = effects[0]
+        return {
+          code: primary?.code ?? code,
+          value: primary?.value ?? n(ability.value) ?? 0,
+          ...(n(ability.level) != null ? { level: n(ability.level)! } : {}),
+          ...(Array.isArray(ability.allowed_items) ? { allowedItems: ability.allowed_items.map(String) } : {}),
+          title: text(ability.name) || `Build ${index + 1}`,
+          ...(values.length ? { levelValues: values } : {}),
+          effects,
+        }
+      }),
+    }))
+}
+
+/** Older imports store one effect directly on each choice; normalize it for display and calculations. */
+export function builderEffects(option: BuilderOption): BuilderEffect[] {
+  return option.effects?.length ? option.effects : [{
+    code: option.code,
+    value: option.value,
+    ...(option.title ? { title: option.title } : {}),
+    ...(option.levelValues?.length ? { levelValues: option.levelValues } : {}),
+    ...(option.allowedItems?.length ? { allowedItems: option.allowedItems } : {}),
+  }]
+}
+
+export function builderValueAtLevel(effect: BuilderEffect, level: number): number {
+  const byLevel = new Map<number, number>()
+  for (const point of effect.levelValues ?? []) {
+    if (Number.isFinite(point.level) && Number.isFinite(point.value)) byLevel.set(point.level, point.value)
+  }
+  const values = [...byLevel].map(([pointLevel, value]) => ({ level: pointLevel, value })).sort((a, b) => a.level - b.level)
+  // values are sizes: whether it's a buff or a debuff gives the sign
+  if (!values.length) return Math.abs(effect.value)
+  // RollerCoin's value goes up at each level step (basic, 10, 20 …) and holds until the next one
+  return Math.abs([...values].reverse().find(point => point.level <= level)?.value ?? values[0].value)
+}
+
+export function builderEffectsAtLevel(s: Hamster, level: number, choices: Record<number, number> = {}): Record<string, number> {
+  const result: Record<string, number> = {}
+  for (const slot of s.builder) {
+    const option = slot.options[choices[slot.slot]]
+    if (!option) continue
+    for (const effect of builderEffects(option)) {
+      if (!effect.code) continue
+      result[effect.code] = (result[effect.code] ?? 0) + builderValueAtLevel(effect, level)
+    }
+  }
+  return result
+}
+
+/**
+ * Oldest to newest: by the release day an admin set, else the time in RollerCoin's id (ids start with the
+ * time the hamster was created); same day → id order. Hamsters with neither count as the newest.
+ */
+export function byRelease(a: Pick<Hamster, 'id' | 'name' | 'released' | 'order'>, b: Pick<Hamster, 'id' | 'name' | 'released' | 'order'>): number {
+  // the order an admin set comes first; hamsters without one (new ones) follow, oldest first
+  if (a.order != null && b.order != null && a.order !== b.order) return a.order - b.order
+  if ((a.order == null) !== (b.order == null)) return a.order == null ? 1 : -1
+  const ta = releaseTime(a), tb = releaseTime(b)
+  if ((ta == null) !== (tb == null)) return ta == null ? 1 : -1
+  if (ta != null && tb != null && ta !== tb) return ta - tb
+  const rc = (id: string) => /^[0-9a-f]{24}$/i.test(id)
+  return rc(a.id) && rc(b.id) ? a.id.toLowerCase().localeCompare(b.id.toLowerCase()) : a.name.localeCompare(b.name)
+}
+/** when a hamster came out: the admin's date if set, else the time in its RollerCoin id; null when unknown */
+export function releaseTime(s: Pick<Hamster, 'id' | 'released'>): number | null {
+  if (s.released) {
+    const t = Date.parse(`${s.released}T00:00:00Z`)
+    if (!Number.isNaN(t)) return t
+  }
+  return /^[0-9a-f]{24}$/i.test(s.id) ? parseInt(s.id.slice(0, 8), 16) * 1000 : null
+}
+
+export const autoGen = (s: Pick<Hamster, 'ultimates' | 'builder'>): 1 | 2 | 3 => (s.builder.length ? 3 : s.ultimates.length ? 2 : 1)
+
+/** What one paste (any mix of the four responses) contains. */
+export interface HamsterPaste {
+  hamsters: Partial<Hamster>[]   // with id or slug
+  sets: PetSet[]
+  expeditions: Expedition[]
+  mine: (MyHamster & { slug: string | null })[]
+}
+
+export function parseHamsterPaste(textIn: string): HamsterPaste {
+  const out: HamsterPaste = { hamsters: [], sets: [], expeditions: [], mine: [] }
+  const chunks = jsonChunks(textIn).map(c => (isObj(c) && 'data' in c ? c.data : c))
+  if (!chunks.length) throw new Error('No JSON found. Paste the Response body (it starts with { ).')
+
+  for (const c of chunks) {
+    // expeditions/list
+    if (Array.isArray(c) && c.some(o => isObj(o) && 'duration_seconds' in o)) {
+      for (const e of c.filter(isObj)) out.expeditions.push({
+        id: String(e.id ?? e._id), name: text(e.title) || 'Expedition', seconds: n(e.duration_seconds) ?? 0,
+        difficulty: n(e.display_parameters?.difficulty?.amount) ?? 5, lootChance: n(e.display_parameters?.loot_chance?.amount) ?? 0,
+        lootValue: n(e.display_parameters?.loot_value?.amount) ?? 0, image: e.media?.preview_images?.preview_url ?? null, tag: e.tag?.text || null,
+      })
+      continue
+    }
+    if (!isObj(c)) continue
+    // pets/sets
+    if (Array.isArray(c.sets)) {
+      for (const s of c.sets.filter(isObj)) {
+        const members = (Array.isArray(s.pets) ? s.pets : []).filter(isObj)
+        out.sets.push({
+          id: String(s._id), name: text(s.title) || 'Set', image: abs(s.media?.preview_url),
+          levels: (Array.isArray(s.levels) ? s.levels : []).filter(isObj).filter((l: Obj) => (n(l.level) ?? 0) > 0).map((l: Obj) => ({
+            level: n(l.level) ?? 0, need: n(l.condition_to_receive?.amount) ?? 0,
+            bonuses: (Array.isArray(l.extra_characteristics) ? l.extra_characteristics : []).map((x: Obj) => ({ type: String(x.type), value: n(x.value) ?? 0 })),
+            rewards: (Array.isArray(l.rewards) ? l.rewards : []).filter(isObj).map((r: Obj) => {
+              const currency = r.item?.currency ? String(r.item.currency) : undefined
+              const raw = n(r.item?.amount) ?? 0
+              // RLT, RST and HMT come in millionths (25000000 = 25 RLT)
+              const amount = r.type === 'money' && /^(RLT|RST|HMT)$/i.test(currency ?? '') ? raw / 1e6 : raw
+              return { type: String(r.type ?? 'item'), amount, ...(currency ? { currency } : {}), ...(r.item?.item_id ? { itemId: String(r.item.item_id) } : {}) }
+            }).filter((r: SetReward) => r.amount > 0),
+          })),
+          members: members.map((p: Obj) => String(p._id)),
+        })
+        for (const p of members) out.hamsters.push({ id: String(p._id), slug: slugOf(p.idle_url), name: text(p.title), image: p.idle_url ?? null, setId: String(s._id) })
+      }
+      continue
+    }
+    // gym/hamsters-list (has stats)
+    if (Array.isArray(c.pets) && c.pets.some((p: Obj) => isObj(p) && p.characteristics)) {
+      for (const p of c.pets.filter(isObj)) {
+        const level = n(p.level) ?? 1
+        const { extras, loot } = extrasOf(p)
+        const slug = slugOf(p.media?.preview?.idle_url)
+        const idle = (Array.isArray(p.skins) ? p.skins : []).find((s: Obj) => n(s.unlock_level) === 1)?.media?.preview?.idle_url ?? p.media?.preview?.idle_url ?? null
+        const skins = (Array.isArray(p.skins) ? p.skins : []).filter(isObj).map((sk: Obj) => ({ level: n(sk.unlock_level) ?? 1, image: sk.media?.preview?.idle_url })).filter((sk: any) => sk.image)
+        out.hamsters.push({
+          id: String(p.pets_id), slug, name: text(p.title), image: idle, extras, lootItems: loot, background: abs(p.media?.background_url), skins,
+          ultimates: ultimatesOf(p), builder: builderOf(p), detailed: true,
+        })
+        out.mine.push({ uid: String(p.users_pets_id), hamsterId: String(p.pets_id), slug, name: (p.name || text(p.title)).trim() || text(p.title), level, setBonuses: null })
+      }
+      continue
+    }
+    // a store offer (the daily hamster sale, landing_sale events): the hamster type with its starting stats
+    const offerItems = [c.item, ...(Array.isArray(c.items) ? c.items : []), ...(Array.isArray(c.offers) ? c.offers : [])]
+      .filter(isObj).flatMap((offer: Obj) => (Array.isArray(offer.items) ? offer.items : [])).filter((x: Obj) => isObj(x) && x.item_type === 'pet' && isObj(x.data))
+    if (offerItems.length) {
+      for (const { data: p } of offerItems as Obj[]) {
+        const { extras, loot } = extrasOf(p)
+        const idle = p.media?.idle_url ?? p.media?.preview?.idle_url ?? null
+        const ch = isObj(p.characteristics) ? p.characteristics : null
+        const stat = (k: string) => n(ch?.[k]?.default ?? ch?.[k]?.value ?? ch?.[k])
+        const base = ch && STATS.every(k => stat(k) != null) ? (Object.fromEntries(STATS.map(k => [k, stat(k)!])) as Stats) : null
+        out.hamsters.push({
+          id: String(p._id ?? p.pets_id), slug: slugOf(idle), name: text(p.title), image: idle,
+          extras, lootItems: loot, ultimates: ultimatesOf(p), builder: builderOf(p), detailed: true,
+          // a store hamster is sold at its starting level, so these are its base stats
+          ...(base ? { base, baseLevel: n(p.level) ?? 1 } : {}),
+        })
+      }
+      continue
+    }
+    // pets/user-pets (no stats, no pets_id: matched by picture folder)
+    if (Array.isArray(c.items) && c.items.some((p: Obj) => isObj(p) && 'users_pets_id' in p)) {
+      for (const p of c.items.filter(isObj)) {
+        const slug = slugOf(p.media?.preview?.idle_url)
+        const { extras, loot } = extrasOf(p)
+        out.hamsters.push({ slug, extras, lootItems: loot, ultimates: ultimatesOf(p), builder: builderOf(p), detailed: true, background: abs(p.media?.background_url) })
+        out.mine.push({
+          uid: String(p.users_pets_id), hamsterId: slug ? `slug:${slug}` : '', slug, name: String(p.name ?? ''), level: n(p.level) ?? 1,
+          setBonuses: Array.isArray(p.set?.sets_modificators) ? p.set.sets_modificators.map((x: Obj) => ({ type: String(x.type), value: n(x.value) ?? 0 })) : null,
+        })
+      }
+    }
+  }
+  if (!out.hamsters.length && !out.sets.length && !out.expeditions.length)
+    throw new Error('Found JSON, but no hamsters, sets or expeditions in it.')
+  return out
+}
+
+/** Merge a paste into the shared database (manual edits are kept). */
+export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
+  const hamsters = { ...db.hamsters }
+  const bySlug = () => new Map(Object.values(hamsters).filter(s => s.slug).map(s => [s.slug!, s.id]))
+  for (const part of p.hamsters) {
+    let id = part.id ?? null
+    if (!id && part.slug) id = bySlug().get(part.slug) ?? `slug:${part.slug}`
+    if (!id) continue
+    // a real id replaces a "slug:" placeholder
+    if (part.slug && !id.startsWith('slug:') && hamsters[`slug:${part.slug}`]) {
+      hamsters[id] = { ...hamsters[`slug:${part.slug}`], id }
+      delete hamsters[`slug:${part.slug}`]
+    }
+    const cur: Hamster = hamsters[id] ?? {
+      id, slug: part.slug ?? null, name: part.name || part.slug || 'Hamster', image: part.image ?? null, setId: null,
+      gen: null, base: null, baseLevel: 1, extras: {}, lootItems: [], ultimates: [], builder: [], background: null, skins: [],
+    }
+    const next: Hamster = {
+      ...cur,
+      slug: cur.slug ?? part.slug ?? null,
+      name: part.name || cur.name,
+      image: cur.image ?? part.image ?? null,
+      setId: part.setId ?? cur.setId,
+      extras: part.extras && Object.keys(part.extras).length ? part.extras : cur.extras,
+      lootItems: part.lootItems?.length ? part.lootItems : cur.lootItems,
+      ultimates: part.ultimates?.length ? part.ultimates : cur.ultimates,
+      builder: part.builder?.length ? part.builder : cur.builder,
+      detailed: cur.detailed || part.detailed,
+      background: part.background ?? cur.background ?? null,
+      skins: part.skins?.length ? part.skins : cur.skins ?? [],
+      ...(part.base && !cur.baseManual ? { base: part.base, baseLevel: part.baseLevel ?? cur.baseLevel } : {}),
+    }
+    if (!next.genManual) next.gen = next.detailed ? autoGen(next) : null
+    hamsters[id] = next
+  }
+  // set membership from the sets list
+  const sets = p.sets.length ? p.sets : db.sets
+  for (const s of sets) for (const m of s.members) if (hamsters[m]) hamsters[m] = { ...hamsters[m], setId: s.id }
+  return {
+    hamsters, sets,
+    expeditions: p.expeditions.length ? p.expeditions : db.expeditions,
+    updatedAt: new Date().toISOString(),
+  }
+}
+
+/** Stats sum at a level. Real pasted stats win; otherwise the hamster's base (+1 per level). */
+export function statsSum(sp: Hamster | undefined, h: Pick<MyHamster, 'level'>): number | null {
+  if (!sp?.base) return null
+  return Math.min(STAT_MAX * 3, sum(sp.base) + Math.max(0, h.level - sp.baseLevel))
+}
+
+/**
+ * The survival update (higher chances past 250 total stats, up to 92% at 450). RollerCoin announced it
+ * as upcoming; set to false for the old rules (90% cap at 300) until it's live in the game.
+ */
+export const NEW_SURVIVAL = true
+
+const oldCurve = (statSum: number) => (statSum <= 30 ? 20 : 20 + 70 * ((statSum - 30) / 270) ** 2)
+/** Basic survival chance from the stats sum (RollerCoin blog tables, see top of file). */
+export const basicChance = (statSum: number) => {
+  if (!NEW_SURVIVAL) return statSum >= 300 ? 90 : oldCurve(statSum)
+  if (statSum <= 250) return oldCurve(statSum)
+  const at250 = oldCurve(250)                                                         // 66.47%
+  if (statSum <= 300) return at250 + (85 - at250) * (statSum - 250) / 50              // → 85% at 300
+  return Math.min(92, 85 + 7 * (statSum - 300) / 150)                                 // → 92% at 450
+}
+/** difficulty 1 → +5%, 10 → −5% */
+export const difficultyInfluence = (d: number) => 5 - (Math.min(10, Math.max(1, d)) - 1) * (10 / 9)
+
+export interface SurviveParts { basic: number; difficulty: number; ability: number; set: number; total: number; sure: boolean }
+export function surviveChance(statSum: number, difficulty: number, extras: Record<string, number>, setBonus: number, ult?: Ultimate | null): SurviveParts {
+  const sure = ult?.code === 'sure_win'
+  const boosted = ult && /boost/i.test(ult.code) ? Math.max(statSum, STAT_MAX * 3) : statSum   // Boost Mode: every stat at its max (150)
+  const basic = basicChance(boosted)
+  const diff = difficultyInfluence(difficulty)
+  const ability = (extras.survive_percent ?? 0) - (extras.negative_survive_percent ?? 0)
+  const total = sure ? 100 : Math.max(0, Math.min(100, basic + diff + ability + setBonus))
+  return { basic, difficulty: diff, ability, set: setBonus, total, sure }
+}
+
+/** Trip time in seconds (RollerCoin's own formula from its expeditions page). */
+export function tripSeconds(seconds: number, extras: Record<string, number>, setSpeed: number, ult?: Ultimate | null) {
+  const speed = Math.min((extras.speed_percent ?? 0) - (extras.negative_speed_percent ?? 0) + setSpeed, 80)
+  const mult = ult?.code === 'high_risk_high_reward' && ult.targetCount ? ult.targetCount : 1
+  return Math.max(0, seconds * mult * (1 - speed / 100))
+}
+
+/** Set level a player has for a set (unique member hamsters owned) and its bonuses. */
+export function setStatus(set: PetSet, ownedHamsters: Set<string>) {
+  const have = set.members.filter(m => ownedHamsters.has(m)).length
+  const lvl = [...set.levels].filter(l => have >= l.need).sort((a, b) => b.level - a.level)[0] ?? null
+  return { have, level: lvl?.level ?? 0, bonuses: lvl?.bonuses ?? [] }
+}
+
+/** Readable names for bonus codes */
+export const BONUS_LABEL: Record<string, string> = {
+  survive_percent: 'Survive chance', negative_survive_percent: 'Survive chance', speed_percent: 'Expedition time', negative_speed_percent: 'Expedition time',
+  loot_percent: 'Extra loot', negative_loot_percent: 'Extra loot', xp_percent: 'Extra XP', negative_xp_percent: 'Extra XP',
+  cooldown_percent: 'Relax time', negative_cooldown_percent: 'Relax time', games_boost_percent: 'Games boost', negative_games_boost_percent: 'Games boost',
+  buyback_discount: 'Buyback discount', negative_buyback_discount: 'Buyback discount', base_xp_share_percent: 'XP share', rapid_lvl_up: 'Rapid level up',
+  overtime_duty_percent: 'Overtime duty', remote_bonus: 'Remote bonus', remote_power: 'Remote power', rlt_chest: 'RLT chest',
+  season_xp_chest: 'Season XP chest', keep_it_going: 'Keep it going', rest_speed_up_chest: 'Rest speed-up chest', rest_relay: 'Rest relay', set_influencer: 'Set influencer',
+}
+/** the sign RollerCoin shows for a bonus: shorter times and the buyback price go down for a buff, up for a debuff */
+export function bonusSign(code: string): 1 | -1 {
+  const neg = code.startsWith('negative_')
+  const base = code.replace(/^negative_/, '')
+  const lowers = base === 'speed_percent' || base === 'cooldown_percent' || base === 'buyback_discount'
+  return (neg !== lowers) ? -1 : 1
+}
+/** how a bonus reads: "+10%", "−25%" (time/relax bonuses shorten), flat ones without % */
+export function bonusText(code: string, value: number): string {
+  const base = code.replace(/^negative_/, '')
+  const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
+  // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
+  return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ')} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
+}
+export const ULT_LABEL: Record<string, string> = {
+  sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',
+  high_risk_high_reward: 'High Risk High Reward', boost_mode: 'Boost Mode (all stats 150)',
+}
+
+/** the hamster's scene picture (RollerCoin keeps one per hamster folder) */
+export const backgroundOf = (s: Hamster) => s.background ?? (s.slug ? `https://static.rollercoin.com/static/img/pets/${s.slug}/background.png` : null)
+
+/** base stats sum when manually provided in the shared catalog */
+export function baseSum(s: Hamster): number | null {
+  if (s.base) return s.base.health + s.base.strength + s.base.luck
+  return null
+}
+
+/** fixed survive bonus plus the selected builder effect in each slot */
+/**
+ * Passive abilities that are always on. For an Ability Builder hamster, a paste of someone's own hamster also
+ * lists the effects of the builds they picked; those come from the chosen build instead, so they're left out here.
+ */
+export function fixedExtras(s: Hamster): Record<string, number> {
+  if (!s.builder.length) return s.extras
+  const fromBuilds = new Set(s.builder.flatMap(slot => slot.options.flatMap(option => builderEffects(option).map(effect => effect.code))))
+  return Object.fromEntries(Object.entries(s.extras).filter(([code]) => !fromBuilds.has(code)))
+}
+
+export function surviveMods(s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}): { fixed: number } {
+  const selected = builderEffectsAtLevel(s, level, choices)
+  const extras = fixedExtras(s)
+  const fixed = (extras.survive_percent ?? 0) + (selected.survive_percent ?? 0)
+    - (extras.negative_survive_percent ?? 0) - (selected.negative_survive_percent ?? 0)
+  return { fixed }
+}
+/** expedition time % that's always on (builder hamsters' time comes from their chosen build) */
+export const speedOf = (s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}) => {
+  const selected = builderEffectsAtLevel(s, level, choices)
+  const extras = fixedExtras(s)
+  return (extras.speed_percent ?? 0) + (selected.speed_percent ?? 0)
+    - (extras.negative_speed_percent ?? 0) - (selected.negative_speed_percent ?? 0)
+}
+
+/** relax time % that's always on, plus the chosen builds' (a buff shortens it, a debuff lengthens it) */
+export const relaxOf = (s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}) => {
+  const selected = builderEffectsAtLevel(s, level, choices)
+  const extras = fixedExtras(s)
+  return (extras.cooldown_percent ?? 0) + (selected.cooldown_percent ?? 0)
+    - (extras.negative_cooldown_percent ?? 0) - (selected.negative_cooldown_percent ?? 0)
+}
+/** after an expedition a hamster rests: 24 h after a win, 48 h after a loss, shortened by its Relax time % */
+export const RELAX_WIN_SECONDS = 24 * 3600
+export const RELAX_LOSS_SECONDS = 48 * 3600
+export function relaxSeconds(base: number, relaxPercent: number) {
+  return Math.max(0, base * (1 - Math.min(relaxPercent, 100) / 100))
+}
+
+/** the ultimate worth toggling for survival: Boost Mode (stats to 150 each). Sure Win is left out: it's simply 100%. */
+export const survivalUltimate = (s: Hamster) => s.ultimates.find(u => /boost/i.test(u.code)) ?? null

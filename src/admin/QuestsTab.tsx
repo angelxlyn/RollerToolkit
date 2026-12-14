@@ -3,9 +3,11 @@ import { Sparkles, CheckCircle, AlertTriangle, Info } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { adminMutate } from '../lib/adminApi'
 import { supabase } from '../lib/supabase'
+import { serverNow } from '../lib/serverTime'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { parseBonusQuest, rewardText, type BonusQuest } from '../lib/rcQuests'
+import { parseBonusQuest, rewardText, questTitle, type BonusQuest } from '../lib/rcQuests'
+import { LOCAL_ADMIN, localRows, localUpsert } from '../lib/localAdmin'
 
 /** Admin: paste today's daily quests; the hidden bonus quest shows on everyone's desktop. */
 export function QuestsTab() {
@@ -17,6 +19,10 @@ export function QuestsTab() {
   const [current, setCurrent] = useState<{ end_date: string; bonus: BonusQuest } | null>(null)
 
   const loadCurrent = async () => {
+    if (LOCAL_ADMIN) {
+      setCurrent(localRows<any>('daily_bonus_quests').sort((a, b) => b.end_date.localeCompare(a.end_date))[0] ?? null)
+      return
+    }
     const { data } = await supabase.from('daily_bonus_quests').select('end_date, bonus').order('end_date', { ascending: false }).limit(1).maybeSingle()
     setCurrent((data as any) ?? null)
   }
@@ -31,8 +37,10 @@ export function QuestsTab() {
     if (!parsed || !('ok' in parsed) || !parsed.ok) return
     setBusy(true); setError(null); setDone(null)
     try {
-      await adminMutate('upsert', 'daily_bonus_quests', { end_date: parsed.ok.endDate, bonus: parsed.ok.bonus, updated_at: new Date().toISOString() }, { onConflict: 'end_date' })
-      adminMutate('insert', 'change_history', {
+      const row = { end_date: parsed.ok.endDate, bonus: parsed.ok.bonus, updated_at: new Date().toISOString() }
+      if (LOCAL_ADMIN) localUpsert('daily_bonus_quests', row, 'end_date')
+      else await adminMutate('upsert', 'daily_bonus_quests', row, { onConflict: 'end_date' })
+      if (!LOCAL_ADMIN) adminMutate('insert', 'change_history', {
         table_name: 'daily_bonus_quests', action: 'update', record_id: parsed.ok.endDate, record_name: parsed.ok.bonus.title, changed_by: user?.email,
       }).catch(err => console.error('Error logging to change_history:', err))
       setDone('Saved. It now shows on the desktop until the daily reset.')
@@ -55,10 +63,7 @@ export function QuestsTab() {
         </div>
         <p className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-          <span>
-            Once a day, logged in on rollercoin.com, open the quests, press <b>F12 → Network → Fetch/XHR</b>, filter <b>quests/tasks</b>,
-            and copy the <b>Response</b> of <code>quests/tasks?type=daily</code>. Only the Response, never the request headers.
-          </span>
+          <span><code>quests/tasks?type=daily</code></span>
         </p>
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
@@ -84,9 +89,9 @@ export function QuestsTab() {
 
       <Card>
         <h3 className="font-display font-semibold text-white mb-2">Showing now</h3>
-        {current && new Date(current.end_date).getTime() > Date.now() ? (
+        {current && new Date(current.end_date).getTime() > serverNow() ? (
           <p className="text-sm text-slate-300">
-            <b className="text-white">{current.bonus.title}</b> · {current.bonus.rewards.map(rewardText).join(' + ')} · until {new Date(current.end_date).toLocaleString()}
+            <b className="text-white">{questTitle(current.bonus)}</b> · {current.bonus.rewards.map(rewardText).join(' + ')} · until {new Date(current.end_date).toLocaleString()}
           </p>
         ) : (
           <p className="text-sm text-slate-400">Nothing for today yet{current ? ` (last one ended ${new Date(current.end_date).toLocaleString()})` : ''}.</p>

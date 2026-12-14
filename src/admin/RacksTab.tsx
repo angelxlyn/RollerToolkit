@@ -9,8 +9,10 @@ import { Spinner } from '../components/ui/Spinner'
 import { useRacks } from '../hooks/useRacks'
 import { useSets } from '../hooks/useSets'
 import { parseRacks, rackImageUrl } from '../lib/rcRacks'
+import { ImportPreview, diff, type PreviewItem } from './ImportPreview'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+const sellText = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Sellable' : 'Not sellable')
 
 /** Admin: racks in RollerCoin's format, from set-info and room-config responses. */
 export function RacksTab() {
@@ -43,10 +45,37 @@ export function RacksTab() {
         set_id = setIdByName.get(norm(r.set_name)) ?? null
         if (!set_id) missingSets.add(r.set_name)
       }
-      return { id: r.id, name: r.name, cells: r.cells, bonus: r.bonus, set_id, released_at: r.released_at ?? existing.get(r.id)?.released_at ?? null }
+      // sellable: what this paste says, else keep what's saved
+      const sellable = r.sellable ?? existing.get(r.id)?.sellable ?? null
+      return { id: r.id, name: r.name, cells: r.cells, bonus: r.bonus, set_id, released_at: r.released_at ?? existing.get(r.id)?.released_at ?? null, sellable }
     })
-    return { fromSets: parsed.ok.fromSets, fromRooms: parsed.ok.fromRooms, rows, adds: rows.filter(r => !existing.has(r.id)).length, withSet: rows.filter(r => r.set_id).length, missingSets: [...missingSets] }
-  }, [parsed, existing, setIdByName])
+    // preview: new racks, and existing ones where something changes
+    const pct = (b: number) => (b ? `+${(b / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '')
+    const setName = (id: string | null) => (id ? setNameById.get(id) ?? id : '')
+    const added: PreviewItem[] = [], changed: PreviewItem[] = []
+    const save: typeof rows = []
+    for (const r of rows) {
+      const old = existing.get(r.id)
+      if (!old) {
+        added.push({ key: r.id, title: r.name, image: rackImageUrl(r.id), pixel: true, lines: [
+          `${r.cells} cells${r.bonus ? ` · ${pct(r.bonus)} bonus` : ''}`,
+          r.set_id ? `Set: ${setName(r.set_id)}` : '', r.released_at ? `Released ${r.released_at}` : '',
+          r.sellable != null ? (r.sellable ? 'Sellable' : 'Not sellable') : '',
+        ].filter(Boolean) })
+        save.push(r); continue
+      }
+      const lines = [
+        old.name !== r.name && diff('Name', old.name, r.name),
+        old.cells !== r.cells && diff('Cells', old.cells, r.cells),
+        old.bonus !== r.bonus && diff('Bonus', pct(old.bonus), pct(r.bonus)),
+        (old.set_id ?? null) !== r.set_id && diff('Set', setName(old.set_id), setName(r.set_id)),
+        (old.released_at ?? null) !== r.released_at && diff('Released', old.released_at, r.released_at),
+        (old.sellable ?? null) !== r.sellable && diff('Sellable', sellText(old.sellable), sellText(r.sellable)),
+      ].filter(Boolean)
+      if (lines.length) { changed.push({ key: r.id, title: r.name, image: rackImageUrl(r.id), pixel: true, lines }); save.push(r) }
+    }
+    return { fromSets: parsed.ok.fromSets, fromRooms: parsed.ok.fromRooms, rows: save, total: rows.length, adds: added.length, added, changed, missingSets: [...missingSets] }
+  }, [parsed, existing, setIdByName, setNameById])
 
   const runImport = async () => {
     if (!plan || plan.rows.length === 0) return
@@ -59,7 +88,7 @@ export function RacksTab() {
         changes: { added: plan.adds, updated: plan.rows.length - plan.adds }, changed_by: user?.email,
       }).catch(err => console.error('Error logging import to change_history:', err))
       pushTableToSheets('racks').catch(err => console.error('[SHEETS] Background push failed for racks:', err))
-      setDone(`Imported ${plan.rows.length} racks (${plan.adds} new, ${plan.rows.length - plan.adds} updated).`)
+      setDone(`Saved ${plan.adds} new and ${plan.rows.length - plan.adds} updated racks.`)
       setText('')
       refetch()
     } catch (e: any) {
@@ -99,12 +128,10 @@ export function RacksTab() {
         <div className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
           <div className="space-y-1">
-            <p>Paste one or more responses, one after another:</p>
-            <p><b>Set racks</b>: logged in, open <b>Storage → Sets</b>, press <b>F12 → Network → Fetch/XHR</b>, click each set and copy each <b>set-info</b> Response. This links the rack to its set.</p>
-            <p><b>Or one rack at a time</b>: in your room, click a rack and copy that rack's Response (it includes its set).</p>
-            <p><b>Sellable racks</b>: <b>Marketplace → Racks</b>, copy each page's sale-list Response (has the release date).</p>
-            <p><b>Other racks</b>: any <b>room-config</b> response (a room fetched in the Room Simulator, or rollercoin.com/p/&lt;name&gt;).</p>
-            <p>Only copy Responses, never the request headers. Import sets first so set racks can link to them.</p>
+            <p>Set racks: <b>Storage → Sets</b> · <code>set-info</code></p>
+            <p>Single rack: room rack details</p>
+            <p>Sellable racks: <b>Marketplace → Racks</b> · <code>sale-list</code></p>
+            <p>Room racks: <code>room-config</code></p>
           </div>
         </div>
         <textarea
@@ -113,10 +140,12 @@ export function RacksTab() {
           className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
         />
         <div className="mt-3 flex items-center gap-3 flex-wrap">
-          <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>Import racks</Button>
+          <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>
+            {plan && plan.rows.length ? `Add ${plan.adds} new${plan.rows.length > plan.adds ? ` · update ${plan.rows.length - plan.adds}` : ''}` : 'Import racks'}
+          </Button>
           {plan && (
             <span className="text-xs text-slate-400">
-              {plan.rows.length} racks · {plan.adds} new · {plan.withSet} linked to a set
+              {plan.total} racks in this paste
               {plan.fromSets ? ` · ${plan.fromSets} set-info` : ''}{plan.fromRooms ? ` · ${plan.fromRooms} from rooms/marketplace` : ''}
             </span>
           )}
@@ -129,6 +158,7 @@ export function RacksTab() {
           {done && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5" />{done}</span>}
           {error && <span className="text-xs text-red-400 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{error}</span>}
         </div>
+        {plan && <ImportPreview added={plan.added} changed={plan.changed} unchanged={plan.total - plan.rows.length} noun="racks" />}
       </Card>
 
       {/* List */}

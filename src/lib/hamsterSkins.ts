@@ -1,0 +1,59 @@
+/**
+ * Guess a hamster's level skins from its level 1 picture.
+ *
+ * RollerCoin's folder ids are MongoDB ids: 8 hex of time (seconds), 10 of machine/process, 6 of a counter
+ * that goes up by one for every item made. A hamster's skins are made together, so from the level 1 skin's
+ * id the others sit at fixed steps back on the counter (seen on Lord Hexron, Mamita and Banjo Walker):
+ * level 10 −10, 20 −20, 30 −30, 40 −40, 50 −41. The clock can tick over a second between them, so the
+ * time part is tried as it is and a second or two earlier. A guess is only kept once its picture loads.
+ */
+
+const LEVEL_STEPS: [level: number, back: number][] = [[10, 10], [20, 20], [30, 30], [40, 40], [50, 41]]
+const IDLE = /^(.*\/)([0-9a-f]{24})\/idle\.png(\?.*)?$/i
+
+export type Skin = { level: number; image: string }
+
+/** does this picture load (RollerCoin's pictures can be loaded, just not read, from another site) */
+function loads(url: string, ms = 8000): Promise<boolean> {
+  return new Promise(resolve => {
+    const img = new Image()
+    const timer = setTimeout(() => { img.src = ''; resolve(false) }, ms)
+    img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth > 0) }
+    img.onerror = () => { clearTimeout(timer); resolve(false) }
+    img.src = url
+  })
+}
+
+/** the id `back` steps earlier on the counter, with its time part `secondsEarlier` seconds earlier */
+function stepBack(id: string, back: number, secondsEarlier: number): string | null {
+  const time = parseInt(id.slice(0, 8), 16) - secondsEarlier
+  const counter = parseInt(id.slice(18), 16) - back
+  if (time < 0 || counter < 0) return null
+  return time.toString(16).padStart(8, '0') + id.slice(8, 18) + counter.toString(16).padStart(6, '0')
+}
+
+/**
+ * The skins for levels 1–50 if every one of them can be found, else null (some hamsters keep one look
+ * for every level; their level 1 picture is used for all).
+ */
+export async function guessSkins(idleUrl: string | null | undefined): Promise<Skin[] | null> {
+  const m = idleUrl?.match(IDLE)
+  if (!m) return null
+  const [, folder, id] = m
+  const found: Skin[] = [{ level: 1, image: `${folder}${id}/idle.png` }]
+  for (const [level, back] of LEVEL_STEPS) {
+    let hit: string | null = null
+    for (const earlier of [0, 1, 2]) {
+      const guess = stepBack(id.toLowerCase(), back, earlier)
+      if (!guess) continue
+      const url = `${folder}${guess}/idle.png`
+      if (await loads(url)) { hit = url; break }
+    }
+    if (!hit) return null
+    found.push({ level, image: hit })
+  }
+  return found
+}
+
+/** a hamster that has a level 1 picture but not its other skins yet */
+export const needsSkins = (h: { image?: string | null; skins?: Skin[] }) => !!h.image && IDLE.test(h.image) && (h.skins?.length ?? 0) < 2

@@ -48,7 +48,11 @@ export interface RoomRack {
   room?: number          // 1-based room number the rack sits in
   assumed?: boolean      // placeholder rack filling an empty slot (not owned)
   pos?: { x: number; y: number } // spot in the room grid (x = column, y = row), from the room data
+  inventory?: boolean    // a rack from the inventory paste (not in the room yet)
 }
+
+/** A rack in the rack database: its RollerCoin id (also the picture), bonus % and cells. */
+export interface DbRack { id?: string; name: string; bonus: number; slots: number; set?: string | null }
 
 export interface ParseResult {
   miners: OwnedMiner[]
@@ -56,6 +60,8 @@ export interface ParseResult {
   warnings: string[]
   /** Room numbers (1-based) the player owns, when the room data says so */
   ownedRooms?: number[]
+  /** the room's look (RollerCoin appearance id), when the room data has it */
+  appearanceId?: string
 }
 
 /** How many racks each room can hold (room 1 = 8x3 grid, rooms 2-4 = 12x3). */
@@ -148,7 +154,7 @@ export function parseHashrate(text: string): number | null {
 
 // ── Room JSON (rollercoin.com room API response) ─────────────
 
-export function parseRoomJson(text: string, dbRacks: { name: string; bonus: number; slots: number }[] = []): ParseResult {
+export function parseRoomJson(text: string, dbRacks: DbRack[] = []): ParseResult {
   const warnings: string[] = []
   const start = text.indexOf('{')
   if (start < 0) throw new Error('No JSON found. Paste the whole room data, starting with {')
@@ -218,12 +224,25 @@ export function parseRoomJson(text: string, dbRacks: { name: string; bonus: numb
     imageId: m.filename ? String(m.filename) : undefined,
   }))
 
-  return { miners, racks, warnings, ownedRooms: ownedRooms.length ? ownedRooms : undefined }
+  const appearanceId = data.appearance?.id ?? data.appearance?._id
+  return { miners, racks, warnings, ownedRooms: ownedRooms.length ? ownedRooms : undefined, appearanceId: appearanceId ? String(appearanceId) : undefined }
 }
 
 // ── Inventory text (copied from the inventory page) ──────────
 
-const LABELS = /^(set|size:?|power|bonus|quantity:?|can'?t be sold|can be sold|miner details|sellable|not sellable)$/i
+const LABELS = /^(set|size:?|power|bonus|quantity:?|can'?t be sold|can be sold|miner details|racks? details|sellable|not sellable)$/i
+
+/** Words the inventory page puts in front of some rack names ("BronzeOrganic Rack 8"): not part of the name. */
+const RACK_TIER = /^(bronze|silver|gold|golden|platinum|diamond|common|uncommon|rare|epic|legendary|unreal)\s*/i
+
+/** The rack database entry for a pasted rack name (and its set, when several racks share a name). */
+export function findDbRack(name: string, set: string | null | undefined, dbRacks: DbRack[]): DbRack | undefined {
+  const byName = (n: string) => dbRacks.filter(d => normName(d.name) === normName(n))
+  let found = byName(name)
+  if (!found.length) { const bare = name.replace(RACK_TIER, ''); if (bare !== name) found = byName(bare) }
+  if (found.length > 1 && set) found = found.filter(d => d.set && normName(d.set) === normName(set)).concat(found).slice(0, 1)
+  return found[0]
+}
 const NOISE_WORDS = /^(open|close|buy|sell|use|merge|info|details|more|less|show|hide|all|select|cancel|ok|new|sale|x)$/i
 
 /** A miner name has letters and is not a lone number, counter, price or button word. */
@@ -277,7 +296,8 @@ function parseInventoryJson(text: string): ParseResult | null {
   return { miners, racks: [], warnings }
 }
 
-export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseResult {
+/** kind: what the box holds. 'miners' never makes racks (miners in a set have a "Set" line too); 'racks' makes only racks. */
+export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks: DbRack[] = [], kind: 'miners' | 'racks' | 'auto' = 'auto'): ParseResult {
   // JSON copied from the game's inventory request
   if (/^\s*[[{]/.test(text)) {
     const fromJson = parseInventoryJson(text)
@@ -285,16 +305,31 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
   }
   const warnings: string[] = []
   const miners: OwnedMiner[] = []
+  const racks: RoomRack[] = []
   const nextUid = uidMaker('i')
+  const nextRack = uidMaker('ir')
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
 
-  type Draft = { name: string; cells?: number; power?: number; bonus?: number; qty?: number }
+  // racks look like miners on the page: name, "Set", set name, "Size:", "8 Cells", "Quantity:", 3, "Racks details"
+  type Draft = { name: string; cells?: number; power?: number; bonus?: number; qty?: number; rack?: boolean; set?: string }
   let cur: Draft | null = null
-  let expect: 'size' | 'power' | 'bonus' | 'qty' | null = null
+  let expect: 'size' | 'power' | 'bonus' | 'qty' | 'set' | null = null
+  let pendingQty: number | null = null   // grid cards: the count above the name
 
   const hasStats = (d: Draft) => d.power != null || d.cells != null || d.bonus != null || d.qty != null
+  const flushRack = (d: Draft) => {
+    const db = findDbRack(d.name, d.set, dbRacks)
+    if (!db && d.cells == null && d.qty == null) return   // stray text (a set name, a label), not a rack
+    const cells = d.cells ?? db?.slots ?? 8
+    const name = db?.name ?? d.name.replace(RACK_TIER, '')
+    if (!db) warnings.push(`${d.name}: not in the rack database, so its bonus is 0%`)
+    for (let i = 0; i < Math.max(1, d.qty ?? 1); i++) {
+      racks.push({ id: nextRack(), name, rows: Math.max(1, Math.round(cells / 2)), bonus: db?.bonus ?? 0, fromDatabase: !!db, imageId: db?.id, inventory: true })
+    }
+  }
   const flush = () => {
     if (!cur) return
+    if (cur.rack) { flushRack(cur); cur = null; return }
     if (!hasStats(cur)) { cur = null; return } // stray text, not a miner
     let { power, bonus, cells } = cur
     let fromDatabase = false
@@ -344,6 +379,11 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
     if (expect === 'power') { const p = parseHashrate(line); if (cur && p != null) cur.power = p; expect = null; continue }
     if (expect === 'bonus') { const b = line.replace(',', '.').match(/([\d.]+)/); if (cur && b) cur.bonus = parseFloat(b[1]); expect = null; continue }
     if (expect === 'qty') { const q = line.match(/(\d+)/); if (cur && q) cur.qty = +q[1]; expect = null; continue }
+    if (expect === 'set') { if (cur) cur.set = line; expect = null; continue }
+    // "2 Cells" / "8 Cells": the size, on its own line in the card layout
+    const cellsLine = line.match(/^(\d+)\s*cells?\b/i)
+    if (cellsLine) { if (cur) cur.cells = +cellsLine[1]; continue }
+    if (/^set badge$/i.test(line)) continue
 
     // Labels, possibly with the value on the same line ("Size: 2 Cells")
     if (/^size\b/.test(lower)) { const n = line.match(/(\d+)/); if (n && cur) cur.cells = +n[1]; else expect = 'size'; continue }
@@ -351,21 +391,39 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
     if (/^bonus\b/.test(lower)) { const b = line.match(/([\d.]+)/); if (b && cur) cur.bonus = parseFloat(b[1]); else expect = 'bonus'; continue }
     if (/^quantity\b/.test(lower)) { const q = line.match(/(\d+)/); if (q && cur) cur.qty = +q[1]; else expect = 'qty'; continue }
     if (/^miner details$/i.test(line)) { flush(); continue }
+    if (/^racks? details$/i.test(line)) { if (cur && kind !== 'miners') cur.rack = true; flush(); continue }
+    if (/^set$/i.test(line)) { if (cur && kind !== 'miners') cur.rack = true; expect = 'set'; continue }
     if (LABELS.test(line)) continue
     if (/^(current miners in room|and from inventory|from inventory|inventory)\b/i.test(line)) continue
 
+    // The inventory grid (one card per miner): "1" (how many), "Sleeper's Visage", "300.000 Ph/s | 10%".
+    // The count comes before the name; the power and bonus may share a line.
+    if (/^[x×]?\s*\d+$/i.test(line)) { pendingQty = +line.replace(/\D/g, ''); continue }
+    if (/^(i{1,3}|iv|v|vi)$/i.test(line)) continue                    // rarity badge
+    const hr = /\d/.test(line) ? parseHashrate(line.split('|')[0]) : null
+    if (hr != null && /[gtpez]h\/s/i.test(line)) {
+      if (cur) {
+        cur.power = hr
+        const b = line.split('|')[1]?.replace(',', '.').match(/([\d.]+)\s*%/)
+        if (b) cur.bonus = parseFloat(b[1])
+      }
+      continue
+    }
+    if (/^\|?\s*[\d.,]+\s*%$/.test(line)) { if (cur && cur.power != null && cur.bonus == null) cur.bonus = parseFloat(line.replace(/[|%\s]/g, '').replace(',', '.')); continue }
+
     // Page noise copied along with the miners: buttons ("open"), badges and
-    // counters ("1", "x3"), prices — never a miner name
+    // counters ("x3"), prices — never a miner name
     if (!isPlausibleName(line)) continue
 
     // A new name: finish the previous miner. If the previous "name" never got
     // any stats, it was stray text, so just replace it.
-    if (cur && !hasStats(cur)) cur.name = line
-    else { flush(); cur = { name: line } }
+    if (cur && !hasStats(cur) && !(kind === 'racks' && cur.qty != null)) { cur.name = line; if (pendingQty != null) cur.qty = pendingQty }
+    else { flush(); cur = { name: line, qty: pendingQty ?? undefined, rack: kind === 'racks' || undefined } }
+    pendingQty = null
   }
   flush()
 
-  return { miners, racks: [], warnings }
+  return { miners, racks, warnings }
 }
 
 // ── Optimizer ────────────────────────────────────────────────
@@ -375,14 +433,23 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = []): ParseR
 //   current_power = miners + games + bonus + racks + temp + freon + hamster − decrease
 //   bonus         = (miners + games) x bonus_percent        (bonus_percent is x100)
 //   max_power     = miners x (1 + bonus_percent) + racks   (league power)
-// Only league power counts for leagues. Games, temporary, freon (event) and hamster
-// power count toward the TOTAL only.
+// Only league power counts for leagues (the room's own math, Layout.totalPower). RollerCoin's profile
+// power (user-power-data, all Gh/s), checked against a player with freon and a running hamster:
+//   current_power is the player's TOTAL power
+//   bonus   = room bonus (miners + games) × bonus%  +  freon        — freon is inside RollerCoin's bonus
+//   freon   = (miners + games) × freon%              (freon% isn't sent: freon ÷ (miners + games))
+//   temp    = temporary power: event boosts that last a few days, plus a running hamster's boost
+//   hamster = miners × hamster%                     (not sent at all: the player types it)
+//   current = miners + games + bonus + racks + temp − decrease
+// The player can type their freon % and hamster %; freon and the hamster then follow miner power.
 export interface RcPowerSnapshot {
-  miners: number; bpPercent: number; racks: number; games: number
+  miners: number; games: number; bpPercent: number; racks: number
+  bonus: number          // RollerCoin's bonus power, freon included
   temp: number; freon: number; decrease: number
-  hamsterPerRaw: number  // hamster expedition boost per 1 Gh/s of miners (scales with raw power)
-  other: number          // anything left over (exchange bonus etc.), kept as is
+  freonPct: number       // freon ÷ (miners + games), as a fraction (20.5 = 2,050%)
+  other: number          // anything left over in current power, kept as is
   current: number
+  v?: 5                  // older saves read freon and the hamster differently
 }
 export interface ExtraPower {
   rc?: RcPowerSnapshot
@@ -390,65 +457,87 @@ export interface ExtraPower {
   games: number
   flat: number
 }
+/** what the player typed instead of RollerCoin's numbers (fractions: 20.5 = 2,050%) */
+export interface PowerOverrides { freonPct?: number | null; hamsterPct?: number | null }
 
 const num = (v: unknown) => Number(v) || 0
 
-/** Builds the boost snapshot from RollerCoin's user-power-data response (all Gh/s). */
+/** Builds the snapshot from RollerCoin's user-power-data response (all Gh/s). */
 export function extraFromRcPower(p: Record<string, unknown>): ExtraPower {
   const miners = num(p.miners), games = num(p.games), racks = num(p.racks)
   const bpPercent = num(p.bonus_percent) / 100
-  const bp = bpPercent / 100
   const temp = num(p.temp), freon = num(p.freon), decrease = num(p.decrease)
   const current = num(p.current_power)
-  const league = miners * (1 + bp) + racks
-  // What's left after everything we can name. When RollerCoin reports a hamster
-  // expedition bonus, that's the hamster power (it multiplies miner power), so we
-  // don't need to know whether RollerCoin sends it as %, x or Gh/s.
-  const rest = current - league - games * (1 + bp) - temp - freon + decrease
-  const hasHamster = num(p.hamster_expedition_bonus_percent) > 0 || num(p.hamster_expedition_bonus_power) > 0
-  const hamster = hasHamster ? Math.max(0, rest) : 0
-  const other = rest - hamster
+  const bonus = p.bonus != null ? num(p.bonus) : (miners + games) * bpPercent / 100 + freon
+  const rest = current - (miners + games + bonus + racks + temp - decrease)
+  const base = miners + games
   return {
-    rc: { miners, bpPercent, racks, games, temp, freon, decrease, hamsterPerRaw: miners > 0 ? hamster / miners : 0, other, current },
+    rc: {
+      miners, games, bpPercent, racks, bonus, temp, freon, decrease, current,
+      freonPct: base > 0 ? freon / base : 0,
+      // RollerCoin's numbers are rounded: a leftover under 0.01% of current power is just that
+      other: Math.abs(rest) < Math.max(1, current * 1e-4) ? 0 : rest,
+      v: 5,
+    },
     games,
-    flat: temp + freon - decrease + other,
+    flat: temp - decrease,
   }
 }
 
 export interface PowerBreakdown {
   raw: number; bpPercent: number; rackBonus: number
-  league: number         // counts for leagues
-  games: number; temp: number; freon: number; hamster: number; decrease: number; other: number
-  total: number          // as in the game
+  league: number         // counts for leagues (the room's own math)
+  miners: number         // RollerCoin's miner power, moved by the room changes
+  bonus: number          // room bonus on miners + games (without freon)
+  games: number; racks: number; decrease: number; other: number
+  freon: number; freonPct: number
+  hamster: number; hamsterPct: number   // only when the player typed their hamster %
+  temp: number           // temporary power (the hamster's share taken out when its % is typed)
+  total: number          // RollerCoin's current power: everything
+  rc: boolean            // from a fetched profile
 }
 
 /**
- * Power for a layout. League power is the room's own math only (miners, bonus %, rack
- * bonus): that's what the league limit uses. The total starts from RollerCoin's own
- * total for the fetched room and moves only by what the changes add or remove, so the
- * unchanged room shows exactly RollerCoin's number.
+ * Power for a layout. League power is the room's own math (what the league limit uses). The total starts
+ * from RollerCoin's exact numbers for the fetched room and moves by what the changes add or remove (miner
+ * power, bonus %, rack bonus, set power, and the freon and hamster that follow miner power), so the
+ * unchanged room shows exactly RollerCoin's numbers.
+ * addRaw: extra miner power to try ("what if I add this much").
  */
 export function powerBreakdown(
-  layout: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'>,
-  original: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'> | null,
+  layout: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'> & Partial<Pick<Layout, 'setPower'>>,
+  original: Pick<Layout, 'rawPower' | 'bpPercent' | 'rackBonusPower' | 'totalPower'> & Partial<Pick<Layout, 'setPower'>> | null,
   extra: ExtraPower | null | undefined,
+  addRaw = 0,
+  overrides: PowerOverrides = {},
 ): PowerBreakdown {
-  const base = { raw: layout.rawPower, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league: layout.totalPower }
-  const zero = { games: 0, temp: 0, freon: 0, hamster: 0, decrease: 0, other: 0 }
-  if (!extra) return { ...base, ...zero, total: layout.totalPower }
-  const rc = extra.rc
-  if (!rc || !original) {
-    const games = extra.games * (1 + layout.bpPercent / 100)
-    return { ...base, ...zero, games, other: extra.flat, total: layout.totalPower + games + extra.flat }
+  const league = layout.totalPower + addRaw * (1 + layout.bpPercent / 100)
+  const base = { raw: layout.rawPower + addRaw, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league }
+  const rc = extra?.rc
+  if (!extra || !rc || !original || rc.v !== 5) {
+    const flat = extra ? extra.games * (1 + layout.bpPercent / 100) + extra.flat : 0
+    return { ...base, miners: layout.rawPower + addRaw, bonus: 0, games: 0, racks: 0, decrease: 0, other: 0,
+      freon: 0, freonPct: 0, hamster: 0, hamsterPct: 0, temp: 0, total: league + flat, rc: false }
   }
-  const games = rc.games * (1 + layout.bpPercent / 100)
-  const hamster = rc.hamsterPerRaw * Math.max(0, rc.miners + layout.rawPower - original.rawPower)
-  const total = rc.current
-    + (layout.totalPower - original.totalPower)                       // league change
-    + rc.games * (layout.bpPercent - original.bpPercent) / 100        // games get the bonus % too
-    + rc.hamsterPerRaw * (layout.rawPower - original.rawPower)        // hamster boost follows miner power
-  const other = total - layout.totalPower - games - rc.temp - rc.freon - hamster + rc.decrease
-  return { ...base, games, temp: rc.temp, freon: rc.freon, hamster, decrease: rc.decrease, other: Math.abs(other) < 1 ? 0 : other, total }
+  const rcBase = rc.miners + rc.games
+  const miners = Math.max(0, rc.miners + layout.rawPower - original.rawPower + addRaw)
+  const nowBase = miners + rc.games
+  // room bonus: RollerCoin's exact multiplier (bonus without freon), plus what the room changes add
+  const exactBp = rcBase > 0 ? (rc.bonus - rc.freon) / rcBase : rc.bpPercent / 100
+  const bonus = nowBase * (exactBp + (layout.bpPercent - original.bpPercent) / 100)
+  const rackDelta = layout.rackBonusPower - original.rackBonusPower + (layout.setPower ?? 0) - (original.setPower ?? 0)
+  const freonPct = overrides.freonPct ?? rc.freonPct
+  const freon = nowBase * freonPct
+  // the hamster multiplies miner power only, and RollerCoin counts it inside temporary power:
+  // with its % typed, that share is taken out of temporary and grows with miner power
+  const hamsterPct = overrides.hamsterPct ?? 0
+  const hamster = miners * hamsterPct
+  const temp = Math.max(0, rc.temp - rc.miners * hamsterPct)
+  const total = miners + rc.games + bonus + freon + rc.racks + rackDelta + temp + hamster - rc.decrease + rc.other
+  return {
+    ...base, miners, bonus, games: rc.games, racks: rc.racks + rackDelta, decrease: rc.decrease, other: rc.other,
+    freon, freonPct, hamster, hamsterPct, temp, total, rc: true,
+  }
 }
 
 /** Regular Rack 8 placeholders for a room's free rack slots, with ids not already taken. */
@@ -485,11 +574,77 @@ export interface Layout {
   racks: RackLayout[]
   rawPower: number
   rackBonusPower: number
-  bpPercent: number
+  bpPercent: number      // miners' bonus % plus the sets' bonus %
+  setPercent: number     // the part of bpPercent that comes from sets
+  setPower: number       // flat Gh/s from sets (added to league power)
+  sets: SetProgress[]
   bpPower: number
   totalPower: number     // league power (what counts toward the league limit)
   placed: OwnedMiner[]
   unplaced: OwnedMiner[]
+}
+
+// ── Sets ──
+// A set's level is reached by having `condition_amount` DIFFERENT miners of the set placed on
+// racks OF THAT SET (rarities only count when the set lists them). Every level reached adds its
+// reward: bonus % (added to the room's bonus %) and/or flat power.
+export interface SetInfo {
+  id: string; name: string
+  levels: { condition_amount: number; bonus_power: number; percent_power: number }[] // percent_power: % x100
+}
+export interface SetCatalog {
+  sets: Record<string, SetInfo>
+  /** miner name (normalised) -> its set and the rarity levels that count (null = every rarity) */
+  miners: Record<string, { setId: string; levels: number[] | null }>
+  /** rack model id, or rack name (normalised) -> its set */
+  racks: Record<string, string>
+}
+export interface SetProgress {
+  id: string; name: string
+  unique: number               // different set miners in the room
+  percent: number; power: number // reward from the levels reached
+  reached: number; levels: number
+  next: { need: number; percent: number; power: number } | null
+}
+// set by the page (and by the worker from its job) so every layout counts the sets
+let SET_CATALOG: SetCatalog | null = null
+export function setSetCatalog(c: SetCatalog | null) { SET_CATALOG = c }
+export const minerSetOf = (m: Pick<OwnedMiner, 'name' | 'level'>, cat: SetCatalog | null = SET_CATALOG) => {
+  const e = cat?.miners[normName(m.name)]
+  if (!e) return null
+  if (e.levels && m.level != null && !e.levels.includes(m.level)) return null
+  return cat!.sets[e.setId] ?? null
+}
+
+export const rackSetOf = (r: Pick<RoomRack, 'name' | 'imageId'>, cat: SetCatalog | null = SET_CATALOG) => {
+  const id = (r.imageId && cat?.racks[r.imageId]) || cat?.racks[normName(r.name)]
+  return id ? cat!.sets[id] ?? null : null
+}
+
+/** Set rewards for miners on racks: a miner counts only on a rack of its own set. */
+export function setBonuses(onRacks: { rack: Pick<RoomRack, 'name' | 'imageId'>; miners: OwnedMiner[] }[], cat: SetCatalog | null = SET_CATALOG): { percent: number; power: number; sets: SetProgress[] } {
+  if (!cat) return { percent: 0, power: 0, sets: [] }
+  const uniq = new Map<string, Set<string>>()
+  for (const { rack, miners } of onRacks) for (const m of miners) {
+    const set = minerSetOf(m, cat)
+    if (!set || rackSetOf(rack, cat)?.id !== set.id) continue
+    let u = uniq.get(set.id); if (!u) uniq.set(set.id, u = new Set())
+    u.add(normName(m.name))
+  }
+  let percent = 0, power = 0
+  const sets: SetProgress[] = []
+  for (const [id, u] of uniq) {
+    const set = cat.sets[id]
+    const lv = [...set.levels].sort((a, b) => a.condition_amount - b.condition_amount)
+    let p = 0, g = 0, reached = 0
+    for (const l of lv) if (u.size >= l.condition_amount) { p += l.percent_power / 100; g += l.bonus_power; reached++ }
+    const n = lv.find(l => u.size < l.condition_amount)
+    percent += p; power += g
+    sets.push({ id, name: set.name, unique: u.size, percent: p, power: g, reached, levels: lv.length,
+      next: n ? { need: n.condition_amount, percent: n.percent_power / 100, power: n.bonus_power } : null })
+  }
+  sets.sort((a, b) => b.reached - a.reached || b.unique - a.unique || a.name.localeCompare(b.name))
+  return { percent, power, sets }
 }
 
 /** BP % of a set of placed miners: each miner+rarity counted once. */
@@ -514,11 +669,13 @@ function buildLayout(racks: RoomRack[], rowsByRack: Map<string, OwnedMiner[][]>,
   const placed = all.filter(m => placedIds.has(m.uid))
   const rawPower = out.reduce((s, r) => s + r.rawPower, 0)
   const rackBonusPower = out.reduce((s, r) => s + r.rackBonusPower, 0)
-  const bp = bpPercent(placed)
+  const sets = setBonuses(out.map(r => ({ rack: r.rack, miners: r.rows.flat() })))
+  const bp = bpPercent(placed) + sets.percent
   const bpPower = rawPower * (bp / 100)
   return {
     racks: out, rawPower, rackBonusPower, bpPercent: bp, bpPower,
-    totalPower: totalOf(rawPower, bp, rackBonusPower),
+    setPercent: sets.percent, setPower: sets.power, sets: sets.sets,
+    totalPower: totalOf(rawPower, bp, rackBonusPower) + sets.power,
     placed,
     unplaced: all.filter(m => !placedIds.has(m.uid)),
   }
@@ -594,26 +751,33 @@ function maxRawLayout(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[]):
  * naturally. Under a cap the LOWEST-bonus racks fill first: rack % counts
  * toward league power too, so keeping it low leaves more room for raw power.
  */
-function capFill(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[], cap: number): Layout {
+function capFill(racks: RoomRack[], pool: OwnedMiner[], all: OwnedMiner[], cap: number, presorted = false): Layout {
   const shelves = racks
     .flatMap(rack => Array.from({ length: rack.rows }, (_, row) => ({ rack, row, used: 0 })))
     .sort((a, b) => a.rack.bonus - b.rack.bonus)
   const rowsByRack = new Map(racks.map(r => [r.id, emptyRows(r)]))
   const keys = new Set<string>()
   let raw = 0, bp = 0, rackPow = 0, free = shelves.length * 2
+  // shelves only ever fill up, so the first empty one only moves forward; half-full ones are kept in order
+  let firstEmpty = 0
+  const halves: number[] = []
+  const nextEmpty = () => { while (firstEmpty < shelves.length && shelves[firstEmpty].used !== 0) firstEmpty++; return firstEmpty < shelves.length ? firstEmpty : -1 }
 
-  for (const m of [...pool].sort(strongest)) {
+  for (const m of presorted ? pool : [...pool].sort(strongest)) {
     if (free === 0) break
-    const shelf = m.cells >= 2
-      ? shelves.find(s => s.used === 0)
-      : shelves.find(s => s.used === 1) ?? shelves.find(s => s.used === 0)
-    if (!shelf) continue
+    const idx = m.cells >= 2 ? nextEmpty() : (halves.length ? halves[0] : nextEmpty())
+    if (idx < 0) continue
+    const shelf = shelves[idx]
     const nBp = bp + (keys.has(m.key) ? 0 : m.bonus)
     const nRaw = raw + m.power
     const nRack = rackPow + m.power * (shelf.rack.bonus / 100)
     if (totalOf(nRaw, nBp, nRack) > cap) continue
     raw = nRaw; bp = nBp; rackPow = nRack; keys.add(m.key)
     const cells = Math.min(2, m.cells)
+    if (cells === 1) {
+      if (shelf.used === 1) halves.shift()                       // that half-full shelf is full now
+      else { let at = 0; while (at < halves.length && halves[at] < idx) at++; halves.splice(at, 0, idx) }
+    }
     shelf.used += cells; free -= cells
     rowsByRack.get(shelf.rack.id)![shelf.row].push(m)
   }
@@ -698,6 +862,14 @@ export type OptimizeGoal = 'raw' | 'bonus' | 'total'
 
 interface Score { raw: number; bp: number; total: number }
 const EPS = 1e-6
+// Time budget: the searches stop when it runs out and keep the best layout found so far,
+// so a big room or inventory still answers in a few seconds.
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
+const BUDGET_MS = 4000
+let DEADLINE = Infinity
+const outOfTime = () => now() > DEADLINE
+/** a share of what's left of the budget, for one exact search (its fallback stands if it runs out) */
+const shareOfBudget = (part: number) => Math.min(DEADLINE, now() + Math.max(300, (DEADLINE - now()) * part))
 function goalBetter(goal: OptimizeGoal, a: Score, b: Score): boolean {
   if (goal === 'raw') return a.raw > b.raw + EPS || (Math.abs(a.raw - b.raw) <= EPS && a.total < b.total - EPS)
   if (goal === 'total') return a.total > b.total + EPS || (Math.abs(a.total - b.total) <= EPS && a.raw > b.raw + EPS)
@@ -732,6 +904,7 @@ function improveFor(goal: OptimizeGoal, models: Model[], counts: number[], sh: S
   const union = (a: number[], b: number[]) => [...new Set([...a, ...b])]
 
   for (let iter = 0; iter < 400; iter++) {
+    if (outOfTime()) break
     const canAdd = (i: number) => counts[i] < models[i].copies.length
     const canRem = (i: number) => counts[i] > 0
     const addable = goal === 'raw'
@@ -752,16 +925,18 @@ function improveFor(goal: OptimizeGoal, models: Model[], counts: number[], sh: S
     }
     for (const a of addable) tweak([], [a])
     for (const r of removable) {
+      if (outOfTime()) break
       tweak([r], [])
       for (const a of addable) if (a !== r) tweak([r], [a])
       for (let i = 0; i < addable.length; i++) for (let j = i; j < addable.length; j++) {
         if (addable[i] !== r && addable[j] !== r) tweak([r], [addable[i], addable[j]])
       }
     }
-    for (let i = 0; i < removable.length; i++) for (let j = i; j < removable.length; j++) {
+    for (let i = 0; i < removable.length && !outOfTime(); i++) for (let j = i; j < removable.length; j++) {
       for (const a of addable) if (a !== removable[i] && a !== removable[j]) tweak([removable[i], removable[j]], [a])
     }
     for (const r of removable) for (const a of addable) {
+      if (outOfTime()) break
       if (a === r) continue
       for (let k = 1; k <= 4; k++) for (let j = 1; j <= 4; j++) {
         if (k === 1 && j <= 2) continue
@@ -807,10 +982,11 @@ function exactForGoal(goal: 'bonus' | 'total', models: Model[], sh: ShelfSets, c
   let best: { counts: number[]; score: Score; highFirst: boolean } | null = null
   let ref: Score | null = floor
   let nodes = 0, aborted = false
+  const stopAt = shareOfBudget(1 / 3)
 
   const dfs = (k: number, raw: number, bp: number, units2: number, ones: number) => {
     if (aborted) return
-    if (++nodes > nodeBudget) { aborted = true; return }
+    if (++nodes > nodeBudget || ((nodes & 1023) === 0 && now() > stopAt)) { aborted = true; return }
     if (ref) {
       // optimistic bound: everything left added, all on the best rack, but never above the cap
       const ubRaw = raw + sufRaw[k], ubBp = bp + sufBp[k]
@@ -857,7 +1033,7 @@ function countsFrom(models: Model[], chosen: OwnedMiner[]) {
 }
 
 /** Most bonus % or most total power, under the cap (Infinity = no limit). */
-function optimizeForGoal(goal: 'bonus' | 'total', racks: RoomRack[], miners: OwnedMiner[], capGh: number, rawBest: Layout): Layout {
+function optimizeForGoal(goal: 'bonus' | 'total', racks: RoomRack[], miners: OwnedMiner[], capGh: number, rawBest: Layout, room: Layout | null = null): Layout {
   const models = groupModels(miners)
   const sh: ShelfSets = {
     low: cappedShelves(racks, false).map(s => s.rack.bonus),
@@ -868,6 +1044,8 @@ function optimizeForGoal(goal: 'bonus' | 'total', racks: RoomRack[], miners: Own
 
   // start 1: the best raw-power layout
   starts.push(countsFrom(models, rawBest.placed))
+  // start 0: your room as it is (when it fits the league), so the search can only improve on it
+  if (room) starts.push(countsFrom(models, room.placed))
   // start 2: one of every BP miner (most BP per cell first), then the strongest that still fit
   const byBpPerCell = models.map((_, i) => i).filter(i => models[i].bonus > 0)
     .sort((a, b) => models[b].bonus / models[b].cells - models[a].bonus / models[a].cells || models[a].power - models[b].power)
@@ -903,12 +1081,24 @@ function improveCapped(racks: RoomRack[], miners: OwnedMiner[], start: OwnedMine
   for (const m of start) counts[index.get(`${m.key}|${Math.min(2, m.cells)}`)!]++
   let cur = evaluate(models, counts, shelfBonus)!
   const LIMIT = 40 // candidate models considered per move, strongest first
+  const stopAt = shareOfBudget(0.4)
 
   for (let iter = 0; iter < 500; iter++) {
-    const addable = models.map((_, i) => i).filter(i => counts[i] < models[i].copies.length)
-      .sort((a, b) => models[b].power - models[a].power).slice(0, LIMIT)
-    const removable = models.map((_, i) => i).filter(i => counts[i] > 0)
-      .sort((a, b) => models[a].power - models[b].power).slice(0, LIMIT)
+    if (now() > stopAt) break
+    // candidates: the strongest to add and the weakest to take off, plus (under a league limit) the miners
+    // whose bonus costs the most league power for their power, and strong miners with little bonus:
+    // one 13.5 Eh/s | 52% miner can be worth less raw power than several weaker, low-bonus ones
+    const uniq = (...lists: number[][]) => [...new Set(lists.flat())]
+    const canAdd = models.map((_, i) => i).filter(i => counts[i] < models[i].copies.length)
+    const placed = models.map((_, i) => i).filter(i => counts[i] > 0)
+    const addable = uniq(
+      [...canAdd].sort((a, b) => models[b].power - models[a].power).slice(0, LIMIT),
+      [...canAdd].sort((a, b) => models[b].power / (1 + models[b].bonus) - models[a].power / (1 + models[a].bonus)).slice(0, LIMIT / 2),
+    )
+    const removable = uniq(
+      [...placed].sort((a, b) => models[a].power - models[b].power).slice(0, LIMIT),
+      [...placed].filter(i => models[i].bonus > 0).sort((a, b) => models[b].bonus / models[b].power - models[a].bonus / models[a].power).slice(0, LIMIT / 2),
+    )
 
     let best: { counts: number[]; raw: number; total: number } | null = null
     const consider = (next: number[]) => {
@@ -928,17 +1118,19 @@ function improveCapped(racks: RoomRack[], miners: OwnedMiner[], start: OwnedMine
 
     for (const a of addable) tweak([], [a])
     for (const r of removable) {
+      if (now() > stopAt) break   // keep the best exchange found in this round
       for (const a of addable) if (a !== r) tweak([r], [a])
       for (let i = 0; i < addable.length; i++) for (let j = i; j < addable.length; j++) {
         if (addable[i] !== r && addable[j] !== r) tweak([r], [addable[i], addable[j]])
       }
     }
-    for (let i = 0; i < removable.length; i++) for (let j = i; j < removable.length; j++) {
+    for (let i = 0; i < removable.length && now() <= stopAt; i++) for (let j = i; j < removable.length; j++) {
       for (const a of addable) if (a !== removable[i] && a !== removable[j]) tweak([removable[i], removable[j]], [a])
     }
     // several copies of one miner for several copies of another (e.g. 3 off, 2 on)
     const MULTI = 4
     for (const r of removable) for (const a of addable) {
+      if (now() > stopAt) break
       if (a === r) continue
       for (let k = 1; k <= MULTI; k++) for (let j = 1; j <= MULTI; j++) {
         if (k === 1 && j <= 2) continue // already covered above
@@ -972,6 +1164,7 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
 
   const counts = models.map(() => 0)
   let bestRaw = floorRaw, bestCounts: number[] | null = null, nodes = 0, aborted = false
+  const stopAt = shareOfBudget(1 / 3)
 
   const leaf = (raw: number, bp: number) => {
     const total = uniformBonus
@@ -982,7 +1175,7 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
 
   const dfs = (i: number, raw: number, bp: number, units2: number, ones: number) => {
     if (aborted) return
-    if (++nodes > nodeBudget) { aborted = true; return }
+    if (++nodes > nodeBudget || ((nodes & 1023) === 0 && now() > stopAt)) { aborted = true; return }
     if (raw + suffix[i] <= bestRaw + 1e-6) return            // cannot beat the best
     if (i === models.length) { leaf(raw, bp); return }
     const m = models[i]
@@ -1022,6 +1215,46 @@ function layoutCapped(racks: RoomRack[], chosen: OwnedMiner[], all: OwnedMiner[]
 }
 
 /** More raw power wins; on a tie, lower total (i.e. lower BP) wins. */
+/**
+ * Raw power under a league limit, by ratio: each miner's copies are added up (its bonus counts once) and
+ * miners are taken in order of  raw power gained ÷ league power used,  where the league power used includes
+ * what its bonus % adds on everything already chosen (so a big-bonus miner slips down as the room fills).
+ * The ordered list is then filled up to the limit, and the chosen miners are laid out strongest first
+ * (equal power: lower bonus first).
+ */
+function ratioLayout(racks: RoomRack[], miners: OwnedMiner[], cap: number): Layout | null {
+  if (!Number.isFinite(cap)) return null
+  const cells = racks.reduce((s, r) => s + r.rows * 2, 0)
+  const models = groupModels(miners).map(m => ({ ...m, copies: [...m.copies].sort(strongest) }))
+  const left = new Set(models.map((_, i) => i))
+  const order: OwnedMiner[] = []
+  let raw = 0, bp = 0, used = 0
+  while (left.size && used < cells) {
+    let pick = -1, bestRatio = -Infinity
+    for (const i of left) {
+      const m = models[i]
+      const k = Math.min(m.copies.length, Math.floor((cells - used) / m.cells))
+      if (k <= 0) continue
+      const gain = k * m.power
+      const cost = gain * (1 + (bp + m.bonus) / 100) + raw * m.bonus / 100
+      const ratio = gain / cost
+      const p = pick >= 0 ? models[pick] : null
+      if (ratio > bestRatio + 1e-12 || (Math.abs(ratio - bestRatio) <= 1e-12 && p && (m.power > p.power || (m.power === p.power && m.bonus < p.bonus)))) { bestRatio = ratio; pick = i }
+    }
+    if (pick < 0) break
+    const m = models[pick]
+    const k = Math.min(m.copies.length, Math.floor((cells - used) / m.cells))
+    order.push(...m.copies.slice(0, k))
+    raw += k * m.power; bp += m.bonus; used += k * m.cells
+    left.delete(pick)
+  }
+  // fill in that order up to the limit (exact, rack bonus included), then lay out strongest first
+  const inOrder = new Set(order.map(m => m.uid))
+  const filled = capFill(racks, [...order, ...miners.filter(m => !inOrder.has(m.uid)).sort(strongest)], miners, cap, true)
+  const tidy = layoutCapped(racks, filled.placed, miners)
+  return tidy.totalPower <= cap + EPS ? tidy : filled
+}
+
 const better = (a: Layout, b: Layout) =>
   a.rawPower > b.rawPower + 1e-6 || (Math.abs(a.rawPower - b.rawPower) <= 1e-6 && a.totalPower < b.totalPower)
 
@@ -1074,6 +1307,142 @@ export function tidyRacks(racks: RackLayout[], allRacks: RoomRack[]): RackLayout
   return racks.map(r => out.get(r.rack.id) ?? r)
 }
 
+/**
+ * Toward set levels: for each set with racks in the room, put its different miners (from the inventory
+ * or other racks) on that set's racks one after another, into free spots or in place of the miner that
+ * gives least there. A level often needs several at once, so every step along the way is scored and the
+ * best one is kept if it beats the room so far for the goal (and stays under the league limit).
+ */
+function improveSets(start: Layout, racks: RoomRack[], all: OwnedMiner[], capGh: number, goal: OptimizeGoal): Layout {
+  const setIds = [...new Set(racks.map(r => rackSetOf(r)?.id).filter(Boolean) as string[])]
+  if (!setIds.length) return start
+  const copy = (l: Layout) => new Map(l.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
+  const cells = (row: OwnedMiner[]) => row.reduce((s, x) => s + Math.min(2, x.cells), 0)
+  const value = (x: OwnedMiner) => goal === 'bonus' ? x.bonus * 1e15 + x.power : goal === 'raw' ? x.power : x.power + x.bonus * 1e6
+  // raw power: the player asked for sets anyway, so more set bonus wins, then the most raw power
+  const setsFirst = (a: Layout, b: Layout) => a.setPercent > b.setPercent + 1e-9
+    || (Math.abs(a.setPercent - b.setPercent) <= 1e-9 && (a.setPower > b.setPower + EPS || (Math.abs(a.setPower - b.setPower) <= EPS && a.rawPower > b.rawPower + EPS)))
+  const ok = (l: Layout, than: Layout) => l.totalPower <= capGh + EPS && (goal === 'raw' ? setsFirst(l, than) : goalBetter(goal, scoreOf(l), scoreOf(than)))
+  let cur = start
+  for (let pass = 0; pass < 3; pass++) {
+    let improved = false
+    for (const sid of setIds) {
+      const rows = copy(cur)
+      const own = racks.filter(r => rackSetOf(r)?.id === sid && rows.has(r.id))
+      const counts = (x: OwnedMiner) => minerSetOf(x)?.id === sid
+      const onOwn = new Set(own.flatMap(r => rows.get(r.id)!.flat().filter(counts).map(x => normName(x.name))))
+      // the strongest copy of each set miner not yet on the set's racks
+      const byName = new Map<string, OwnedMiner>()
+      for (const x of all) if (counts(x) && !onOwn.has(normName(x.name))) {
+        const b = byName.get(normName(x.name)); if (!b || value(x) > value(b)) byName.set(normName(x.name), x)
+      }
+      const todo = [...byName.values()].sort((a, b) => value(b) - value(a))
+      let best: Layout | null = null
+      for (const m of todo) {
+        // where it is now (if placed), then off
+        let from: { id: string; ri: number } | null = null
+        for (const [id, rs] of rows) for (let i = 0; i < rs.length; i++) {
+          const j = rs[i].findIndex(x => x.uid === m.uid); if (j >= 0) { rs[i].splice(j, 1); from = { id, ri: i } }
+        }
+        // a spot on the set's racks: free space first, else replace the weakest miner that doesn't count for the set
+        let spot: { id: string; ri: number; out: OwnedMiner | null } | null = null
+        for (const r of own) rows.get(r.id)!.forEach((row, ri) => { if (!spot && cells(row) + Math.min(2, m.cells) <= 2) spot = { id: r.id, ri, out: null } })
+        if (!spot) {
+          let weakest: { id: string; ri: number; out: OwnedMiner } | null = null
+          for (const r of own) rows.get(r.id)!.forEach((row, ri) => {
+            for (const x of row) {
+              if (counts(x)) continue
+              if (cells(row) - Math.min(2, x.cells) + Math.min(2, m.cells) > 2) continue
+              if (!weakest || value(x) < value(weakest.out)) weakest = { id: r.id, ri, out: x }
+            }
+          })
+          spot = weakest
+        }
+        const target = spot as { id: string; ri: number; out: OwnedMiner | null } | null
+        if (!target) { if (from) rows.get(from.id)![from.ri].push(m); break } // the set's racks are full of set miners
+        const shelf = rows.get(target.id)![target.ri]
+        if (target.out) shelf.splice(shelf.findIndex(x => x.uid === target.out!.uid), 1)
+        shelf.push(m)
+        // what was replaced takes the set miner's old spot, if it fits there
+        if (target.out && from) { const f = rows.get(from.id)![from.ri]; if (cells(f) + Math.min(2, target.out.cells) <= 2) f.push(target.out) }
+        const l = buildLayout(racks, new Map([...rows].map(([k, v]) => [k, v.map(row => [...row])])), all)
+        if (ok(l, best ?? cur)) best = l
+      }
+      if (best) { cur = best; improved = true }
+    }
+    if (!improved) break
+  }
+  return cur
+}
+
+/** miners that count for a set where they are (on a rack of their own set) */
+function setLocked(l: Layout): Set<string> {
+  const ids = new Set<string>()
+  for (const r of l.racks) {
+    const st = rackSetOf(r.rack)
+    if (st) for (const m of r.rows.flat()) if (minerSetOf(m)?.id === st.id) ids.add(m.uid)
+  }
+  return ids
+}
+
+/**
+ * After set miners are placed: fill free spots and swap the weakest miners (never the locked set miners)
+ * for stronger ones from the inventory, while it stays under the league limit and scores better.
+ */
+function refill(start: Layout, racks: RoomRack[], all: OwnedMiner[], capGh: number, goal: OptimizeGoal, locked: Set<string>): Layout {
+  const stop = now() + 2000
+  const rank = (x: OwnedMiner) => goal === 'bonus' ? x.bonus * 1e15 + x.power : x.power
+  const better = (a: Layout, b: Layout) => goal === 'raw' ? a.rawPower > b.rawPower + EPS : goalBetter(goal, scoreOf(a), scoreOf(b))
+  const rowsOf = (l: Layout) => new Map(l.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
+  const cellsOf = (row: OwnedMiner[]) => row.reduce((s, x) => s + Math.min(2, x.cells), 0)
+  let cur = start
+  for (let round = 0; round < 200 && now() < stop; round++) {
+    const placedIds = new Set(cur.placed.map(m => m.uid))
+    // one copy of each miner model, strongest first
+    const seen = new Set<string>(), cand: OwnedMiner[] = []
+    for (const m of all.filter(x => !placedIds.has(x.uid)).sort((a, b) => rank(b) - rank(a))) {
+      const k = `${m.key}|${Math.min(2, m.cells)}`
+      if (seen.has(k)) continue
+      seen.add(k); cand.push(m)
+      if (cand.length >= 150) break
+    }
+    let next: Layout | null = null
+    // free space first
+    for (const m of cand) {
+      if (now() > stop) break
+      const rows = rowsOf(cur)
+      let shelf: OwnedMiner[] | null = null
+      for (const rs of rows.values()) { shelf = rs.find(row => cellsOf(row) + Math.min(2, m.cells) <= 2) ?? null; if (shelf) break }
+      if (!shelf) break
+      shelf.push(m)
+      const l = buildLayout(racks, rows, all)
+      if (l.totalPower <= capGh + EPS && better(l, cur)) { next = l; break }
+    }
+    // then a swap: the weakest unlocked miner out, a stronger one in on the same shelf
+    if (!next) {
+      const weak = cur.placed.filter(m => !locked.has(m.uid)).sort((a, b) => rank(a) - rank(b)).slice(0, 80)
+      outer: for (const out of weak) for (const m of cand) {
+        if (now() > stop) break outer
+        if (rank(m) <= rank(out)) break
+        const rows = rowsOf(cur)
+        let done = false
+        for (const rs of rows.values()) for (const row of rs) {
+          const j = row.findIndex(x => x.uid === out.uid)
+          if (j < 0) continue
+          if (cellsOf(row) - Math.min(2, out.cells) + Math.min(2, m.cells) > 2) break
+          row.splice(j, 1, m); done = true; break
+        }
+        if (!done) continue
+        const l = buildLayout(racks, rows, all)
+        if (l.totalPower <= capGh + EPS && better(l, cur)) { next = l; break outer }
+      }
+    }
+    if (!next) break
+    cur = next
+  }
+  return cur
+}
+
 export interface OptimizeResult extends Layout {
   /** Models with BP that were kept off the racks to stay inside the league. */
   heldBackForBp: string[]
@@ -1093,9 +1462,16 @@ export interface OptimizeResult extends Layout {
  */
 export function optimizeLayout(
   racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity,
-  goal: OptimizeGoal = 'raw',
+  goal: OptimizeGoal = 'raw', withSets = false,
 ): OptimizeResult {
-  const finish = (l: Layout): OptimizeResult => {
+  const finish = (l0: Layout): OptimizeResult => {
+    // sets: put set miners on their set's racks (for raw power this trades some raw power for the set bonus)
+    let l = l0
+    if (withSets && SET_CATALOG) {
+      const withSetMiners = improveSets(l0, racks, miners, capGh, goal)
+      // set miners took spots (and maybe strong miners out): with them locked in, use the room left
+      l = withSetMiners === l0 ? l0 : refill(withSetMiners, racks, miners, capGh, goal, setLocked(withSetMiners))
+    }
     for (const r of l.racks) {
       r.rows.sort((a, b) => b.reduce((s, m) => s + m.power, 0) - a.reduce((s, m) => s + m.power, 0))
     }
@@ -1107,9 +1483,22 @@ export function optimizeLayout(
     return { ...l, heldBackForBp: [...held.values()], freeCells: totalCells - usedCells, capGh }
   }
 
+  DEADLINE = now() + BUDGET_MS
+  // the room as it is now: the result must never be worse than this (when it fits the league)
+  const cur = currentLayout(racks, miners)
+  const curFits = cur.placed.length > 0 && cur.totalPower <= capGh + EPS
+
   const rawBest = bestRawLayout(racks, miners, capGh)
-  if (goal === 'raw') return finish(rawBest)
-  return finish(optimizeForGoal(goal, racks, miners, capGh, rawBest))
+  const found = goal === 'raw' ? rawBest : optimizeForGoal(goal, racks, miners, capGh, rawBest, curFits ? cur : null)
+  if (!curFits || !goalBetter(goal, scoreOf(cur), scoreOf(found))) return finish(found)
+
+  // The shortcuts under a league limit can miss what you already have: start from your room instead.
+  // For raw power, try small exchanges on top of it; otherwise keep the room as it is (no changes).
+  if (goal === 'raw' && Number.isFinite(capGh)) {
+    const improved = layoutCapped(racks, improveCapped(racks, miners, cur.placed, capGh), miners)
+    if (improved.totalPower <= capGh + EPS && goalBetter('raw', scoreOf(improved), scoreOf(cur))) return finish(improved)
+  }
+  return finish(cur)
 }
 
 /** Most raw power under the cap, then the lowest BP. */
@@ -1119,21 +1508,29 @@ function bestRawLayout(racks: RoomRack[], miners: OwnedMiner[], capGh: number): 
 
   const bpKeys = [...new Set(miners.filter(m => m.bonus > 0).map(m => m.key))]
   const excluded = new Set<string>()
-  let best = capFill(racks, miners, miners, capGh)
+  const sorted = [...miners].sort(strongest)   // once: filtering keeps the order
+  let best = capFill(racks, sorted, miners, capGh, true)
+  const stopAt = shareOfBudget(0.35)
 
   for (let round = 0; round < bpKeys.length; round++) {
+    if (now() > stopAt) break
     let stepKey: string | null = null
     let stepLayout: Layout | null = null
     for (const key of bpKeys) {
+      if (stepLayout && now() > stopAt) break
       if (excluded.has(key)) continue
-      const pool = miners.filter(m => m.key !== key && !excluded.has(m.key))
-      const next = capFill(racks, pool, miners, capGh)
+      const pool = sorted.filter(m => m.key !== key && !excluded.has(m.key))
+      const next = capFill(racks, pool, miners, capGh, true)
       if (!stepLayout || better(next, stepLayout)) { stepLayout = next; stepKey = key }
     }
     if (!stepKey || !stepLayout) break
     excluded.add(stepKey)
     if (better(stepLayout, best)) best = stepLayout
   }
+
+  // Ratio start: every copy of a miner added up, ranked by raw power gained per league power used
+  const byRatio = ratioLayout(racks, miners, capGh)
+  if (byRatio && better(byRatio, best)) best = byRatio
 
   // Polish with small exchanges (e.g. one strong miner off, two smaller on)
   const improved = layoutCapped(racks, improveCapped(racks, miners, best.placed, capGh), miners)

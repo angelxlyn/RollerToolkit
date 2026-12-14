@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { liveCurrencies, rowsOf } from '../../lib/liveLeague'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   RefreshCw,
@@ -9,6 +10,7 @@ import {
   WifiOff,
   Edit3,
   TrendingUp,
+  BarChart3,
   DollarSign,
   ClipboardPaste,
   CheckCircle,
@@ -21,6 +23,7 @@ import {
   Plus,
   User,
   SlidersHorizontal,
+  Target,
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -28,20 +31,25 @@ import { Spinner } from '../../components/ui/Spinner'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
+import { fetchLatestBlockRewardUpdate, type BlockRewardChange } from '../../lib/blockRewardUpdates'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
 import { SortMenu, type EarningsSort } from './SortMenu'
+import { WithdrawalTimer } from './WithdrawalTimer'
+import { useGoalVisible } from '../../desktop/widgets'
 import { formatEta, etaDate, LS_EARNINGS_DAILY, EARNINGS_DAILY_EVENT } from '../../lib/eta'
 import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
+import { useLeagues } from '../../hooks/useLeagues'
 import { usePrices } from '../../hooks/usePrices'
-import { LEAGUES, LEAGUE_IMAGES, CURRENCY_CONFIG, League, LEAGUE_RANGES } from '../../constants'
+import { CURRENCY_CONFIG } from '../../constants'
 import { formatCrypto, formatUSD, RC } from '../../lib/utils'
+import { leagueImageUrl } from '../../lib/leagues'
 import type { CurrencyKey } from '../../types'
 
 // ── Types ─────────────────────────────────────
-type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s'
-const POWER_UNITS: PowerUnit[] = ['Gh/s', 'Th/s', 'Ph/s', 'Eh/s', 'Zh/s']
+type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s' | 'Yh/s'
+const POWER_UNITS: PowerUnit[] = ['Gh/s', 'Th/s', 'Ph/s', 'Eh/s', 'Zh/s', 'Yh/s']
 
 // Market coins first; in-game coins (RLT, RST, HMT) always last
 const CURRENCY_ORDER: CurrencyKey[] = [
@@ -57,15 +65,15 @@ const PERIOD_UNITS: { unit: PeriodUnit; one: string; many: string; days: number 
   { unit: 'weeks', one: 'week', many: 'weeks', days: 7 },
   { unit: 'months', one: 'month', many: 'months', days: 30 },
 ]
-const LS_PERIOD = 'roller_toolkit_custom_period_parts'
+const LS_PERIOD = 'rollertoolkit_custom_period_parts'
 function loadPeriodParts(): PeriodPart[] {
   try {
     const v = JSON.parse(localStorage.getItem(LS_PERIOD) || 'null')
     if (Array.isArray(v) && v.length) return v.filter(x => PERIOD_UNITS.some(u => u.unit === x?.unit)).map(x => ({ value: Math.max(0, Number(x.value) || 0), unit: x.unit }))
   } catch { /* fall through */ }
   // earlier single value + unit settings
-  const val = parseFloat(localStorage.getItem('roller_toolkit_custom_period_val') ?? '')
-  const unit = localStorage.getItem('roller_toolkit_custom_period_unit') as PeriodUnit | null
+  const val = parseFloat(localStorage.getItem('rollertoolkit_custom_period_val') ?? '')
+  const unit = localStorage.getItem('rollertoolkit_custom_period_unit') as PeriodUnit | null
   return [{ value: val > 0 ? val : 12, unit: unit && PERIOD_UNITS.some(u => u.unit === unit) ? unit : 'hours' }]
 }
 const periodDays = (parts: PeriodPart[]) => parts.reduce((s, p) => s + p.value * (PERIOD_UNITS.find(u => u.unit === p.unit)?.days ?? 0), 0)
@@ -77,13 +85,8 @@ function periodLabel(parts: PeriodPart[]) {
   return txt || '0 hours'
 }
 
-const LS_MODE = 'roller_toolkit_earnings_mode'
-const LS_SPLIT = 'roller_toolkit_power_split'
-
-// League minimums come from the shared league table (constants/LEAGUE_RANGES)
-const LEAGUE_MIN_POWER_GH: Record<string, number> = Object.fromEntries(
-  LEAGUE_RANGES.map(l => [l.name.toUpperCase(), l.minGh]),
-)
+const LS_MODE = 'rollertoolkit_earnings_mode'
+const LS_SPLIT = 'rollertoolkit_power_split'
 
 const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
   btc: 0.00085, ltc: 5, bnb: 0.06, pol: 300, xrp: 40,
@@ -93,6 +96,7 @@ const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
 interface PastedCurrencyData {
   networkPowerGh: number
   perBlock: number
+  blockTimeSec?: number   // from RollerCoin's live league response (the last block's length)
 }
 
 interface PasteHistoryEntry {
@@ -103,7 +107,7 @@ interface PasteHistoryEntry {
   count: number
 }
 
-const LS_PASTE_HISTORY = 'roller_toolkit_paste_history'
+const LS_PASTE_HISTORY = 'rollertoolkit_paste_history'
 const MAX_HISTORY = 20
 
 // ── Power helpers ─────────────────────────────
@@ -113,12 +117,14 @@ function toGh(value: number, unit: PowerUnit): number {
     case 'Ph/s': return value * 1_000_000
     case 'Eh/s': return value * 1_000_000_000
     case 'Zh/s': return value * 1_000_000_000_000
+    case 'Yh/s': return value * 1_000_000_000_000_000
     default: return value
   }
 }
 
 /** "3h", "4d 6h", "2y 10d" — how long until a balance reaches the minimum withdrawal. */
 function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
+  if (gh >= 1e15) return { value: gh / 1e15, unit: 'Yh/s' }
   if (gh >= 1e12) return { value: gh / 1e12, unit: 'Zh/s' }
   if (gh >= 1e9) return { value: gh / 1e9, unit: 'Eh/s' }
   if (gh >= 1e6) return { value: gh / 1e6, unit: 'Ph/s' }
@@ -128,6 +134,7 @@ function ghToDisplay(gh: number): { value: number; unit: PowerUnit } {
 
 function parseUnitToGh(value: number, unitStr: string): number {
   const u = unitStr.toLowerCase()
+  if (u.includes('yh')) return value * 1e15
   if (u.includes('zh')) return value * 1e12
   if (u.includes('eh')) return value * 1e9
   if (u.includes('ph')) return value * 1e6
@@ -136,6 +143,30 @@ function parseUnitToGh(value: number, unitStr: string): number {
 }
 
 // ── Paste parser ──────────────────────────────
+/** "just now", "12 min ago", "3 h ago" */
+function agoText(iso: string): string {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min ago`
+  const h = Math.floor(min / 60), m = min % 60
+  return m ? `${h} h ${m} min ago` : `${h} h ago`
+}
+
+function parseLiveLeague(text: string): Record<string, PastedCurrencyData> | null {
+  const t = text.trim()
+  if (!t.startsWith('{') && !t.startsWith('[')) return null
+  const out: Record<string, PastedCurrencyData> = {}
+  // several responses may be pasted one after another
+  for (const chunk of t.split(/(?<=\})\s*(?=\{)/)) {
+    let json: any
+    try { json = JSON.parse(chunk) } catch { continue }
+    for (const [key, c] of Object.entries(liveCurrencies(rowsOf(json)))) {
+      if (c) out[key] = { networkPowerGh: c.networkPowerGh, perBlock: c.perBlock, ...(c.blockTimeSec ? { blockTimeSec: c.blockTimeSec } : {}) }
+    }
+  }
+  return Object.keys(out).length ? out : null
+}
+
 function parsePaste(text: string): {
   parsed: Record<string, PastedCurrencyData>
   count: number
@@ -153,6 +184,11 @@ function parsePaste(text: string): {
   const VALID_SYMBOLS = new Set([
     'RLT', 'RST', 'BTC', 'LTC', 'BNB', 'POL', 'MATIC', 'XRP', 'DOGE', 'ETH', 'TRX', 'SOL', 'ALGO', 'HMT', 'USDT'
   ])
+
+  // RollerCoin's live league response (league-power-distribution-info, or user-power-distribution-info):
+  // current network power, reward per block (in the coin's smallest unit) and the last block's length
+  const live = parseLiveLeague(text)
+  if (live) return { parsed: live, count: Object.keys(live).length, errors }
 
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
 
@@ -185,12 +221,12 @@ function parsePaste(text: string): {
 
       if (cleanLine.includes('power')) {
         // Try matching inline power e.g., "Power: 31.103 Zh/s"
-        const m = lines[j].match(/power\s*:?\s*([\d,]+\.?\d*)\s*(Zh|Eh|Ph|Th|Gh)\/s/i)
+        const m = lines[j].match(/power\s*:?\s*([\d,]+\.?\d*)\s*(Yh|Zh|Eh|Ph|Th|Gh)\/s/i)
         if (m) {
           networkPowerGh = parseUnitToGh(parseFloat(m[1].replace(/,/g, '')), m[2])
         } else if (j + 1 < lines.length) {
           // Try matching next line
-          const mNext = lines[j + 1].trim().match(/^([\d,]+\.?\d*)\s*(Zh|Eh|Ph|Th|Gh)\/s/i)
+          const mNext = lines[j + 1].trim().match(/^([\d,]+\.?\d*)\s*(Yh|Zh|Eh|Ph|Th|Gh)\/s/i)
           if (mNext) {
             networkPowerGh = parseUnitToGh(parseFloat(mNext[1].replace(/,/g, '')), mNext[2])
           }
@@ -369,14 +405,58 @@ function HistoryPanel({ history, onApply, onClose }: {
 // ── Main page ─────────────────────────────────
 export default function EarningsCalculator() {
   const { rewards, times, loading: settingsLoading, error: settingsError, refetch: refetchSettings } = useBlockSettings()
+  const { leagues, loading: leaguesLoading, error: leaguesError, refetch: refetchLeagues } = useLeagues()
   const { priceData, loading: pricesLoading, fetchPrices } = usePrices()
 
   const [power, setPower] = useState<string>('100')
   const [unit, setUnit] = useState<PowerUnit>('Gh/s')
-  const [selectedLeague, setSelectedLeague] = useState<string>('BRONZE I')
+  const [selectedLeague, setSelectedLeague] = useState<string>('')
+  const leagueByName = useMemo(() => new Map(leagues.map(league => [league.name.toUpperCase(), league])), [leagues])
+  const selectedLeagueEntry = leagueByName.get(selectedLeague.toUpperCase())
+  const selectedLeagueMinPowerGh = selectedLeagueEntry?.min_power_gh
+  const selectedLeagueImage = leagueImageUrl(selectedLeagueEntry?.id)
+  useEffect(() => {
+    if (!leagues.length) return
+    const current = leagueByName.get(selectedLeague.toUpperCase())
+    if (!current) setSelectedLeague(leagues[0].name)
+    else if (current.name !== selectedLeague) setSelectedLeague(current.name)
+  }, [leagues, leagueByName, selectedLeague])
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false)
   // League stats (network power, reward per block, block time) straight from RollerCoin
   const live = useRcLeague(selectedLeague)
+  const [blockNotice, setBlockNotice] = useState<{
+    id: string
+    syncedAt: string
+    source?: 'daily' | 'live'
+    changes: BlockRewardChange[]
+    sheetPushErrors?: string[]
+    failedLeagues?: { league: string; error: string }[]
+    error?: string
+  } | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchLatestBlockRewardUpdate(controller.signal)
+      .then(update => {
+        if (!update || controller.signal.aborted) return
+        const noticeKey = 'rollertoolkit_block_reward_update_seen'
+        try {
+          if (localStorage.getItem(noticeKey) === update.id) return
+          localStorage.setItem(noticeKey, update.id)
+        } catch { /* the notice still works when storage is unavailable */ }
+        if (update.changes.length > 0 || update.sheetPushErrors.length > 0 || update.failedLeagues.length > 0) setBlockNotice(update)
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setBlockNotice({
+            id: 'lookup-error',
+            syncedAt: '',
+            changes: [],
+            error: error instanceof Error ? error.message : 'Could not load the latest block reward report.',
+          })
+        }
+      })
+    return () => controller.abort()
+  }, [])
 
   const [showPaste, setShowPaste] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -393,13 +473,25 @@ export default function EarningsCalculator() {
 
   // Ref to skip clearing paste when league is changed by a paste apply
   const skipPasteClearRef = React.useRef(false)
+  const pendingProfileLeagueRef = React.useRef<string | null>(null)
+  useEffect(() => {
+    const pendingTitle = pendingProfileLeagueRef.current
+    if (!pendingTitle) return
+    const league = leagueByName.get(pendingTitle)
+    if (!league) return
+    pendingProfileLeagueRef.current = null
+    skipPasteClearRef.current = true
+    setSelectedLeague(league.name)
+  }, [leagueByName])
 
   // Username lookup: set league + current power from the player's public profile
   const applyProfile = (data: RcUserLookup) => {
     const title = data.profile.leagueTitle?.toUpperCase()
-    if (title && (LEAGUES as readonly string[]).includes(title) && title !== selectedLeague) {
+    const profileLeague = title ? leagueByName.get(title)?.name : undefined
+    pendingProfileLeagueRef.current = profileLeague ? null : title ?? null
+    if (profileLeague && profileLeague !== selectedLeague) {
       skipPasteClearRef.current = true // keep our power instead of the league's minimum
-      setSelectedLeague(title)
+      setSelectedLeague(profileLeague)
     }
     const { value, unit: u } = ghToDisplay(data.power.current_power)
     setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
@@ -410,20 +502,20 @@ export default function EarningsCalculator() {
 
   const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number | null; blockTime?: number | null }>>>({}) // null = field cleared while typing
   // Block reward + block time: Auto = fetched from RollerCoin (or pasted), Manual = your values
-  const [blockMode, setBlockModeState] = useState<'auto' | 'manual'>(() => (localStorage.getItem('roller_toolkit_block_mode') === 'manual' ? 'manual' : 'auto'))
-  const setBlockMode = (m: 'auto' | 'manual') => { setBlockModeState(m); localStorage.setItem('roller_toolkit_block_mode', m) }
+  const [blockMode, setBlockModeState] = useState<'auto' | 'manual'>(() => (localStorage.getItem('rollertoolkit_block_mode') === 'manual' ? 'manual' : 'auto'))
+  const setBlockMode = (m: 'auto' | 'manual') => { setBlockModeState(m); localStorage.setItem('rollertoolkit_block_mode', m) }
   const manual = blockMode === 'manual' ? overrides : {}
 
   // Preferred API selection
   const [preferredApi, setPreferredApi] = useState<string>(() => {
-    const saved = localStorage.getItem('roller_toolkit_preferred_api')
+    const saved = localStorage.getItem('rollertoolkit_preferred_api')
     return (saved && saved !== 'auto' && saved !== 'coincap') ? saved : 'binance'
   })
 
   // Columns visibility selection settings
   const [visibleCols, setVisibleCols] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('roller_toolkit_visible_cols')
+      const saved = localStorage.getItem('rollertoolkit_visible_cols')
       return saved ? JSON.parse(saved) : ["perBlock", "perDay", "perWeek", "perMonth"]
     } catch {
       return ["perBlock", "perDay", "perWeek", "perMonth"]
@@ -452,10 +544,14 @@ export default function EarningsCalculator() {
   const setSplit = (v: PowerSplitState) => { setSplitState(v); localStorage.setItem(LS_SPLIT, JSON.stringify(v)) }
   // Table order: highest USD per day, or fastest to reach the minimum withdrawal
   // (remembered; USD until the player picks something else)
-  const [sortBy, setSortByState] = useState<EarningsSort>(() => (localStorage.getItem('roller_toolkit_earnings_sort') === 'withdraw' ? 'withdraw' : 'usd'))
-  const setSortBy = (v: EarningsSort) => { setSortByState(v); localStorage.setItem('roller_toolkit_earnings_sort', v) }
+  const [sortBy, setSortByState] = useState<EarningsSort>(() => (localStorage.getItem('rollertoolkit_earnings_sort') === 'withdraw' ? 'withdraw' : 'usd'))
+  const setSortBy = (v: EarningsSort) => { setSortByState(v); localStorage.setItem('rollertoolkit_earnings_sort', v) }
 
   // Screenshot
+  // the results card's tabs: the earnings table, or the withdrawal timer
+  const [tab, setTabState] = useState<'earnings' | 'withdraw'>(() => (localStorage.getItem('rollertoolkit_earnings_tab') === 'withdraw' ? 'withdraw' : 'earnings'))
+  const setTab = (t: 'earnings' | 'withdraw') => { setTabState(t); try { localStorage.setItem('rollertoolkit_earnings_tab', t) } catch { /* ignore */ } }
+  const [goalVisible, setGoalVisible] = useGoalVisible()
   const [shotBusy, setShotBusy] = useState(false)
   const [shotMsg, setShotMsg] = useState<string | null>(null)
 
@@ -464,12 +560,13 @@ export default function EarningsCalculator() {
 
   // Auto-fill power when league changes
   useEffect(() => {
+    if (selectedLeagueMinPowerGh == null) return
     // Skip clearing paste if the league change was triggered by a paste/history apply
     if (skipPasteClearRef.current) {
       skipPasteClearRef.current = false
       return
     }
-    const minGh = LEAGUE_MIN_POWER_GH[selectedLeague] ?? 0
+    const minGh = selectedLeagueMinPowerGh
     if (minGh >= 0) {
       const { value, unit: u } = ghToDisplay(minGh)
       setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
@@ -480,7 +577,7 @@ export default function EarningsCalculator() {
     setPasteApplied(false)
     setPasteLeague('')
     setPasteTime(null)
-  }, [selectedLeague])
+  }, [selectedLeague, selectedLeagueMinPowerGh])
 
   const handleApplyPaste = () => {
     const { parsed, count, errors } = parsePaste(pasteText)
@@ -492,13 +589,9 @@ export default function EarningsCalculator() {
 
     // Attempt to detect league from paste text to auto-select it
     const textUpper = pasteText.toUpperCase()
-    let detectedLeague = selectedLeague
-    for (const l of LEAGUES) {
-      if (textUpper.includes(l)) {
-        detectedLeague = l
-        break
-      }
-    }
+    const detectedLeague = [...leagues]
+      .sort((a, b) => b.name.length - a.name.length)
+      .find(league => textUpper.includes(league.name.toUpperCase()))?.name ?? selectedLeague
 
     skipPasteClearRef.current = true   // prevent useEffect from resetting overrides/paste
     setSelectedLeague(detectedLeague)
@@ -550,7 +643,7 @@ export default function EarningsCalculator() {
 
   const handlePreferredApiChange = (val: string) => {
     setPreferredApi(val)
-    localStorage.setItem('roller_toolkit_preferred_api', val)
+    localStorage.setItem('rollertoolkit_preferred_api', val)
     fetchPrices(true)  // true forces fresh live api download
   }
 
@@ -559,7 +652,7 @@ export default function EarningsCalculator() {
       ? visibleCols.filter(c => c !== col)
       : [...visibleCols, col]
     setVisibleCols(updated)
-    localStorage.setItem('roller_toolkit_visible_cols', JSON.stringify(updated))
+    localStorage.setItem('rollertoolkit_visible_cols', JSON.stringify(updated))
   }
 
   const rewardRow = rewards.find(r => r.league === selectedLeague)
@@ -581,7 +674,7 @@ export default function EarningsCalculator() {
       // with RollerCoin data, a currency it doesn't list isn't mined in this league
       if (live.data && !fromRc && !pasted) continue
       const autoReward = pasted?.perBlock ?? fromRc?.perBlock ?? dbReward
-      const autoBlockTime = fromRc?.blockTimeSec ?? dbBlockTime
+      const autoBlockTime = pasted?.blockTimeSec ?? fromRc?.blockTimeSec ?? dbBlockTime
       // (a half-typed manual value like 0 block time falls back to the fetched one)
       const mReward = manual[currency]?.reward, mTime = manual[currency]?.blockTime
       const reward = mReward != null && mReward >= 0 ? mReward : autoReward
@@ -596,7 +689,8 @@ export default function EarningsCalculator() {
       const hasFrom = Object.keys(split.from).length > 0
       const baseNet = Math.max(0, netPowerGh - userPowerGh * (split.from[currency] ?? 0) / 100)
       const shareFor = (myPower: number) => {
-        const net = hasFrom ? baseNet + myPower : netPowerGh
+        // your power is part of the network, so it is never smaller than yours (a coin nobody mines gives you the whole block)
+        const net = hasFrom ? baseNet + myPower : Math.max(netPowerGh, myPower)
         return net > 0 ? myPower / net : 0
       }
       const share = shareFor(pct > 0 ? userPowerGh * pct / 100 : userPowerGh)
@@ -676,7 +770,7 @@ export default function EarningsCalculator() {
       const colDefs = allCols.filter(c => visibleCols.includes(c.key as never))
       const blob = await renderEarningsImage({
         league: selectedLeague,
-        leagueIcon: LEAGUE_IMAGES[selectedLeague as League],
+        leagueIcon: selectedLeagueImage ?? undefined,
         power: powerText,
         columns: ['Network Power', ...colDefs.map(c => c.label), 'Withdraw in'],
         rows: earnings.map(r => {
@@ -707,7 +801,7 @@ export default function EarningsCalculator() {
   }
 
   const overrideCount = earnings.filter(r => r.hasOverride).length
-  const isLoading = settingsLoading && !live.data && !live.loading
+  const isLoading = leaguesLoading || (settingsLoading && !live.data && !live.loading)
   const marketCurrencies: CurrencyKey[] = ['btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt']
 
   const handleOverrideChange = useCallback((c: CurrencyKey, f: 'reward' | 'blockTime', v: string) => {
@@ -716,6 +810,14 @@ export default function EarningsCalculator() {
 
   return (
     <div className="space-y-6">
+      {leaguesError && (
+        <ErrorState
+          title="Could not load leagues"
+          message={leaguesError}
+          onRetry={() => { refetchLeagues() }}
+          className="py-8"
+        />
+      )}
 
       {/* ── First container (Consists ONLY of: League, Your Mining Power, and Network Power) ── */}
       <Card padding="none">
@@ -762,9 +864,9 @@ export default function EarningsCalculator() {
               className="w-full bg-[#0f0b17] border border-slate-700 hover:border-slate-650 rounded-xl text-sm text-white px-3.5 py-1.5 flex items-center justify-between transition-colors focus:outline-none focus:border-purple-500"
             >
               <div className="flex items-center gap-2.5">
-                {LEAGUE_IMAGES[selectedLeague as League] ? (
+                {selectedLeagueImage ? (
                   <img
-                    src={LEAGUE_IMAGES[selectedLeague as League]}
+                    src={selectedLeagueImage}
                     alt=""
                     className="h-8 w-8 object-contain filter drop-shadow-[0_1px_4px_rgba(0,0,0,0.5)] shrink-0"
                     referrerPolicy="no-referrer"
@@ -784,15 +886,15 @@ export default function EarningsCalculator() {
                   onClick={() => setLeagueDropdownOpen(false)}
                 />
                 <div className="absolute left-0 right-0 mt-2 bg-[#171024] border border-slate-700/80 rounded-xl shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-800/40 custom-scrollbar">
-                  {LEAGUES.map(l => {
-                    const imgUrl = LEAGUE_IMAGES[l as League];
-                    const isSelected = selectedLeague === l;
+                  {leagues.map(({ name, id }) => {
+                    const imgUrl = leagueImageUrl(id);
+                    const isSelected = selectedLeague === name;
                     return (
                       <button
-                        key={l}
+                        key={id}
                         type="button"
                         onClick={() => {
-                          setSelectedLeague(l);
+                          setSelectedLeague(name);
                           setLeagueDropdownOpen(false);
                         }}
                         className={`w-full text-left px-4 py-2 flex items-center gap-3 transition-colors ${isSelected
@@ -810,7 +912,7 @@ export default function EarningsCalculator() {
                         ) : (
                           <div className="h-9 w-9 rounded bg-slate-900 flex items-center justify-center text-[10px] text-slate-500 font-mono shrink-0">?</div>
                         )}
-                        <span className="text-xs font-semibold tracking-wide">{l}</span>
+                        <span className="text-xs font-semibold tracking-wide">{name}</span>
                         {isSelected && <span className="ml-auto text-[10px] font-bold text-purple-500 uppercase tracking-widest">Active</span>}
                       </button>
                     );
@@ -864,7 +966,7 @@ export default function EarningsCalculator() {
                       ? <RefreshCw className="h-4 w-4 text-slate-400 animate-spin shrink-0" />
                       : <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />}
                     <span className={`text-xs font-medium truncate ${live.data ? 'text-green-400' : 'text-slate-400'}`}>
-                      {live.data ? `From RollerCoin · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
+                      {live.data ? `${live.data.basis === 'live' ? 'Live' : 'Daily average'} · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
                     </span>
                     <button onClick={live.refresh} disabled={live.loading} title="Refresh from RollerCoin"
                       className="ml-auto text-slate-400 hover:text-purple-400 disabled:opacity-50 transition-colors p-1 rounded-lg">
@@ -890,7 +992,9 @@ export default function EarningsCalculator() {
             <p className="text-xs text-slate-500 mt-1">
               {pasteApplied && pasteTime
                 ? `Pasted stats from ${formatTs(pasteTime)}`
-                : live.data
+                : live.data?.basis === 'live' && live.data.capturedAt
+                  ? `Live stats from RollerCoin, read ${agoText(live.data.capturedAt)}.`
+                  : live.data
                   ? `RollerCoin's average so far today (${live.data.date}, UTC). Paste stats for a live snapshot.`
                   : live.error
                     ? `${live.error} You can paste the stats instead.`
@@ -923,9 +1027,9 @@ export default function EarningsCalculator() {
               <div className="p-5 space-y-4">
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/50 rounded-lg">
                   <span className="text-xs text-slate-400">Applying to:</span>
-                  {LEAGUE_IMAGES[selectedLeague as League] ? (
+                  {selectedLeagueImage ? (
                     <img
-                      src={LEAGUE_IMAGES[selectedLeague as League]}
+                      src={selectedLeagueImage}
                       alt=""
                       className="h-6 w-6 object-contain shrink-0"
                       referrerPolicy="no-referrer"
@@ -1183,9 +1287,9 @@ export default function EarningsCalculator() {
         <Card padding="none">
           <div data-split-bounds className="p-4 border-b border-slate-700/50 flex items-center justify-between flex-wrap gap-4">
             <div className="flex items-center gap-3">
-              {LEAGUE_IMAGES[selectedLeague as League] ? (
+              {selectedLeagueImage ? (
                 <img
-                  src={LEAGUE_IMAGES[selectedLeague as League]}
+                  src={selectedLeagueImage}
                   alt=""
                   className="h-10 w-10 object-contain filter drop-shadow-[0_2px_5px_rgba(0,0,0,0.5)] shrink-0"
                   referrerPolicy="no-referrer"
@@ -1251,6 +1355,25 @@ export default function EarningsCalculator() {
             </div>
           </div>
 
+          {/* tabs: the earnings table, or the withdrawal timer */}
+          <div role="tablist" className="flex items-end gap-1 px-4 pt-3 border-b border-slate-700/50">
+            {([['earnings', 'Earnings'], ['withdraw', 'Withdrawal Timer']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+                className={`-mb-px px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors ${tab === id ? 'border-purple-400 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
+                {label}
+              </button>
+            ))}
+            {/* the Goal widget lives on the desktop only when asked for here */}
+            <button type="button" onClick={() => setGoalVisible(!goalVisible)} aria-pressed={goalVisible}
+              title={goalVisible ? 'Remove the Goal widget from the desktop' : 'Put the Goal widget on the desktop'}
+              className={`ml-auto mb-1.5 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition ${goalVisible ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white' : 'border-slate-600 text-slate-300 hover:text-white hover:border-slate-400'}`}>
+              <Target className="h-3.5 w-3.5" />{goalVisible ? 'Goal on desktop ✓' : 'Show Goal on desktop'}
+            </button>
+          </div>
+
+          {tab === 'withdraw' ? (
+            <WithdrawalTimer rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
@@ -1368,6 +1491,7 @@ export default function EarningsCalculator() {
               </tbody>
             </table>
           </div>
+          )}
 
         </Card>
       )}
@@ -1480,6 +1604,133 @@ export default function EarningsCalculator() {
           </table>
         </CollapsibleSection>
       </div>
+
+      <AnimatePresence>
+        {blockNotice && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-5" role="presentation">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.97, y: 8 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="block-update-title"
+              className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#171225] shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-4 border-b border-slate-700/70 px-5 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="rounded-xl bg-purple-500/15 p-2 text-purple-300">
+                    <BarChart3 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 id="block-update-title" className="font-display text-lg font-semibold text-white">
+                      {blockNotice.error ? 'Block reward check failed' : 'Block Reward Change'}
+                    </h2>
+                    {blockNotice.syncedAt && (
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        {blockNotice.source === 'live' ? 'Live update' : 'Daily update'} · {new Date(blockNotice.syncedAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button type="button" onClick={() => setBlockNotice(null)} aria-label="Close reward changes"
+                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {blockNotice.error ? (
+                <div className="p-5">
+                  <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+                    {blockNotice.error}
+                  </p>
+                  <div className="mt-4 flex justify-end">
+                    <Button onClick={() => setBlockNotice(null)}>Close</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="overflow-y-auto p-4 sm:p-5">
+              {blockNotice.sheetPushErrors && blockNotice.sheetPushErrors.length > 0 && (
+                <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+                  Supabase updated, but these Google Sheets could not be updated: {blockNotice.sheetPushErrors.join(' ')}
+                </p>
+              )}
+              {blockNotice.failedLeagues && blockNotice.failedLeagues.length > 0 && (
+                <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
+                  Some leagues could not be fully fetched: {blockNotice.failedLeagues.map(item => item.league).join(', ')}.
+                  Their previous saved values were kept, and the sheets were not overwritten with a partial update.
+                </p>
+              )}
+                  {(() => {
+                    const byLeague = blockNotice.changes.reduce<Record<string, BlockRewardChange[]>>((groups, change) => {
+                      groups[change.league] ??= []
+                      groups[change.league].push(change)
+                      return groups
+                    }, {})
+                    const changedLeagues = [...leagues].reverse().map(league => league.name).filter(league => byLeague[league])
+
+                    return (
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {changedLeagues.map(league => {
+                          const image = leagueImageUrl(leagueByName.get(league.toUpperCase())?.id)
+                          return (
+                            <details key={league} open className="group overflow-hidden rounded-xl border border-slate-700/80 bg-[#100d18]">
+                              <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 hover:bg-slate-800/40">
+                                {image && <img src={image} alt="" className="h-7 w-7 object-contain" />}
+                                <span className="flex-1 text-sm font-semibold text-white">{league}</span>
+                                <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+                              </summary>
+                              <div className="space-y-2 border-t border-slate-800 px-3 py-3">
+                                {byLeague[league].map((change, index) => {
+                                  const percentage = change.previous === 0
+                                    ? null
+                                    : ((change.next - change.previous) / Math.abs(change.previous)) * 100
+                                  const isIncrease = percentage != null && percentage >= 0
+                                  const cfg = CURRENCY_CONFIG[change.currency]
+                                  return (
+                                    <div key={`${change.currency}-${index}`} className="flex items-center gap-2 rounded-lg bg-slate-800/45 px-2.5 py-2">
+                                      <img
+                                        src={RC.currencyIcon(change.currency)}
+                                        alt=""
+                                        className="h-5 w-5 shrink-0 object-contain"
+                                        onError={event => { event.currentTarget.style.display = 'none' }}
+                                      />
+                                    <span className="w-10 shrink-0 text-xs font-semibold text-slate-300">{cfg?.symbol ?? change.currency.toUpperCase()}</span>
+                                    <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-slate-400 line-through">
+                                      {formatCrypto(change.previous, change.currency)}
+                                    </span>
+                                    <span className="text-xs text-purple-300">→</span>
+                                    <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-white">
+                                      {formatCrypto(change.next, change.currency)}
+                                    </span>
+                                    <span className={`shrink-0 rounded-md px-1.5 py-1 text-[10px] font-semibold ${
+                                      percentage == null
+                                        ? 'bg-slate-700 text-slate-300'
+                                        : isIncrease
+                                          ? 'bg-emerald-500/15 text-emerald-300'
+                                          : 'bg-red-500/15 text-red-300'
+                                    }`}>
+                                      {percentage == null ? 'NEW' : `${isIncrease ? '+' : ''}${percentage.toFixed(2)}%`}
+                                    </span>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </details>
+                          )
+                        })}
+                      </div>
+                    )
+                  })()}
+                  <div className="mt-4 flex justify-end">
+                    <Button onClick={() => setBlockNotice(null)}>Close</Button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   )

@@ -1,11 +1,11 @@
-// Client side of the public league-stats lookup (/api/rc/league).
+// Client side of the public league-stats lookup (/api/rollercoin/league).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CurrencyKey } from '../types'
 
 export interface RcLeagueCurrency {
-  networkPowerGh: number  // league network power, Gh/s (daily average)
+  networkPowerGh: number  // league network power, Gh/s (live snapshot, or the daily average)
   perBlock: number        // reward per block, whole coins
-  blockTimeSec: number    // seconds per block
+  blockTimeSec?: number   // seconds per block (live: the last block's length)
   date: string            // UTC day the numbers are from
   code: string            // RollerCoin's currency code (SAT, ETH_SMALL…)
 }
@@ -14,24 +14,25 @@ export interface RcLeagueStats {
   league: string
   leagueId: string
   date: string
-  basis: 'daily-average'
+  basis: 'daily-average' | 'live'
+  capturedAt?: string     // live: when the stats were read from RollerCoin
   fetchedAt: string
   cached?: boolean
   currencies: Partial<Record<CurrencyKey, RcLeagueCurrency>>
 }
 
-const LS_PREFIX = 'roller_toolkit_rc_league:'
+const LS_PREFIX = 'rollertoolkit_rc_league:'
 const FRESH_MS = 10 * 60 * 1000
 
 function readCache(league: string): RcLeagueStats | null {
   try {
     const v = JSON.parse(localStorage.getItem(LS_PREFIX + league) || 'null')
-    return v?.currencies ? v : null
+    return v?.currencies ? { ...v, cached: true } : null
   } catch { return null }
 }
 
 export async function fetchRcLeague(league: string, signal?: AbortSignal): Promise<RcLeagueStats> {
-  const res = await fetch(`/api/rc/league?league=${encodeURIComponent(league)}`, { signal })
+  const res = await fetch(`/api/rollercoin/league?league=${encodeURIComponent(league)}`, { signal })
   const text = await res.text()
   let body: any = null
   try { body = JSON.parse(text) } catch { /* not JSON */ }
@@ -56,6 +57,13 @@ export function useRcLeague(league: string) {
   const ctrl = useRef<AbortController | null>(null)
 
   const load = useCallback(async (force = false) => {
+    if (!league) {
+      ctrl.current?.abort()
+      setData(null)
+      setLoading(false)
+      setError(null)
+      return
+    }
     const cached = readCache(league)
     setData(cached)
     setError(null)

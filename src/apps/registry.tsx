@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import {
-  Calculator, Monitor, Merge, Search, PawPrint, CalendarDays, Heart, Sparkles, Palette,
+  Calculator, Monitor, Merge, Search, PawPrint, CalendarDays, Heart, Sparkles, Palette, Trophy, Ticket,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -10,7 +10,7 @@ import {
  */
 export type AppId =
   | 'earnings' | 'simulator' | 'merge' | 'miners'
-  | 'hamsters' | 'events' | 'support' | 'welcome' | 'personalize'
+  | 'hamsters' | 'events' | 'achievements' | 'season_pass' | 'support' | 'welcome' | 'personalize'
 
 export interface AppDef {
   id: AppId
@@ -47,19 +47,29 @@ export const APPS: AppDef[] = [
     size: { w: 1180, h: 820 }, onDesktop: true, keywords: 'parts crafting forge merge',
   },
   {
-    id: 'miners', title: 'Miner Search', icon: Search, tint: 'from-indigo-500 to-violet-600',
-    component: lazy(() => import('./miner-search/MinerSearch')),
-    size: { w: 1100, h: 800 }, onDesktop: true, keywords: 'miner database find',
+    id: 'miners', title: 'Miner Collection', label: 'Miner Collection', icon: Search, tint: 'from-indigo-500 to-violet-600',
+    component: lazy(() => import('./miner-collection/MinerCollection')),
+    size: { w: 1100, h: 800 }, onDesktop: true, keywords: 'miner collection search database find description rarity',
   },
   {
     id: 'hamsters', title: 'Hamsters / Expedition', label: 'Hamsters / Expedition', icon: PawPrint, tint: 'from-amber-500 to-orange-600',
-    component: lazy(() => import('./coming-soon/ComingSoon').then(m => ({ default: m.HamstersApp }))),
-    size: { w: 720, h: 520 }, onDesktop: true, keywords: 'hamster expedition',
+    component: lazy(() => import('./hamsters/HamstersApp')),
+    size: { w: 1180, h: 800 }, onDesktop: true, keywords: 'hamster expedition pets sets survival',
   },
   {
     id: 'events', title: 'Events', icon: CalendarDays, tint: 'from-sky-500 to-violet-600',
-    component: lazy(() => import('./coming-soon/ComingSoon').then(m => ({ default: m.EventsApp }))),
-    size: { w: 720, h: 520 }, onDesktop: true, keywords: 'event calendar',
+    component: lazy(() => import('./events/EventsApp')),
+    size: { w: 860, h: 760 }, onDesktop: true, keywords: 'event calendar',
+  },
+  {
+    id: 'achievements', title: 'Achievements', icon: Trophy, tint: 'from-amber-400 to-yellow-600',
+    component: lazy(() => import('./achievements/AchievementsApp')),
+    size: { w: 760, h: 600 }, onDesktop: true, keywords: 'achievement badges trophies',
+  },
+  {
+    id: 'season_pass', title: 'Season Pass', icon: Ticket, tint: 'from-fuchsia-500 to-violet-700',
+    component: lazy(() => import('./season-pass/SeasonPassApp')),
+    size: { w: 960, h: 740 }, onDesktop: true, keywords: 'season pass xp levels rewards',
   },
   {
     id: 'support', title: 'Support', icon: Heart, tint: 'from-pink-500 to-fuchsia-600',
@@ -74,7 +84,7 @@ export const APPS: AppDef[] = [
   {
     id: 'personalize', title: 'Personalize', icon: Palette, tint: 'from-violet-500 to-purple-700',
     component: lazy(() => import('./personalize/PersonalizeApp')),
-    size: { w: 760, h: 600 }, onDesktop: false, keywords: 'wallpaper background theme settings',
+    size: { w: 760, h: 600 }, onDesktop: false, keywords: 'wallpaper background theme settings customize',
   },
 ]
 

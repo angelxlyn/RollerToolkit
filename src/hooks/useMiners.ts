@@ -13,6 +13,7 @@ function rowToMiner(row: MinerRow): Miner {
         tags: row.tags ?? [],
         sellable: row.sellable,
         set_id: row.set_id,
+        set_rarities: row.set_rarities?.length ? row.set_rarities : null,
 
         common: { power: row.common_power, bonus: row.common_bonus, market_id: row.common_market_id },
         uncommon: { power: row.uncommon_power, bonus: row.uncommon_bonus, market_id: row.uncommon_market_id },
@@ -21,6 +22,8 @@ function rowToMiner(row: MinerRow): Miner {
         legendary: { power: row.legendary_power, bonus: row.legendary_bonus, market_id: row.legendary_market_id },
         unreal: { power: row.unreal_power, bonus: row.unreal_bonus, market_id: row.unreal_market_id },
         legacy: { power: row.legacy_power, bonus: row.legacy_bonus, market_id: row.legacy_market_id },
+
+        recipes: row.recipes ?? {},
 
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -49,6 +52,7 @@ export function useMiners() {
                     .from('miners')
                     .select('*')
                     .is('deleted_at', null)
+                    .order('sort_order', { ascending: true, nullsFirst: false })
                     .order('name', { ascending: true })
                     .range(from, to)
                     .abortSignal(queryTimeout())

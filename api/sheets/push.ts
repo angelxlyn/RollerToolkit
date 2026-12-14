@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './supabaseClient.js'
+import { minersToSheet, findTab } from './_miners.js'
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
@@ -55,61 +56,42 @@ async function clearAndWrite(sheets: any, sheetId: string, range: string, values
 }
 
 // ── Push miners ───────────────────────────────
-async function pushMiners(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  let allData: any[] = []
-  let page = 0
-  const limit = 1000
-  let hasMore = true
-
-  while (hasMore) {
-    const from = page * limit
-    const to = from + limit - 1
-    const { data, error } = await supabase
-      .from('miners')
-      .select('*')
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true })
-      .range(from, to)
-
+// Writes the "basic" and "merge" tabs in RollerCoin's format (see _miners.ts), newest first.
+async function pushMiners(supabase: any, sheets: any, sheetId: string) {
+  const all: any[] = []
+  for (let page = 0; ; page++) {
+    const { data, error } = await supabase.from('miners').select('*').is('deleted_at', null)
+      .order('sort_order', { ascending: true, nullsFirst: false }).range(page * 1000, page * 1000 + 999)
     if (error) throw error
-
-    if (data && data.length > 0) {
-      allData = [...allData, ...data]
-      if (data.length < limit) {
-        hasMore = false
-      } else {
-        page++
-      }
-    } else {
-      hasMore = false
-    }
+    all.push(...(data ?? []))
+    if (!data || data.length < 1000) break
   }
+  const { basic, merge } = minersToSheet(all)
+  const basicTab = await findTab(sheets, sheetId, ['basic', 'miners_basic'])
+  const mergeTab = await findTab(sheets, sheetId, ['merge', 'miners_merge'])
+  if (!basicTab || !mergeTab) throw new Error('The miners spreadsheet needs a "basic" tab and a "merge" tab.')
+  await clearAndWrite(sheets, sheetId, `'${basicTab}'!A:Z`, basic)
+  await clearAndWrite(sheets, sheetId, `'${mergeTab}'!A:Z`, merge)
+  return { count: all.length }
+}
 
-  const header = [
-    'Miner', 'Image ID', 'Cell', 'Description', 'Tags', 'Sellable', 'Set',
-    'Common Power', 'Common Bonus', 'Common Market ID',
-    'Uncommon Power', 'Uncommon Bonus', 'Uncommon Market ID',
-    'Rare Power', 'Rare Bonus', 'Rare Market ID',
-    'Epic Power', 'Epic Bonus', 'Epic Market ID',
-    'Legendary Power', 'Legendary Bonus', 'Legendary Market ID',
-    'Unreal Power', 'Unreal Bonus', 'Unreal Market ID',
-    'Legacy Power', 'Legacy Bonus', 'Legacy Market ID',
-  ]
-
-  const rows = allData.map((m: any) => [
-    m.name, m.id, m.cell, m.description,
-    (m.tags ?? []).join(', '), m.sellable ? 'TRUE' : 'FALSE', m.set_id ?? '',
-    m.common_power ?? '', m.common_bonus ?? '', m.common_market_id ?? '',
-    m.uncommon_power ?? '', m.uncommon_bonus ?? '', m.uncommon_market_id ?? '',
-    m.rare_power ?? '', m.rare_bonus ?? '', m.rare_market_id ?? '',
-    m.epic_power ?? '', m.epic_bonus ?? '', m.epic_market_id ?? '',
-    m.legendary_power ?? '', m.legendary_bonus ?? '', m.legendary_market_id ?? '',
-    m.unreal_power ?? '', m.unreal_bonus ?? '', m.unreal_market_id ?? '',
-    m.legacy_power ?? '', m.legacy_bonus ?? '', m.legacy_market_id ?? '',
-  ])
-
-  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:AB`, [header, ...rows])
-  return { count: rows.length }
+// ── Push merges (miner merge recipes) ─────────
+// Writes the "recipes" tab (or the first tab) of the merges spreadsheet from each miner's recipes.
+async function pushMerges(supabase: any, sheets: any, sheetId: string) {
+  const all: any[] = []
+  for (let page = 0; ; page++) {
+    const { data, error } = await supabase.from('miners').select('id, name, recipes, sort_order, created_at').is('deleted_at', null)
+      .order('sort_order', { ascending: true, nullsFirst: false }).range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    all.push(...(data ?? []))
+    if (!data || data.length < 1000) break
+  }
+  const { recipes } = minersToSheet(all)
+  const tab = await findTab(sheets, sheetId, ['recipes', 'merges', 'merge_recipes'])
+    ?? (await sheets.spreadsheets.get({ spreadsheetId: sheetId })).data.sheets?.[0]?.properties?.title
+  if (!tab) throw new Error('The merges spreadsheet has no tabs.')
+  await clearAndWrite(sheets, sheetId, `'${tab}'!A:Z`, recipes)
+  return { count: recipes.length - 1 }
 }
 
 // ── Push racks ────────────────────────────────
@@ -126,7 +108,10 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
       .from('racks')
       .select('*')
       .is('deleted_at', null)
-      .order('created_at', { ascending: true })
+      // newest first, so racks added on the admin page show at the top of the sheet
+      .order('created_at', { ascending: false })
+      .order('released_at', { ascending: false, nullsFirst: false })
+      .order('name', { ascending: true })
       .range(from, to)
 
     if (error) throw error
@@ -146,9 +131,10 @@ async function pushRacks(supabase: any, sheets: any, sheetId: string, sheetTitle
   // RollerCoin's format
   // bonus shown as in the game, in % (50 in the database = 0.5)
   // same columns and order as the racks sheet
-  const header = ['rack_id', 'name', 'cells', 'bonus', 'set_id']
-  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, (r.bonus ?? 0) / 100, r.set_id ?? ''])
-  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:F`, [header, ...rows])
+  // sellable: TRUE / FALSE, empty when not known
+  const header = ['rack_id', 'name', 'cells', 'bonus', 'set_id', 'sellable']
+  const rows = allData.map((r: any) => [r.id, r.name, r.cells ?? 8, (r.bonus ?? 0) / 100, r.set_id ?? '', r.sellable == null ? '' : r.sellable ? 'TRUE' : 'FALSE'])
+  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:G`, [header, ...rows])
   return { count: rows.length }
 }
 
@@ -168,7 +154,10 @@ async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
       .from('sets')
       .select('*')
       .is('deleted_at', null)
-      .order('created_at', { ascending: true })
+      // newest first, so sets added on the admin page show at the top of the sheet
+      .order('created_at', { ascending: false })
+      .order('rc_updated_at', { ascending: false, nullsFirst: false })
+      .order('name', { ascending: true })
       .range(from, to)
 
     if (error) throw error
@@ -258,7 +247,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let result = { count: 0 }
 
     switch (table) {
-      case 'miners': result = await pushMiners(supabase, sheets, sheetId, sheetTitle); break
+      case 'miners': result = await pushMiners(supabase, sheets, sheetId); break
+      case 'merges': result = await pushMerges(supabase, sheets, sheetId); break
       case 'racks': result = await pushRacks(supabase, sheets, sheetId, sheetTitle); break
       case 'sets': result = await pushSets(supabase, sheets, sheetId, sheetTitle); break
       case 'block_rewards': result = await pushBlockRewards(supabase, sheets, sheetId, sheetTitle); break

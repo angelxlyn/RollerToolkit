@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 
-async function pushTableToSheets(tableName: 'miners' | 'racks' | 'sets' | 'block_rewards' | 'block_times') {
+/** Pushes a table to its Google Sheet. Never throws: resolves true when the push worked. */
+async function pushTableToSheets(tableName: 'miners' | 'merges' | 'racks' | 'sets' | 'block_rewards' | 'block_times'): Promise<boolean> {
   try {
     const sessionRes = await supabase.auth.getSession()
     const token = sessionRes.data.session?.access_token
@@ -22,11 +23,13 @@ async function pushTableToSheets(tableName: 'miners' | 'racks' | 'sets' | 'block
         err = { error: `Server status ${res.status}: ${text.substring(0, 150) || 'no details'}` }
       }
       console.error(`[SHEETS] Push failed for ${tableName}:`, err.error)
-    } else {
-      console.log(`[SHEETS] ${tableName} pushed successfully`)
+      return false
     }
+    console.log(`[SHEETS] ${tableName} pushed successfully`)
+    return true
   } catch (error) {
     console.error(`[SHEETS] Push error for ${tableName}:`, error)
+    return false
   }
 }
 

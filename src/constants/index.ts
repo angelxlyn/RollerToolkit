@@ -1,11 +1,11 @@
 import type { PartType, PartRarity, PartPrices } from '../types'
 
 // ============================================
-// RollerCoin Toolkit — App Constants
+// RollerToolkit — App Constants
 // ============================================
 
 // App info
-export const APP_NAME = 'Roller Toolkit'
+export const APP_NAME = 'RollerToolkit'
 export const APP_VERSION = '2.0.0'
 
 // Navigation pages (public)
@@ -14,40 +14,11 @@ export const NAV_ITEMS = [
   { id: 'earnings', label: 'Earnings Calculator', path: '/earnings' },
   { id: 'parts', label: 'Merge', path: '/merge' },
   { id: 'simulator', label: 'Room Simulator', path: '/simulator' },
-  { id: 'miners', label: 'Miner Search', path: '/miners' },
+  { id: 'miners', label: 'Miner Collection', path: '/miners' },
 ] as const
 
 // Admin route (not linked in public nav)
 export const ADMIN_PATH = '/admin'
-
-// League order
-export const LEAGUES = [
-  'BRONZE I', 'BRONZE II', 'BRONZE III',
-  'SILVER I', 'SILVER II', 'SILVER III',
-  'GOLD I', 'GOLD II', 'GOLD III',
-  'PLATINUM I', 'PLATINUM II', 'PLATINUM III',
-  'DIAMOND I', 'DIAMOND II', 'DIAMOND III',
-] as const
-
-export type League = typeof LEAGUES[number]
-
-export const LEAGUE_IMAGES: Record<League, string> = {
-  'BRONZE I': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d687.png',
-  'BRONZE II': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d686.png',
-  'BRONZE III': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d685.png',
-  'SILVER I': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d684.png',
-  'SILVER II': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d683.png',
-  'SILVER III': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d682.png',
-  'GOLD I': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d681.png',
-  'GOLD II': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d680.png',
-  'GOLD III': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67f.png',
-  'PLATINUM I': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67e.png',
-  'PLATINUM II': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67d.png',
-  'PLATINUM III': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67c.png',
-  'DIAMOND I': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67b.png',
-  'DIAMOND II': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d67a.png',
-  'DIAMOND III': 'https://static.rollercoin.com/static/img/icons/leagues/68af01ce48490927df92d679.png',
-}
 
 // Currency display config
 export const CURRENCY_CONFIG = {
@@ -118,10 +89,10 @@ export const PRICE_CACHE_DURATION = 5 * 60 * 1000
 
 // LocalStorage keys
 export const LS_KEYS = {
-  PARTS_PRICES: 'roller_toolkit_parts_prices',
-  PRICE_CACHE: 'roller_toolkit_price_cache',
-  THEME: 'roller_toolkit_theme',
-  SIMULATOR_ROOMS: 'roller_toolkit_simulator_rooms',
+  PARTS_PRICES: 'rollertoolkit_parts_prices',
+  PRICE_CACHE: 'rollertoolkit_price_cache',
+  THEME: 'rollertoolkit_theme',
+  SIMULATOR_ROOMS: 'rollertoolkit_simulator_rooms',
 } as const
 
 // Pagination defaults
@@ -137,10 +108,30 @@ export const PART_TYPES: PartType[] = ['fan', 'wire', 'hashboard']
 
 export const RARITIES: PartRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary']
 
+// RollerCoin's id for each part ("mutation component"): one per part type and rarity.
+// Merge recipes name their part by this id. Picture: RC.partImage(id).
+export const PART_IDS: Record<string, { part: PartType; rarity: PartRarity }> = {
+  '61b3606767433d2dc58913a9': { part: 'hashboard', rarity: 'common' },
+  '6319f840a8ce530569ef82b7': { part: 'hashboard', rarity: 'uncommon' },
+  '61b35e3767433d2dc57f86a2': { part: 'hashboard', rarity: 'rare' },
+  '6319fc56a8ce530569024d79': { part: 'hashboard', rarity: 'epic' },
+  '6196289f67433d2dc53c0c5d': { part: 'hashboard', rarity: 'legendary' },
+  '61b3604967433d2dc58893b0': { part: 'wire', rarity: 'common' },
+  '6319f81fa8ce530569eee9dd': { part: 'wire', rarity: 'uncommon' },
+  '61b35dcd67433d2dc57daca3': { part: 'wire', rarity: 'rare' },
+  '6319f969a8ce530569f4b3e8': { part: 'wire', rarity: 'epic' },
+  '6196281467433d2dc53872b3': { part: 'wire', rarity: 'legendary' },
+  '61b35fea67433d2dc586f7fe': { part: 'fan', rarity: 'common' },
+  '6319f7baa8ce530569ed16b9': { part: 'fan', rarity: 'uncommon' },
+  '61b35dac67433d2dc57d1156': { part: 'fan', rarity: 'rare' },
+  '6319f918a8ce530569f33dd5': { part: 'fan', rarity: 'epic' },
+  '6196269b67433d2dc52e0130': { part: 'fan', rarity: 'legendary' },
+}
+
 export const PART_LABELS: Record<PartType, string> = {
-  fan: 'Fans',
-  wire: 'Wires',
-  hashboard: 'Hashboards',
+  fan: 'Fan',
+  wire: 'Wire',
+  hashboard: 'Hashboard',
 }
 
 export const RARITY_LABELS: Record<PartRarity, string> = {
@@ -192,47 +183,4 @@ export const DEFAULT_PRICES: PartPrices = {
   fan: { ...ZERO_PRICES },
   wire: { ...ZERO_PRICES },
   hashboard: { ...ZERO_PRICES },
-}
-
-// ============================================
-// League power ranges (min Gh/s). A league's real maximum is the next
-// league's minimum minus 1 Gh/s (Bronze I tops out at 24,999,999 Gh/s).
-// ============================================
-export const LEAGUE_RANGES: { name: string; minGh: number }[] = [
-  { name: 'Bronze I',     minGh: 0 },
-  { name: 'Bronze II',    minGh: 25e6 },     // 25 Ph/s
-  { name: 'Bronze III',   minGh: 50e6 },
-  { name: 'Silver I',     minGh: 100e6 },
-  { name: 'Silver II',    minGh: 150e6 },
-  { name: 'Silver III',   minGh: 250e6 },
-  { name: 'Gold I',       minGh: 650e6 },
-  { name: 'Gold II',      minGh: 1.5e9 },    // 1.5 Eh/s
-  { name: 'Gold III',     minGh: 3.5e9 },
-  { name: 'Platinum I',   minGh: 16e9 },
-  { name: 'Platinum II',  minGh: 50e9 },
-  { name: 'Platinum III', minGh: 100e9 },
-  { name: 'Diamond I',    minGh: 200e9 },
-  { name: 'Diamond II',   minGh: 375e9 },
-  { name: 'Diamond III',  minGh: 650e9 },
-  { name: 'Titan I',      minGh: 1.15e12 },  // 1.15 Zh/s
-  { name: 'Titan II',     minGh: 2.16e12 },
-  { name: 'Titan III',    minGh: 4e12 },
-  { name: 'Emerald I',    minGh: 13e12 },
-  { name: 'Emerald II',   minGh: 25e12 },
-  { name: 'Emerald III',  minGh: 70e12 },
-  { name: 'Legend',       minGh: 1e15 },     // 1 Yh/s
-]
-
-/** Highest power (Gh/s) a player can have and still be in this league; Infinity for the top league. */
-export function leagueMaxGh(name: string): number {
-  const i = LEAGUE_RANGES.findIndex(l => l.name.toLowerCase() === name.toLowerCase())
-  if (i < 0 || i === LEAGUE_RANGES.length - 1) return Infinity
-  return LEAGUE_RANGES[i + 1].minGh - 1
-}
-
-/** League a given total power falls into. */
-export function leagueForPower(gh: number): string {
-  let found = LEAGUE_RANGES[0].name
-  for (const l of LEAGUE_RANGES) if (gh >= l.minGh) found = l.name
-  return found
 }

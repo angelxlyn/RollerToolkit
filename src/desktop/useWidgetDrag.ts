@@ -3,6 +3,10 @@ import { TASKBAR_H } from './windowStore'
 
 export type Pos = { x: number; y: number }
 
+/** Where a widget icon goes when its pinned card is unpinned: just above the card (the card opened
+ *  below the icon as a popup), or at the card's top when there's no room above. */
+export const iconAbove = (cardY: number, iconH = 92) => (cardY - iconH - 6 >= 8 ? cardY - iconH - 6 : cardY)
+
 const read = (key: string, fallback: Pos): Pos => {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as Pos : fallback } catch { return fallback }
 }
@@ -50,5 +54,11 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     },
     onPointerCancel: () => { drag.current = null },
   }
-  return { pos, handlers }
+  /** put it somewhere (kept on screen) and remember that spot */
+  const moveTo = (p: Pos) => {
+    const next = keepOnScreen(p)
+    setPos(next)
+    try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* ignore */ }
+  }
+  return { pos, handlers, moveTo }
 }

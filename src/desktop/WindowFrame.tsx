@@ -69,28 +69,43 @@ export const WindowFrame = memo(function WindowFrame({ win, active, compact }: {
   const app = APP_BY_ID[win.id]
   // live rect while dragging/resizing; committed to the store on release
   const [live, setLive] = useState<Rect | null>(null)
-  const gesture = useRef<{ kind: 'move' | Dir; sx: number; sy: number; start: Rect } | null>(null)
+  // fromMax: dragging a maximized window's title bar; it shrinks back to its earlier size once the mouse moves
+  const gesture = useRef<{ kind: 'move' | Dir; sx: number; sy: number; start: Rect; fromMax?: boolean } | null>(null)
   const body = useMemo(() => <AppBody id={win.id} />, [win.id])
 
   const full = win.maximized || compact
   const d = deskSize()
-  const rect = full ? { x: 0, y: 0, w: d.w, h: d.h } : live ?? win.rect
+  const rect = compact || (win.maximized && !live) ? { x: 0, y: 0, w: d.w, h: d.h } : live ?? win.rect
 
   const begin = (e: RPointerEvent<HTMLElement>, kind: 'move' | Dir) => {
-    if (e.button !== 0 || full) return
+    if (e.button !== 0 || compact) return
     if (kind === 'move' && (e.target as HTMLElement).closest('button')) return
+    if (win.maximized && kind !== 'move') return   // no resizing a maximized window
     e.preventDefault()
-    gesture.current = { kind, sx: e.clientX, sy: e.clientY, start: win.rect }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    gesture.current = { kind, sx: e.clientX, sy: e.clientY, start: win.rect, fromMax: win.maximized }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
   }
   const move = (e: RPointerEvent) => {
     const g = gesture.current
     if (!g) return
+    if (g.fromMax) {
+      // like Windows: a few pixels of dragging restores the window to its earlier size, under the mouse,
+      // keeping the cursor at the same spot along the title bar, then it carries on as a normal drag
+      if (Math.abs(e.clientX - g.sx) + Math.abs(e.clientY - g.sy) < 6) return
+      const size = win.rect
+      const along = g.sx / Math.max(1, deskSize().w)
+      const x = Math.round(Math.min(Math.max(e.clientX - along * size.w, -size.w + 80), deskSize().w - 80))
+      const start = { ...size, x, y: Math.max(0, e.clientY - (g.sy - 0)) }
+      gesture.current = { kind: 'move', sx: e.clientX, sy: e.clientY, start }
+      setLive(start)
+      wm.toggleMax(win.id)
+      return
+    }
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy
     setLive(g.kind === 'move' ? { ...g.start, x: g.start.x + dx, y: Math.max(0, g.start.y + dy) } : resized(g.start, g.kind, dx, dy))
   }
   const end = () => {
-    if (gesture.current && live) wm.setRect(win.id, live)
+    if (gesture.current && !gesture.current.fromMax && live) wm.setRect(win.id, live)
     gesture.current = null
     setLive(null)
   }

@@ -21,14 +21,16 @@ export interface SetRow {
   rc_updated_at: string | null
 }
 
+import { jsonChunks } from './rcRacks'
+
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 
-/** Accepts the full response ({success, data: {sets}}), just {sets}, or a plain list. */
+/** Accepts the full response ({success, data: {sets}}), just {sets}, or a plain list; several pasted one after another are combined. */
 export function parseSets(text: string): { rows: SetRow[]; skipped: number } {
-  let json: any
-  try { json = JSON.parse(text) } catch { throw new Error('This is not valid JSON. Paste the whole sets/list response.') }
-  const list: any[] = json?.data?.sets ?? json?.sets ?? (Array.isArray(json) ? json : null)
-  if (!Array.isArray(list)) throw new Error('No "sets" list found. Paste the whole sets/list response.')
+  const chunks = jsonChunks(text)
+  if (chunks.length === 0) throw new Error('This is not valid JSON. Paste the whole sets/list response.')
+  const list: any[] = chunks.flatMap((json: any) => json?.data?.sets ?? json?.sets ?? (Array.isArray(json) ? json : []))
+  if (list.length === 0) throw new Error('No "sets" list found. Paste the whole sets/list response.')
   let skipped = 0
   const byId = new Map<string, SetRow>()
   for (const s of list) {
