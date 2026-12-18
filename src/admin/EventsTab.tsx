@@ -307,7 +307,7 @@ export function EventsTab() {
         {type.ready && (
           <label className="block text-xs text-slate-400 mb-3">For
             <select value={chosen?.eventId ?? (target === 'paste' ? 'paste' : '')} onChange={e => setTarget(e.target.value)}
-              className="ml-2 h-9 bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
+              className="ml-2 h-9 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
               <option value={liveOfType.length === 1 ? 'paste' : ''}>Use the event in the paste</option>
               {liveOfType.map(e => <option key={e.eventId ?? e.name} value={e.eventId ?? ''}>{e.name}</option>)}
             </select>
@@ -328,7 +328,7 @@ export function EventsTab() {
                 <code className="text-xs text-slate-300">{label}</code>
                 <textarea value={puz[k]} onChange={e => { setPuz(v => ({ ...v, [k]: e.target.value })); setDone(null); setError(null) }}
                   placeholder='{"success":true,"data":…}' spellCheck={false}
-                  className="mt-1 w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                  className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
               </label>
             ))}
           </div>
@@ -340,7 +340,7 @@ export function EventsTab() {
               <code className="text-xs text-slate-300">freon event config</code>
               <textarea value={freonBox} onChange={e => { setFreonBox(e.target.value); setDone(null); setError(null) }}
                 placeholder='{"success":true,"data":{"freon_event":…,"cooling_systems":[…]}}' spellCheck={false}
-                className="mt-1 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                className="mt-1 w-full h-40 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
             </label>
             {freon && (
               <div className="mt-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 text-sm">
@@ -355,7 +355,7 @@ export function EventsTab() {
               <code className="text-xs text-slate-300">config?event_type=burning</code>
               <textarea value={burningBox} onChange={e => { setBurningBox(e.target.value); setDone(null); setError(null) }}
                 placeholder='{"success":true,"data":{"type":"burning",…}}' spellCheck={false}
-                className="mt-1 w-full h-40 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                className="mt-1 w-full h-40 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
             </label>
             {burning && (
               <div className="mt-3 rounded-xl border border-orange-500/30 bg-orange-500/5 p-3 text-sm">
@@ -372,7 +372,7 @@ export function EventsTab() {
                 <code className="text-xs text-slate-300">{label}</code>
                 <textarea value={raceBox[k]} onChange={e => { setRaceBox(v => ({ ...v, [k]: e.target.value })); setDone(null); setError(null) }}
                   placeholder='{"success":true,"data":…}' spellCheck={false}
-                  className="mt-1 w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                  className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
               </label>
             ))}
           </div>
@@ -383,7 +383,7 @@ export function EventsTab() {
                 <code className="text-xs text-slate-300">{label}</code>
                 <textarea value={prog[k]} onChange={e => { setProg(v => ({ ...v, [k]: e.target.value })); setDone(null); setError(null) }}
                   placeholder='{"success":true,"data":…}' spellCheck={false}
-                  className="mt-1 w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                  className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
               </label>
             ))}
           </div>
@@ -404,7 +404,7 @@ export function EventsTab() {
                 <span className="w-24 shrink-0">{label}</span>
                 <input value={value} onChange={e => set(e.target.value)} spellCheck={false}
                   placeholder={((race ? saved.find(x => x.id === String(chosen?.eventId ?? race.id))?.data : plan?.row?.data)?.[key] as string) || hint}
-                  className="h-9 flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+                  className="h-9 flex-1 min-w-0 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
                 {/^https:\/\/\S+$/.test(value.trim()) && <img src={value.trim()} alt="" className={imgCls} />}
               </label>
             ))}
@@ -425,7 +425,7 @@ export function EventsTab() {
             {plan.tasksOnly && running.length > 0 && (
               <label className="flex items-center gap-2 text-xs text-slate-300">Add to
                 <select value={addTo || (running.length === 1 ? running[0].id : '')} onChange={e => setAddTo(e.target.value)}
-                  className="h-9 bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
+                  className="h-9 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
                   {running.length > 1 && <option value="">Choose a saved event…</option>}
                   {running.map(s => <option key={s.id} value={s.id}>{s.name} (until {fmt(s.end_date)})</option>)}
                 </select>
@@ -434,11 +434,11 @@ export function EventsTab() {
             {!plan.tasksOnly && (
               <div className="flex gap-2 items-center flex-wrap">
                 <input value={name} onChange={e => setName(e.target.value)} placeholder={plan.eventName}
-                  className="h-9 flex-1 min-w-[200px] bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500" />
+                  className="h-9 flex-1 min-w-[200px] bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500" />
                 {/* RollerCoin's progression-event response has only the end: the start is typed here (for the card's time bar) */}
                 <label className="flex items-center gap-1.5 text-xs text-slate-400">Starts
                   <input type="datetime-local" value={startAt || toLocalInput(plan.start)} onChange={e => setStartAt(e.target.value)}
-                    className={`h-9 bg-[#0f0b17] border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 [color-scheme:dark] ${plan.start ? 'border-slate-700' : 'border-amber-500/60'}`} />
+                    className={`h-9 bg-tint-0f0b17 border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 [color-scheme:dark] ${plan.start ? 'border-slate-700' : 'border-amber-500/60'}`} />
                 </label>
                 <span className="text-xs text-slate-400">→ {fmt(plan.end)}</span>
               </div>
@@ -483,13 +483,13 @@ export function EventsTab() {
                       <label className="flex items-center gap-1.5 text-xs text-slate-400" title="When the event started (for the time bar on its card)">Starts
                         <input type="datetime-local" defaultValue={toLocalInput(s.start_date)} key={s.start_date ?? 'none'}
                           onBlur={e => { const v = e.target.value; if (v && toLocalInput(s.start_date) !== v) setStart(s, v) }}
-                          className={`h-8 bg-[#0f0b17] border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 [color-scheme:dark] ${s.start_date ? 'border-slate-700' : 'border-amber-500/60'}`} />
+                          className={`h-8 bg-tint-0f0b17 border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 [color-scheme:dark] ${s.start_date ? 'border-slate-700' : 'border-amber-500/60'}`} />
                       </label>
                     )}
                     {!s.end_date && others.length > 0 && (
                       <>
                         <select value={mergeInto[s.id] ?? others[0].id} onChange={e => setMergeInto(m => ({ ...m, [s.id]: e.target.value }))}
-                          className="h-8 bg-[#0f0b17] border border-slate-700 rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500">
+                          className="h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500">
                           {others.map(o => <option key={o.id} value={o.id}>{o.name} (until {fmt(o.end_date)})</option>)}
                         </select>
                         <button type="button" onClick={() => mergeSaved(s, mergeInto[s.id] ?? others[0].id)} title="Add its details to that event, then remove this one"

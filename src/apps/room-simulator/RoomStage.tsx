@@ -55,7 +55,7 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
   const rowY = ROW_Y[room] ?? BIG_ROW_Y
 
   return (
-    <div ref={box} className="relative w-full overflow-hidden rounded-b-xl bg-gradient-to-b from-[#241a3d] to-[#120d20]" style={{ height: H * k }}>
+    <div ref={box} className="relative w-full overflow-hidden rounded-b-xl bg-gradient-to-b from-tint-241a3d to-tint-120d20" style={{ height: H * k }}>
       <div className="absolute left-0 top-0 origin-top-left [image-rendering:pixelated]" style={{ width: W, height: H, transform: `scale(${k})` }}>
         {/* background tiles */}
         {background && Array.from({ length: 12 }, (_, i) => (

@@ -146,7 +146,7 @@ export const RARITY_COLORS: Record<PartRarity, string> = {
   common: 'text-slate-400',
   uncommon: 'text-emerald-400',
   rare: 'text-blue-400',
-  epic: 'text-purple-400',
+  epic: 'text-fixed-purple-400',
   legendary: 'text-amber-400',
 }
 

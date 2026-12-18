@@ -4,12 +4,13 @@ import { APPS, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
 import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, ICON_SIZES, readPref, usePref, useIconSize, useShowIcons, type IconSize } from './prefs'
 import { TASKBAR_H } from './windowStore'
+import { DESK_PAD, useWidgetRects, widgetAt, moveWidget, setApps, inRect, type GridRect } from './deskGrid'
 
 /**
  * Desktop shortcuts on a snap grid. Drag (mouse/pen) to rearrange; positions are saved.
  * Double-click (or tap on touch screens, or Enter) opens the app.
  */
-const PAD = 10   // cell size comes from the desktop's icon size (View: small / medium / large)
+const PAD = DESK_PAD   // cell size comes from the desktop's icon size (View: small / medium / large)
 type Cell = { c: number; r: number }
 
 const DESKTOP_APPS = APPS.filter(a => a.onDesktop)
@@ -26,9 +27,11 @@ function useDeskRows(cellH: number) {
   return rows
 }
 
-/** Saved cells where valid and free; everything else flows into the next free cell, column by column. */
-function layoutCells(saved: Partial<Record<AppId, Cell>>, rows: number): Record<AppId, Cell> {
+/** Saved cells where valid and free; everything else flows into the next free cell, column by column.
+ *  Cells a widget covers aren't free: a shortcut there moves aside (and comes back when the widget leaves). */
+function layoutCells(saved: Partial<Record<AppId, Cell>>, rows: number, widgets: ReadonlyMap<string, GridRect> = new Map()): Record<AppId, Cell> {
   const taken = new Set<string>()
+  for (const w of widgets.values()) for (let c = w.c; c < w.c + w.w; c++) for (let r = w.r; r < w.r + w.h; r++) taken.add(`${c},${r}`)
   const out = {} as Record<AppId, Cell>
   for (const a of DESKTOP_APPS) {
     const s = saved[a.id]
@@ -68,7 +71,15 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
   const show = useShowIcons()
   const rows = useDeskRows(CELL_H)
   const [saved, setSaved] = usePref<Partial<Record<AppId, Cell>>>(PREF_ICON_CELLS, {})
-  const cells = useMemo(() => layoutCells(saved, rows), [saved, rows])
+  const widgets = useWidgetRects()
+  const cells = useMemo(() => layoutCells(saved, rows, widgets), [saved, rows, widgets])
+  // let the widgets see the shortcuts and move one (a widget icon dropped on a shortcut swaps with it)
+  const cellsRef = useRef(cells)
+  cellsRef.current = cells
+  useEffect(() => {
+    setApps(cells, (id, cell) => setSaved({ ...cellsRef.current, [id]: cell }))
+  }, [cells, setSaved])
+  useEffect(() => () => setApps({}, null), [])
   const [selected, setSelected] = useState<AppId | null>(null)
   const [drag, setDrag] = useState<{ id: AppId; x: number; y: number } | null>(null)
   const press = useRef<{ id: AppId; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null)
@@ -108,6 +119,10 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
       const c = Math.min(maxCol, Math.max(0, Math.round((drag.x - PAD) / CELL_W)))
       const r = Math.min(rows - 1, Math.max(0, Math.round((drag.y - PAD) / CELL_H)))
       const next: Partial<Record<AppId, Cell>> = { ...cells }
+      // onto a widget: a widget icon swaps places with it; a pinned card (several cells) can't take it
+      const w = widgetAt({ c, r })
+      if (w && (w.rect.w > 1 || w.rect.h > 1 || inRect(cells[id], w.rect))) { setDrag(null); return }
+      if (w) moveWidget(w.id, cells[id])
       const other = DESKTOP_APPS.find(a => a.id !== id && cells[a.id].c === c && cells[a.id].r === r)
       if (other) next[other.id] = cells[id] // swap places
       next[id] = { c, r }

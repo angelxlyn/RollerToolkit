@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Target, X, Pin, PinOff, EyeOff } from 'lucide-react'
-import { useWidgetDrag, iconAbove } from './useWidgetDrag'
+import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
 import { useWindowManager } from './windowStore'
 import { useIconSize, useShowIcons } from './prefs'
@@ -46,7 +46,7 @@ export function GoalWidget() {
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
   const [daily, setDaily] = useState<EarningsDaily | null>(readEarningsDaily)
   const { priceData, fetchPrices } = usePrices()
-  const cardRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement | null>(null)
   const update = (patch: Partial<GoalState>) => setState(s => {
     const next = { ...s, ...patch }
     try { localStorage.setItem(LS_STATE, JSON.stringify(next)) } catch { /* ignore */ }
@@ -54,9 +54,9 @@ export function GoalWidget() {
   })
 
   const defaultPos = () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 + BTN_H + 12 }) // under the promo icon
-  const icon = useWidgetDrag('rollertoolkit_goal_pos', { w: BTN_W, h: BTN_H }, defaultPos, () => setOpen(o => !o))
+  const icon = useWidgetDrag('rollertoolkit_goal_pos', { w: BTN_W, h: BTN_H }, defaultPos, () => setOpen(o => !o), { id: 'goal:icon', active: visible && !state.pinned })
   const barW = Math.min(BAR_W, window.innerWidth - 16) // never wider than the screen
-  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: barW, h: BAR_H }, defaultPos)
+  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: barW, h: BAR_H }, defaultPos, undefined, { id: 'goal:card', active: visible && state.pinned })
   useWidgetOpen('goal', () => { if (state.pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !state.pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, barW, cardRef)
   const wm = useWindowManager()
@@ -104,7 +104,7 @@ export function GoalWidget() {
   const remaining = Math.max(0, goalCoins - have)
   const etaDays = perDay > 0 ? remaining / perDay : null
   const options = useMemo(() => COINS.map(c => ({ currency: c, symbol: CURRENCY_CONFIG[c].symbol, icon: RC.currencyIcon(c) })), [])
-  const inputStyle = { backgroundColor: '#120a24', color: '#ffffff', caretColor: '#f0abfc', colorScheme: 'dark' } as const
+  const inputStyle = { backgroundColor: 'rgb(var(--tint-120a24))', color: '#ffffff', caretColor: 'rgb(var(--c-fuchsia-300))', colorScheme: 'dark' } as const
   // every control is h-9 so the coin picker, BTC/USD switch and inputs line up exactly
   const inputCls = 'w-full min-w-0 h-9 border border-white/15 rounded-lg text-sm px-2.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500'
   const setHave = (v: string) => update({ have: v, haveAt: Date.now(), haveCoin: state.coin, rate: livePerDay || null, rateSource: daily?.source ?? null })
@@ -135,10 +135,9 @@ export function GoalWidget() {
     : <>Open the <button type="button" data-no-drag onClick={() => wm.open('earnings')} className="text-fuchsia-300 hover:text-fuchsia-200 hover:underline underline-offset-2">Earnings Calculator</button> to estimate time</>
   // pin where it is now: the card takes the open popup's spot; unpinning puts the icon just above the card's right end (where it was)
   const togglePin = () => {
-    if (!state.pinned) {
-      const r = cardRef.current?.getBoundingClientRect()
-      card.moveTo(r ? { x: r.left, y: r.top } : { x: icon.pos.x + BTN_W - barW, y: icon.pos.y })
-    } else icon.moveTo({ x: card.pos.x + barW - BTN_W, y: iconAbove(card.pos.y, BTN_H) })
+    // the card takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
+    if (!state.pinned) card.moveTo(cardAt(icon.pos, BTN_W, barW))
+    else icon.moveTo(iconAt(card.pos, barW, BTN_W))
     update({ pinned: !state.pinned }); setOpen(false)
   }
   const pinButton = (
@@ -183,7 +182,7 @@ export function GoalWidget() {
   )
 
   // one layout, pinned or opened from the icon: controls on the first row, progress on the second
-  const barCls = 'rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text space-y-2'
+  const barCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text space-y-2'
   const barInner = (
       <>
         <div className="flex items-start gap-2.5">
@@ -229,7 +228,7 @@ export function GoalWidget() {
   if (!visible) return null
   if (state.pinned) {
     return (
-      <div ref={cardRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: barW }}
+      <div ref={el => { cardRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: barW }}
         className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${barCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {barInner}
       </div>
@@ -239,7 +238,7 @@ export function GoalWidget() {
   return (
     <>
       <button
-        type="button" data-desktop-widget data-goal-icon {...icon.handlers}
+        type="button" ref={icon.measure} data-desktop-widget data-goal-icon {...icon.handlers}
         title="Goal (drag to move)" aria-label="Savings goal"
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
         style={{ left: icon.pos.x, top: icon.pos.y, width: BTN_W }}

@@ -74,7 +74,7 @@ export function PartsCraftingCard() {
         <code>craftings</code>
       </p>
       <textarea value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }} placeholder='{"success":true,"data":{"craftings":[…]}}' spellCheck={false}
-        className="w-full h-24 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+        className="w-full h-24 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
 
       {/* the recipes: pasted (with changes marked) or what's in use now */}
       <div className="overflow-x-auto">

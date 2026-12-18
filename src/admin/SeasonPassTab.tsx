@@ -41,7 +41,7 @@ function rewardCounts(rewards: SeasonReward[] | undefined) {
 
 function RewardChip({ r }: { r: SeasonReward }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/60 bg-[#0f0b17] px-2 py-1 text-xs text-slate-200">
+    <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/60 bg-tint-0f0b17 px-2 py-1 text-xs text-slate-200">
       {r.image && (
         <img
           src={rcImg(r.image)}
@@ -74,9 +74,9 @@ function RewardsTable({ rewards }: { rewards: SeasonReward[] }) {
   const groups = useMemo(() => groupSeasonRewardsByLevel(rewards), [rewards])
   if (!groups.length) return <p className="text-xs text-slate-500 py-2">No rewards parsed.</p>
   return (
-    <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-700/60 bg-[#0f0b17]">
+    <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-700/60 bg-tint-0f0b17">
       <table className="w-full text-xs">
-        <thead className="sticky top-0 bg-[#1a1328] text-slate-400 border-b border-slate-700/60">
+        <thead className="sticky top-0 bg-tint-1a1328 text-slate-400 border-b border-slate-700/60">
           <tr>
             <th className="text-left py-2 px-3 w-24">Level</th>
             <th className="text-left py-2 px-3">Free</th>
@@ -286,7 +286,7 @@ export function SeasonPassTab() {
               onChange={e => { setConfigText(e.target.value); setDone(null); setError(null) }}
               placeholder='{"success":true,"data":{"season":{...},"season_pass":{...}}}'
               spellCheck={false}
-              className="mt-1 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+              className="mt-1 w-full h-32 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
             />
           </label>
           <label className="block">
@@ -296,7 +296,7 @@ export function SeasonPassTab() {
               onChange={e => { setRewardsText(e.target.value); setDone(null); setError(null) }}
               placeholder='Paste user-rewards responses here...'
               spellCheck={false}
-              className="mt-1 w-full h-32 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+              className="mt-1 w-full h-32 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
             />
           </label>
         </div>
@@ -309,7 +309,7 @@ export function SeasonPassTab() {
                 <select
                   value={addTo || (saved.length === 1 ? saved[0].id : '')}
                   onChange={e => setAddTo(e.target.value)}
-                  className="h-8 bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500"
+                  className="h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500"
                 >
                   {saved.length > 1 && <option value="">Choose a saved Season Pass…</option>}
                   {saved.map(s => (
@@ -324,14 +324,14 @@ export function SeasonPassTab() {
                 value={titleOverride}
                 onChange={e => setTitleOverride(e.target.value)}
                 placeholder={plan.displayName}
-                className="h-9 flex-1 min-w-[220px] bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500"
+                className="h-9 flex-1 min-w-[220px] bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500"
               />
               <input
                 value={banner}
                 onChange={e => setBanner(e.target.value)}
                 spellCheck={false}
                 placeholder={plan.row?.data?.banner || 'Optional: banner image URL (https://...)'}
-                className="h-9 flex-1 min-w-[220px] bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
+                className="h-9 flex-1 min-w-[220px] bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
               />
             </div>
 
@@ -410,7 +410,7 @@ export function SeasonPassTab() {
                           {label}
                           <input type="number" min={0} step="0.01" defaultValue={s.data?.[field] ?? ''} key={`${s.id}-${field}-${s.data?.[field] ?? ''}`}
                             onBlur={e => setPrice(s, field, e.target.value)} placeholder="RLT"
-                            className={`h-8 w-24 bg-[#0f0b17] border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 ${s.data?.[field] ? 'border-slate-700' : 'border-amber-500/60'}`} />
+                            className={`h-8 w-24 bg-tint-0f0b17 border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 ${s.data?.[field] ? 'border-slate-700' : 'border-amber-500/60'}`} />
                         </label>
                       ))}
                       <button

@@ -23,7 +23,7 @@ export default function SupportApp() {
         <h2 className="font-display font-bold text-xl text-white">Support the project</h2>
       </div>
 
-      <div role="tablist" aria-label="Support options" className="grid grid-cols-2 rounded-xl border border-slate-700/60 bg-[#100c19] p-1">
+      <div role="tablist" aria-label="Support options" className="grid grid-cols-2 rounded-xl border border-slate-700/60 bg-tint-100c19 p-1">
         <button
           id="support-donation-tab"
           type="button"
@@ -56,7 +56,7 @@ export default function SupportApp() {
             If RollerToolkit has helped you and you&apos;d like to support it, you can donate below.
             Every amount is much appreciated, but it&apos;s completely optional.
           </p>
-          <div className="rounded-2xl border border-slate-700/50 bg-[#1a1328] p-2">
+          <div className="rounded-2xl border border-slate-700/50 bg-tint-1a1328 p-2">
             <DonationList />
           </div>
         </section>
@@ -74,7 +74,7 @@ export default function SupportApp() {
                 href={game.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group block rounded-2xl border border-slate-700/50 bg-[#1a1328] p-4 transition hover:border-fuchsia-400/40 hover:bg-[#21182f]"
+                className="group block rounded-2xl border border-slate-700/50 bg-tint-1a1328 p-4 transition hover:border-fuchsia-400/40 hover:bg-tint-21182f"
               >
                 <div className="flex items-center gap-3">
                   <div className="relative flex h-12 w-12 shrink-0 items-center justify-center font-bold text-fuchsia-300">

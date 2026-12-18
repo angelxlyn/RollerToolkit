@@ -42,7 +42,7 @@ export function UsernameFetch({ onLoaded, className, fallbackHint }: {
             onKeyDown={e => { if (e.key === 'Enter') go() }}
             placeholder="username or https://rollercoin.com/p/"
             aria-label="RollerCoin username"
-            className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
+            className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
           />
         </div>
         <button

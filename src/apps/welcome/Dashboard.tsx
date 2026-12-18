@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useOptionalWindowManager } from '../../desktop/windowStore'
 import type { AppId } from '../registry'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   Youtube,
   Play,
@@ -24,7 +24,7 @@ const TOOLS = [
     app: 'earnings' as AppId,
     label: 'Earnings Calculator',
     description: 'Simulate your crypto earnings per block, day, month, and year based on your mining power and league.',
-    border: 'border-purple-500/20',
+    border: 'border-fixed-purple-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
   },
   {
@@ -40,7 +40,7 @@ const TOOLS = [
     app: 'simulator' as AppId,
     label: 'Room Simulator',
     description: 'Fetch or paste your room and inventory, optimize it for your league, then fine-tune it by hand.',
-    border: 'border-purple-500/20',
+    border: 'border-fixed-purple-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
   },
   {
@@ -80,17 +80,31 @@ const TOOLS = [
     app: 'season_pass' as AppId,
     label: 'Season Pass',
     description: 'See season levels, free and pass rewards, and totals.',
-    border: 'border-fuchsia-500/20',
+    border: 'border-fixed-fuchsia-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(217,70,239,0.15)]',
   },
 ]
 
-type SlideDirection = 1 | -1
-const carouselCardSlide = {
-  enter: (direction: SlideDirection) => ({ x: direction > 0 ? '100%' : '-100%' }),
-  center: { x: 0 },
-  exit: (direction: SlideDirection) => ({ x: direction > 0 ? '-100%' : '100%' }),
+/**
+ * A carousel strip: every card in one row, `count` of them showing, slid so card `index` is first. Moving one
+ * card at a time is a single smooth slide (no cards popping in and out), and quick clicks can't tangle it.
+ */
+function Strip<T>({ items, count, index, keyOf, render }: { items: T[]; count: number; index: number; keyOf: (t: T) => string | number; render: (t: T) => React.ReactNode }) {
+  const pct = 100 / Math.max(1, count)
+  return (
+    // clipped inside the arrows' space, so the cards next to the shown ones don't peek in
+    <div className="w-full min-w-0 px-6 py-1">
+      <div className="overflow-hidden">
+        <div className="-mx-2 flex transition-transform duration-500 ease-in-out" style={{ transform: `translateX(-${index * pct}%)` }}>
+          {items.map(t => <div key={keyOf(t)} className="shrink-0 px-2" style={{ width: `${pct}%` }}>{render(t)}</div>)}
+        </div>
+      </div>
+    </div>
+  )
 }
+/** the furthest a strip can slide: its last card at the right end */
+const lastStart = (n: number, count: number) => Math.max(0, n - count)
+
 const TOOL_BREAKPOINTS: [number, number][] = [[1280, 4], [768, 3], [640, 2]]
 const VIDEO_BREAKPOINTS: [number, number][] = [[1024, 3], [640, 2]]
 
@@ -179,7 +193,7 @@ function VideoModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative w-full max-w-3xl bg-[#1a1328] rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl"
+        className="relative w-full max-w-3xl bg-tint-1a1328 rounded-2xl border border-slate-700/50 overflow-hidden shadow-2xl"
       >
         <div className="flex items-center justify-between p-4 border-b border-slate-700/50">
           <h3 className="font-display font-semibold text-white truncate pr-4">{video.title}</h3>
@@ -318,7 +332,7 @@ function VideoCard({
 
   return (
     <motion.div whileHover={{ y: -2 }} className="group relative">
-      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-[#1a1328] hover:border-red-500/40 transition-all duration-200 shadow-lg">
+      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-tint-1a1328 hover:border-red-500/40 transition-all duration-200 shadow-lg">
         {isPlayingInline ? (
           <div className="relative aspect-video w-full bg-black">
             <iframe
@@ -404,34 +418,21 @@ export default function Dashboard() {
 
   const [activeToolIndex, setActiveToolIndex] = useState(0)
   const [activeVideoIndex, setActiveVideoIndex] = useState(0)
-  const [toolDirection, setToolDirection] = useState<SlideDirection>(1)
-  const [videoDirection, setVideoDirection] = useState<SlideDirection>(1)
   const [isToolsHovered, setIsToolsHovered] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
   const visibleToolCount = useCarouselVisibleCount(TOOL_BREAKPOINTS)
   const visibleVideoCount = useCarouselVisibleCount(VIDEO_BREAKPOINTS)
 
-  const nextTool = () => {
-    setToolDirection(1)
-    setActiveToolIndex(prev => (prev === TOOLS.length - 1 ? 0 : prev + 1))
-  }
-
-  const prevTool = () => {
-    setToolDirection(-1)
-    setActiveToolIndex(prev => (prev === 0 ? TOOLS.length - 1 : prev - 1))
-  }
-
-  const nextVideo = () => {
-    if (!videos || videos.length === 0) return
-    setVideoDirection(1)
-    setActiveVideoIndex((prev) => (prev === videos.length - 1 ? 0 : prev + 1))
-  }
-
-  const prevVideo = () => {
-    if (!videos || videos.length === 0) return
-    setVideoDirection(-1)
-    setActiveVideoIndex((prev) => (prev === 0 ? videos.length - 1 : prev - 1))
-  }
+  // one card at a time; past the last position it goes back to the start (and the other way)
+  const toolEnd = lastStart(TOOLS.length, visibleToolCount)
+  const videoEnd = lastStart(videos?.length ?? 0, visibleVideoCount)
+  const nextTool = () => setActiveToolIndex(prev => (prev >= toolEnd ? 0 : prev + 1))
+  const prevTool = () => setActiveToolIndex(prev => (prev <= 0 ? toolEnd : prev - 1))
+  const nextVideo = () => { if (videos?.length) setActiveVideoIndex(prev => (prev >= videoEnd ? 0 : prev + 1)) }
+  const prevVideo = () => { if (videos?.length) setActiveVideoIndex(prev => (prev <= 0 ? videoEnd : prev - 1)) }
+  // a wider or narrower window shows more or fewer cards: stay within the positions there are
+  useEffect(() => { setActiveToolIndex(i => Math.min(i, toolEnd)) }, [toolEnd])
+  useEffect(() => { setActiveVideoIndex(i => Math.min(i, videoEnd)) }, [videoEnd])
 
   const getVisibleTools = (count: number) => {
     return Array.from({ length: count }, (_, i) => TOOLS[(activeToolIndex + i) % TOOLS.length])
@@ -445,24 +446,17 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (isToolsHovered) return
-    const timer = setTimeout(() => {
-      setToolDirection(1)
-      setActiveToolIndex(prev => (prev === TOOLS.length - 1 ? 0 : prev + 1))
-    }, 10000)
+    const timer = setTimeout(nextTool, 10000)
     return () => clearTimeout(timer)
-  }, [activeToolIndex, isToolsHovered])
+  }, [activeToolIndex, isToolsHovered, toolEnd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 10s Auto-Advance with timer reset on interaction (depends on activeVideoIndex or active inline playing or hovering)
   useEffect(() => {
     if (!videos || videos.length === 0 || activeVideo !== null || inlineIsPlaying || isHovered) return
 
-    const timer = setTimeout(() => {
-       setVideoDirection(1)
-       setActiveVideoIndex((prev) => (prev === videos.length - 1 ? 0 : prev + 1))
-    }, 10000)
-
+    const timer = setTimeout(nextVideo, 10000)
     return () => clearTimeout(timer)
-  }, [videos, activeVideo, activeVideoIndex, inlineIsPlaying, isHovered])
+  }, [videos, activeVideo, activeVideoIndex, inlineIsPlaying, isHovered, videoEnd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="space-y-8">
@@ -472,13 +466,13 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="relative mx-6 overflow-hidden rounded-3xl bg-gradient-to-br from-[#1a1328] via-[#201734] to-[#1a1328] border border-slate-700/50 p-8 md:p-12"
+        className="relative mx-6 overflow-hidden rounded-3xl bg-gradient-to-br from-tint-1a1328 via-tint-201734 to-tint-1a1328 border border-slate-700/50 p-8 md:p-12"
       >
         <div
           className="absolute inset-0 opacity-30"
           style={{
-            backgroundImage: `linear-gradient(rgba(168,85,247,0.08) 1px, transparent 1px),
-                              linear-gradient(90deg, rgba(168,85,247,0.08) 1px, transparent 1px)`,
+            backgroundImage: `linear-gradient(rgb(var(--c-purple-500)/0.08) 1px, transparent 1px),
+                              linear-gradient(90deg, rgb(var(--c-purple-500)/0.08) 1px, transparent 1px)`,
             backgroundSize: '40px 40px',
           }}
         />
@@ -509,65 +503,29 @@ export default function Dashboard() {
           onMouseLeave={() => setIsToolsHovered(false)}
           className="relative flex items-center group/tools"
         >
-          <button
-            onClick={prevTool}
-            className="absolute left-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100"
-            aria-label="Previous tool"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="w-full min-w-0 overflow-hidden px-6 py-1">
-            <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-              <AnimatePresence initial={false} mode="popLayout" custom={toolDirection}>
-                {getVisibleTools(visibleToolCount).map(tool => (
-                  <motion.div
-                    key={tool.id}
-                    layout="position"
-                    custom={toolDirection}
-                    variants={carouselCardSlide}
-                    initial="enter"
-                    animate="center"
-                    exit="exit"
-                    transition={{
-                      x: { duration: 0.7, ease: 'easeInOut' },
-                      layout: { duration: 0.7, ease: 'easeInOut' },
-                    }}
-                    className="h-full w-full"
-                  >
-                    <Card
-                      hover
-                      className={`h-full cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300`}
-                      onClick={() => windows?.open(tool.app)}
-                    >
-                      <div className="flex h-full flex-col gap-3.5 p-5">
-                        <div className="flex items-center gap-3">
-                          <AppIcon id={tool.app} size={44} className="shrink-0" />
-                          <h3 className="font-display text-base font-semibold leading-tight text-white">{tool.label}</h3>
-                        </div>
-                        <p className="flex-1 text-sm leading-relaxed text-slate-400">{tool.description}</p>
-                      </div>
-                    </Card>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-          </div>
-          <button
-            onClick={nextTool}
-            className="absolute right-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/tools:opacity-100"
-            aria-label="Next tool"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
+          <Strip items={TOOLS} count={visibleToolCount} index={activeToolIndex} keyOf={tool => tool.id} render={tool => (
+            <Card
+              hover
+              className={`h-full cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300`}
+              onClick={() => windows?.open(tool.app)}
+            >
+              <div className="flex h-full flex-col gap-3.5 p-5">
+                <div className="flex items-center gap-3">
+                  <AppIcon id={tool.app} size={44} className="shrink-0" />
+                  <h3 className="font-display text-base font-semibold leading-tight text-white">{tool.label}</h3>
+                </div>
+                <p className="flex-1 text-sm leading-relaxed text-slate-400">{tool.description}</p>
+              </div>
+            </Card>
+          )} />
         </div>
-        <div className="mt-2 flex justify-center gap-1.5">
-          {TOOLS.map((tool, idx) => (
+        <div className="mt-2 flex items-center justify-center gap-3">
+          <button onClick={prevTool} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Previous tool"><ChevronLeft className="h-4 w-4" /></button>
+          <div className="flex items-center gap-1.5">
+          {TOOLS.slice(0, toolEnd + 1).map((tool, idx) => (
             <button
               key={tool.id}
-              onClick={() => {
-                setToolDirection(idx >= activeToolIndex ? 1 : -1)
-                setActiveToolIndex(idx)
-              }}
+              onClick={() => setActiveToolIndex(idx)}
               className={`h-2 rounded-full transition-all duration-300 ${
                 activeToolIndex === idx ? 'w-6 bg-purple-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
               }`}
@@ -575,6 +533,8 @@ export default function Dashboard() {
               aria-current={activeToolIndex === idx ? 'true' : undefined}
             />
           ))}
+          </div>
+          <button onClick={nextTool} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Next tool"><ChevronRight className="h-4 w-4" /></button>
         </div>
       </div>
 
@@ -600,14 +560,14 @@ export default function Dashboard() {
             <Spinner size="lg" label="Loading videos..." />
           </div>
         ) : videosError ? (
-          <div className="text-center py-12 rounded-2xl bg-[#1a1328]/30 border border-slate-800">
+          <div className="text-center py-12 rounded-2xl bg-tint-1a1328/30 border border-slate-800">
             <p role="alert" className="break-words text-slate-400 text-sm">Couldn't load video guides: {videosError}</p>
             <button onClick={refetchVideos} className="mt-2 text-sm font-medium text-purple-400 hover:text-purple-300">
               Try again
             </button>
           </div>
         ) : videos.length === 0 ? (
-          <div className="text-center py-12 text-slate-500 rounded-2xl bg-[#1a1328]/30 border border-slate-800">
+          <div className="text-center py-12 text-slate-500 rounded-2xl bg-tint-1a1328/30 border border-slate-800">
             No video guides available
           </div>
         ) : (
@@ -616,86 +576,49 @@ export default function Dashboard() {
             onMouseLeave={() => setIsHovered(false)}
             className="relative flex items-center group/videos"
           >
-            {/* Left controller */}
-            <button
-              onClick={prevVideo}
-              className="absolute left-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
-              aria-label="Previous video"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-
             {/* Video content */}
-            <div className="w-full min-w-0 overflow-hidden px-6 py-1">
-              <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <AnimatePresence initial={false} mode="popLayout" custom={videoDirection}>
-                  {getVisibleVideos(visibleVideoCount).map(video => (
-                    <motion.div
-                      key={video.id}
-                      layout="position"
-                      custom={videoDirection}
-                      variants={carouselCardSlide}
-                      initial="enter"
-                      animate="center"
-                      exit="exit"
-                      transition={{
-                        x: { duration: 0.7, ease: 'easeInOut' },
-                        layout: { duration: 0.7, ease: 'easeInOut' },
-                      }}
-                      className="w-full"
-                    >
-                      <VideoCard
-                        video={video}
-                        initialStartAt={resumingVideoId === video.id ? resumeStartSeconds : undefined}
-                        onMaximize={(elapsed) => {
-                          setVideoStartSeconds(elapsed || 0)
-                          setActiveVideo(video)
-                          // Clear resume state when going full screen
-                          setResumingVideoId(null)
-                          setResumeStartSeconds(0)
-                        }}
-                        onPlayStateChange={(playing) => {
-                          setInlineIsPlaying(playing)
-                          if (!playing && resumingVideoId === video.id) {
-                            // If they stopped inline play, clear the resume states to prevent looping
-                            setResumingVideoId(null)
-                            setResumeStartSeconds(0)
-                          }
-                        }}
-                      />
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
-            </div>
+            <Strip items={videos} count={visibleVideoCount} index={activeVideoIndex} keyOf={video => video.id} render={video => (
+              <VideoCard
+                video={video}
+                initialStartAt={resumingVideoId === video.id ? resumeStartSeconds : undefined}
+                onMaximize={(elapsed) => {
+                  setVideoStartSeconds(elapsed || 0)
+                  setActiveVideo(video)
+                  // Clear resume state when going full screen
+                  setResumingVideoId(null)
+                  setResumeStartSeconds(0)
+                }}
+                onPlayStateChange={(playing) => {
+                  setInlineIsPlaying(playing)
+                  if (!playing && resumingVideoId === video.id) {
+                    // If they stopped inline play, clear the resume states to prevent looping
+                    setResumingVideoId(null)
+                    setResumeStartSeconds(0)
+                  }
+                }}
+              />
+            )} />
 
-            {/* Right controller */}
-            <button
-              onClick={nextVideo}
-              className="absolute right-1 z-10 p-2.5 rounded-full bg-[#1a1328]/90 hover:bg-[#251b38] border border-slate-700 text-slate-400 hover:text-white transition-all shadow-lg backdrop-blur-md opacity-100 md:opacity-0 md:group-hover/videos:opacity-100"
-              aria-label="Next video"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
           </div>
         )}
 
         {/* Video Dots */}
         {!videosLoading && videos && videos.length > 0 && (
-          <div className="flex justify-center gap-1.5 mt-2">
-            {videos.map((_, idx) => (
+          <div className="mt-2 flex items-center justify-center gap-3">
+            <button onClick={prevVideo} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Previous video"><ChevronLeft className="h-4 w-4" /></button>
+            <div className="flex items-center gap-1.5">
+            {videos.slice(0, videoEnd + 1).map((_, idx) => (
               <button
                 key={idx}
-                onClick={() => {
-                  setVideoDirection(idx >= activeVideoIndex ? 1 : -1)
-                  setActiveVideoIndex(idx)
-                }}
+                onClick={() => setActiveVideoIndex(idx)}
                 className={`h-2 rounded-full transition-all duration-300 ${
                   activeVideoIndex === idx ? 'w-6 bg-red-500' : 'w-2 bg-slate-700 hover:bg-slate-600'
                 }`}
                 aria-label={`Go to video ${idx + 1}`}
               />
             ))}
+            </div>
+            <button onClick={nextVideo} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Next video"><ChevronRight className="h-4 w-4" /></button>
           </div>
         )}
       </div>

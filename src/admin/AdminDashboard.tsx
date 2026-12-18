@@ -249,8 +249,8 @@ function BlockSettingsTab() {
         <div className="overflow-x-auto rounded-2xl">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-b border-slate-700/50 bg-[#130d1f]/40 select-none">
-                <th className="py-3 px-4 text-slate-400 font-bold uppercase tracking-wider sticky left-0 bg-[#130d1f] border-r border-slate-700/50 z-10 w-24 text-center">
+              <tr className="border-b border-slate-700/50 bg-tint-130d1f/40 select-none">
+                <th className="py-3 px-4 text-slate-400 font-bold uppercase tracking-wider sticky left-0 bg-tint-130d1f border-r border-slate-700/50 z-10 w-24 text-center">
                   League
                 </th>
                 {availableCurrencies.map(c => {
@@ -281,7 +281,7 @@ function BlockSettingsTab() {
                 const imgUrl = leagueImageUrl(leagueByName.get(row.league.toUpperCase())?.id)
                 return (
                   <tr key={row.league} className={`border-b border-slate-700/20 transition-colors hover:bg-slate-800/15 ${hasEdits ? 'bg-purple-500/5 hover:bg-purple-500/8' : ''}`}>
-                    <td className="py-3 px-4 sticky left-0 bg-[#1a1328] border-r border-slate-700/50 text-center">
+                    <td className="py-3 px-4 sticky left-0 bg-tint-1a1328 border-r border-slate-700/50 text-center">
                       <div className="flex items-center justify-center">
                         {imgUrl ? (
                           <img
@@ -308,7 +308,7 @@ function BlockSettingsTab() {
                                 step={getNumericStep(edit ?? base)}
                                 value={edit ?? String(base)}
                                 onChange={e => handleEdit(row.league, c, e.target.value)}
-                                className="w-28 bg-[#0a0710] border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-colors"
+                                className="w-28 bg-tint-0a0710 border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-colors"
                               />
                             </div>
                           ) : (
@@ -480,7 +480,7 @@ function SheetsSyncTab() {
                       value={editValue}
                       onChange={e => setEditValue(e.target.value)}
                       placeholder="Google Sheet ID"
-                      className="flex-1 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-1.5 focus:outline-none focus:border-purple-500"
+                      className="flex-1 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-3 py-1.5 focus:outline-none focus:border-purple-500"
                     />
                     <Button size="sm" onClick={() => handleSaveSheetId(config)} icon={<Save className="h-3 w-3" />}>Save</Button>
                     <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}><X className="h-3 w-3" /></Button>
@@ -729,7 +729,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 </label>
                 <input
                   type="text"
-                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
+                  className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
                   placeholder="RollerMiner S4"
                   value={minerForm.name}
                   onChange={e => {
@@ -754,7 +754,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 <input
                   type="text"
                   disabled={!minerForm.isNew}
-                  className={`w-full bg-[#0a0710] border rounded-xl text-sm px-4 py-2.5 text-white focus:outline-none focus:border-purple-500 font-mono ${minerForm.isNew ? 'border-slate-700' : 'border-slate-800 opacity-60 text-slate-450 cursor-not-allowed'
+                  className={`w-full bg-tint-0a0710 border rounded-xl text-sm px-4 py-2.5 text-white focus:outline-none focus:border-purple-500 font-mono ${minerForm.isNew ? 'border-slate-700' : 'border-slate-800 opacity-60 text-slate-450 cursor-not-allowed'
                     }`}
                   placeholder="rollerminer_s4"
                   value={minerForm.id}
@@ -773,7 +773,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               </label>
               <textarea
                 rows={2}
-                className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans resize-none"
+                className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans resize-none"
                 placeholder="Provide background context..."
                 value={minerForm.description ?? ""}
                 onChange={e => setMinerForm((prev: any) => prev ? { ...prev, description: e.target.value } : null)}
@@ -787,7 +787,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               </label>
               <input
                 type="text"
-                className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
+                className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
                 placeholder="e.g. event, exclusive, limited"
                 value={minerForm.tags ? minerForm.tags.join(', ') : ''}
                 onChange={e => {
@@ -804,7 +804,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Cell
                 </label>
                 <select
-                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
+                  className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.cell}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, cell: Number(e.target.value) } : null)}
                 >
@@ -819,7 +819,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Sellable
                 </label>
                 <select
-                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
+                  className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.sellable ? "yes" : "no"}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, sellable: e.target.value === "yes" } : null)}
                 >
@@ -834,7 +834,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                   Set
                 </label>
                 <select
-                  className="w-full bg-[#0a0710] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
+                  className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500"
                   value={minerForm.set_id ?? ''}
                   onChange={e => setMinerForm((prev: any) => prev ? { ...prev, set_id: e.target.value || null } : null)}
                 >
@@ -852,7 +852,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
             <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
               Preview
             </label>
-            <div className="h-28 w-28 bg-[#140e21] border border-slate-700 rounded-2xl flex items-center justify-center p-2 relative overflow-hidden shadow-md">
+            <div className="h-28 w-28 bg-tint-140e21 border border-slate-700 rounded-2xl flex items-center justify-center p-2 relative overflow-hidden shadow-md">
               {minerForm.id ? (
                 <img
                   key={minerForm.id}
@@ -879,7 +879,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
           </label>
 
           {/* Rarity Tabs */}
-          <div className="flex flex-wrap gap-1 bg-[#0a0710] p-1 rounded-xl border border-slate-800 mb-4">
+          <div className="flex flex-wrap gap-1 bg-tint-0a0710 p-1 rounded-xl border border-slate-800 mb-4">
             {raritiesList.map(r => {
               const isSelected = activeRarity === r
               const hasValues = minerForm.rarities[r]?.power != null || minerForm.rarities[r]?.bonus != null
@@ -887,7 +887,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 common: 'text-slate-400 border-slate-400',
                 uncommon: 'text-green-400 border-green-500/20',
                 rare: 'text-blue-400 border-blue-500/20',
-                epic: 'text-purple-400 border-purple-500/20',
+                epic: 'text-fixed-purple-400 border-fixed-purple-500/20',
                 legendary: 'text-amber-400 border-amber-500/20',
                 unreal: 'text-red-400 border-red-500/20',
                 legacy: 'text-rose-300 border-rose-400/20',
@@ -912,7 +912,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
           </div>
 
           {/* Selected Rarity Fields */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-800 bg-[#0a0710]/40 rounded-xl p-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-800 bg-tint-0a0710/40 rounded-xl p-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1.5">
                 Power (Gh/s)
@@ -921,7 +921,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 type="number"
                 step="any"
                 placeholder={getS4Placeholder(activeRarity).power}
-                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
+                className="w-full bg-tint-0a0710 border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
                 value={minerForm.rarities[activeRarity]?.power ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -944,7 +944,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
                 type="number"
                 step="any"
                 placeholder={getS4Placeholder(activeRarity).bonus}
-                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
+                className="w-full bg-tint-0a0710 border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
                 value={minerForm.rarities[activeRarity]?.bonus ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : parseFloat(e.target.value)
@@ -966,7 +966,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               <input
                 type="text"
                 placeholder={getS4Placeholder(activeRarity).market_id}
-                className="w-full bg-[#0a0710] border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-[#a855f7] font-mono"
+                className="w-full bg-tint-0a0710 border border-slate-800 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-mono"
                 value={minerForm.rarities[activeRarity]?.market_id ?? ''}
                 onChange={e => {
                   const val = e.target.value === '' ? null : e.target.value
@@ -1242,14 +1242,14 @@ function MinersTab() {
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search miners by name..."
-              className="w-full bg-[#0f0b17] border border-slate-800 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
+              className="w-full bg-tint-0f0b17 border border-slate-800 rounded-xl text-sm text-white pl-10 pr-4 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
             />
           </div>
           <div className="w-full md:w-36 shrink-0">
             <select
               value={selectedCell}
               onChange={e => setSelectedCell(e.target.value)}
-              className="w-full bg-[#0f0b17] border border-slate-800 rounded-xl text-sm text-slate-300 px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
+              className="w-full bg-tint-0f0b17 border border-slate-800 rounded-xl text-sm text-slate-300 px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-purple-500/50 focus:border-purple-500"
             >
               <option value="">All Cells</option>
               <option value="1">1 Cell</option>
@@ -1283,17 +1283,17 @@ function MinersTab() {
         <Card padding="none" className="border-slate-800 overflow-hidden shadow-2xl">
           <div className="overflow-y-auto max-h-[60vh]">
             <table className="w-full text-sm border-collapse">
-              <thead className="sticky top-0 bg-[#161020] z-20 border-b border-slate-800 shadow-sm">
-                <tr className="text-left text-xs text-slate-400 font-semibold uppercase tracking-wider bg-[#161020]">
-                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Miner</th>
-                  <th className="py-3.5 px-4 w-20 bg-[#161020] border-b border-slate-800">Cell</th>
-                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Set</th>
-                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Sellable</th>
-                  <th className="py-3.5 px-4 bg-[#161020] border-b border-slate-800">Rarity</th>
-                  <th className="py-3.5 px-4 w-24 text-right bg-[#161020] border-b border-slate-800">Actions</th>
+              <thead className="sticky top-0 bg-tint-161020 z-20 border-b border-slate-800 shadow-sm">
+                <tr className="text-left text-xs text-slate-400 font-semibold uppercase tracking-wider bg-tint-161020">
+                  <th className="py-3.5 px-4 bg-tint-161020 border-b border-slate-800">Miner</th>
+                  <th className="py-3.5 px-4 w-20 bg-tint-161020 border-b border-slate-800">Cell</th>
+                  <th className="py-3.5 px-4 bg-tint-161020 border-b border-slate-800">Set</th>
+                  <th className="py-3.5 px-4 bg-tint-161020 border-b border-slate-800">Sellable</th>
+                  <th className="py-3.5 px-4 bg-tint-161020 border-b border-slate-800">Rarity</th>
+                  <th className="py-3.5 px-4 w-24 text-right bg-tint-161020 border-b border-slate-800">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/55 bg-[#0f0b17]/10">
+              <tbody className="divide-y divide-slate-800/55 bg-tint-0f0b17/10">
                 {paginatedMiners.map(miner => {
                   const verifiedRarities = raritiesList.filter(r => (miner as any)[r]?.power != null)
                   return (
@@ -1353,7 +1353,7 @@ function MinersTab() {
                                       case 'common': return { level: 1, color: 'text-slate-400', label: 'C' }
                                       case 'uncommon': return { level: 2, color: 'text-green-400', label: 'U' }
                                       case 'rare': return { level: 3, color: 'text-blue-400', label: 'R' }
-                                      case 'epic': return { level: 4, color: 'text-purple-400', label: 'E' }
+                                      case 'epic': return { level: 4, color: 'text-fixed-purple-400', label: 'E' }
                                       case 'legendary': return { level: 5, color: 'text-amber-400', label: 'L' }
                                       case 'unreal': return { level: 6, color: 'text-red-400', label: 'UN' }
                                       case 'legacy': return { level: 0, color: 'text-rose-300', label: 'LG' }
@@ -1369,7 +1369,7 @@ function MinersTab() {
                                       key={r}
                                       onClick={() => setSelectedRarities(prev => ({ ...prev, [miner.id]: r }))}
                                       className={`relative transition-all p-0 flex items-center justify-center ${isSelected
-                                        ? 'opacity-100 scale-110 -translate-y-0.5 filter drop-shadow-[0_0_2.5px_rgba(168,85,247,0.45)] z-10'
+                                        ? 'opacity-100 scale-110 -translate-y-0.5 filter drop-shadow-[0_0_2.5px_rgb(var(--c-purple-500)/0.45)] z-10'
                                         : 'opacity-40 hover:opacity-80'
                                         }`}
                                       title={`${r.toUpperCase()} tier - click to view details`}
@@ -1569,7 +1569,7 @@ function MinersTab() {
 function RarityBadgeSmall({ rarity }: { rarity: string }) {
   const colors: Record<string, string> = {
     common: 'text-slate-400', uncommon: 'text-green-400', rare: 'text-blue-400',
-    epic: 'text-purple-400', legendary: 'text-amber-400', unreal: 'text-red-400', legacy: 'text-rose-300',
+    epic: 'text-fixed-purple-400', legendary: 'text-amber-400', unreal: 'text-red-400', legacy: 'text-rose-300',
   }
   return (
     <span className={`text-[10px] font-medium ${colors[rarity] ?? 'text-slate-400'}`}>
@@ -1611,7 +1611,7 @@ function DeletedTab() {
       <Card padding="none">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-[#1a1328]">
+            <thead className="bg-tint-1a1328">
               <tr className="border-b border-slate-700/50">
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Name</th>
                 <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Deleted At</th>
@@ -1675,9 +1675,9 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0f0b17]">
+    <div className="min-h-screen bg-tint-0f0b17">
       {/* Top bar */}
-      <header className="sticky top-0 z-40 bg-[#1a1328]/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-40 bg-tint-1a1328/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="h-8 w-8 rounded-lg bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
             <Zap className="h-4 w-4 text-purple-400" />

@@ -54,10 +54,10 @@ function StartMenu({ onClose }: { onClose: () => void }) {
       role="menu"
       aria-label="Start"
       data-start-menu
-      className="absolute left-2 w-[min(380px,calc(100vw-1rem))] rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.7),0_0_30px_rgba(168,85,247,0.25)] overflow-hidden"
+      className="absolute left-2 w-[min(380px,calc(100vw-1rem))] rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl shadow-[0_20px_60px_rgba(0,0,0,0.7),0_0_30px_rgb(var(--c-purple-500)/0.25)] overflow-hidden"
       style={{ bottom: TASKBAR_H + 8 }}
     >
-      <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-[#5b21b6]/70 to-[#a21caf]/50 border-b border-fuchsia-300/20">
+      <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-violet-800/70 to-fuchsia-700/50 border-b border-fuchsia-300/20">
         <img src="/icons/logo-128.png" alt="" className="h-10 w-10 object-contain" />
         <p className="font-display font-bold text-lg leading-none text-white">Roller<span className="text-fuchsia-300">Toolkit</span></p>
       </div>
@@ -204,7 +204,7 @@ export const Taskbar = memo(function Taskbar() {
     <div ref={barRef} className="absolute inset-x-0 bottom-0 z-[1000]" style={{ height: TASKBAR_H }}>
       {startOpen && <StartMenu onClose={() => setStartOpen(false)} />}
 
-      <div className="h-full flex items-center gap-1.5 px-2 bg-[#1a0f30]/90 backdrop-blur-xl border-t border-fuchsia-400/40 shadow-[0_-4px_24px_rgba(124,58,237,0.35)]">
+      <div className="h-full flex items-center gap-1.5 px-2 bg-tint-1a0f30/90 backdrop-blur-xl border-t border-fuchsia-400/40 shadow-[0_-4px_24px_rgb(var(--c-violet-600)/0.35)]">
         {/* Start */}
         <button
           type="button"
@@ -223,7 +223,7 @@ export const Taskbar = memo(function Taskbar() {
         <div className="relative hidden md:block">
         {searchFocused && query.trim() && (
           <div role="listbox" aria-label="Search results"
-            className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1.5 shadow-2xl">
+            className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1.5 shadow-2xl">
             {results.length === 0
               ? <p className="px-3 py-2 text-xs text-slate-400">Nothing matches "{query}".</p>
               : results.map((r, i) => (
@@ -275,7 +275,7 @@ export const Taskbar = memo(function Taskbar() {
                   !compact && 'lg:pr-3',
                   active ? 'bg-fuchsia-500/25 border-fuchsia-300/50' : 'bg-white/5 border-white/10 hover:bg-white/10',
                   w.minimized && 'opacity-70',
-                  dragging === w.id && 'z-10 scale-105 border-fuchsia-300/70 shadow-[0_0_12px_rgba(217,70,239,0.45)] cursor-grabbing',
+                  dragging === w.id && 'z-10 scale-105 border-fuchsia-300/70 shadow-[0_0_12px_rgb(var(--c-fuchsia-500)/0.45)] cursor-grabbing',
                 )}
               >
                 <AppIcon id={w.id} size={24} />

@@ -54,7 +54,7 @@ const RARITY_STYLES: Record<string, { bg: string; text: string; border: string; 
   common:    { bg: 'bg-slate-700/50',   text: 'text-slate-300',  border: 'border-slate-600',   label: 'Common'    },
   uncommon:  { bg: 'bg-green-900/50',   text: 'text-green-400',  border: 'border-green-700/50', label: 'Uncommon'  },
   rare:      { bg: 'bg-blue-900/50',    text: 'text-blue-400',   border: 'border-blue-700/50',  label: 'Rare'      },
-  epic:      { bg: 'bg-purple-900/50',  text: 'text-purple-400', border: 'border-purple-700/50',label: 'Epic'      },
+  epic:      { bg: 'bg-fixed-purple-900/50',  text: 'text-fixed-purple-400', border: 'border-fixed-purple-700/50',label: 'Epic'      },
   legendary: { bg: 'bg-amber-900/50',   text: 'text-amber-400',  border: 'border-amber-700/50', label: 'Legendary' },
   unreal:    { bg: 'bg-red-900/50',     text: 'text-red-400',    border: 'border-red-700/50',   label: 'Unreal'    },
   legacy:    { bg: 'bg-rose-950/50',    text: 'text-rose-300',   border: 'border-rose-800/50',  label: 'Legacy'    },

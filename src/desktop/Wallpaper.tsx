@@ -16,9 +16,9 @@ export const WallpaperLayer = memo(function WallpaperLayer() {
   const waiting = isUser && !user.ready
   const included = WALLPAPERS.find(w => w.id === id) ?? WALLPAPERS.find(w => w.id === DEFAULT_WALLPAPER_ID)!
   const wp = userUrl ? { url: userUrl } : included
-  if (waiting) return <div className="absolute inset-0 z-0 bg-[#140a2e]" aria-hidden="true" />
+  if (waiting) return <div className="absolute inset-0 z-0 bg-tint-140a2e" aria-hidden="true" />
   return (
-    <div className="absolute inset-0 z-0 overflow-hidden bg-[#140a2e]" aria-hidden="true">
+    <div className="absolute inset-0 z-0 overflow-hidden bg-tint-140a2e" aria-hidden="true">
       {wp.url
         ? fit === 'fill'
           ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none"
@@ -44,7 +44,7 @@ export function PurpleNight({ className = 'h-full w-full' }: { className?: strin
     return Array.from({ length: 110 }, () => ({ x: rnd() * 1600, y: rnd() * 560, r: rnd() < 0.08 ? 2.2 : rnd() * 1.1 + 0.4, o: 0.35 + rnd() * 0.65 }))
   }, [])
   return (
-    <svg className={className} viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+    <svg className={className} style={{ filter: 'hue-rotate(var(--hue-shift, 0deg)) saturate(var(--theme-sat, 1))' }} viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <linearGradient id="pn-sky" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#1a0b45" />

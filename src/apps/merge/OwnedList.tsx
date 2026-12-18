@@ -55,7 +55,7 @@ export function OwnedList({ title, items, values, onSet, action, note }: {
           </div>
           <div className="flex items-center gap-2">
             <input type="number" min={0} value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save() }} placeholder="Quantity" autoFocus
-              className="h-9 flex-1 rounded-lg border border-slate-700 bg-[#0f0b17] px-2.5 text-right text-sm text-white tabular-nums placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
+              className="h-9 flex-1 rounded-lg border border-slate-700 bg-tint-0f0b17 px-2.5 text-right text-sm text-white tabular-nums placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
             <button type="button" onClick={save} disabled={!pick || val === ''} title="Save"
               className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-600 text-white hover:bg-purple-500 disabled:opacity-40">
               <Check className="h-4 w-4" />
@@ -87,6 +87,6 @@ function CountInput({ value, onChange }: { value: number; onChange: (n: number) 
     <input ref={ref} type="number" min={1} value={txt}
       onChange={e => { setTxt(e.target.value); const n = Math.floor(Number(e.target.value) || 0); if (n > 0) onChange(n) }}
       onBlur={() => setTxt(String(value))}
-      className="h-9 flex-1 rounded-lg border border-slate-700 bg-[#0f0b17] px-2.5 text-right text-sm text-white tabular-nums placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
+      className="h-9 flex-1 rounded-lg border border-slate-700 bg-tint-0f0b17 px-2.5 text-right text-sm text-white tabular-nums placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
   )
 }

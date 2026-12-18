@@ -1,3 +1,4 @@
+import { themeColor } from '../../theme/theme'
 /**
  * Draws a PNG that looks like the results table on screen: league badge, league
  * name and power on top, then the same columns and rows. Drawn on a canvas so
@@ -74,7 +75,7 @@ export async function renderEarningsImage(input: ImageInput): Promise<Blob> {
   const mono = (size: number, weight = 500) => `${weight} ${size}px "JetBrains Mono", ui-monospace, monospace`
 
   // Card background, like the app
-  ctx.fillStyle = '#1a1328'
+  ctx.fillStyle = themeColor('tint-1a1328')
   ctx.fillRect(0, 0, W, H)
 
   // Header: league badge, league name, power
@@ -86,7 +87,7 @@ export async function renderEarningsImage(input: ImageInput): Promise<Blob> {
   ctx.textAlign = 'left'
   ctx.fillText(input.league, x, 38)
   const nameW = ctx.measureText(input.league).width
-  ctx.fillStyle = '#d8b4fe'
+  ctx.fillStyle = themeColor('c-purple-300')
   ctx.font = mono(15, 600)
   ctx.fillText(input.power, x + nameW + 12, 38)
 

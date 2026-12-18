@@ -59,7 +59,7 @@ export function RoomAppearancesCard() {
         <b>Marketplace → Appearances</b>: <code>offers</code>
       </p>
       <textarea value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }} placeholder='{"success":true,"data":{"offers":[…]}}' spellCheck={false}
-        className="w-full h-24 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+        className="w-full h-24 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
 
       {list.length > 0 && (
         <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
@@ -77,7 +77,7 @@ export function RoomAppearancesCard() {
                 <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
                   Folder
                   <input value={folder} onChange={e => setFolders(f => ({ ...f, [a.id]: e.target.value }))} placeholder="room16_done"
-                    className={`h-7 min-w-0 flex-1 rounded-md border bg-[#0f0b17] px-2 font-mono text-xs text-white focus:outline-none focus:border-purple-500 ${folder ? 'border-slate-700' : 'border-amber-500/60'}`} />
+                    className={`h-7 min-w-0 flex-1 rounded-md border bg-tint-0f0b17 px-2 font-mono text-xs text-white focus:outline-none focus:border-purple-500 ${folder ? 'border-slate-700' : 'border-amber-500/60'}`} />
                 </label>
               </div>
             )

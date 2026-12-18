@@ -71,7 +71,7 @@ export function WithdrawalTimer({ rows, prices }: { rows: TimerRow[]; prices: Re
                       title={have > typed ? 'Your balance with your earnings since you typed it' : undefined}
                       onFocus={() => setEditing({ coin: r.currency, text: shown })} onBlur={() => setEditing(null)}
                       onChange={e => { setEditing({ coin: r.currency, text: e.target.value }); setBalance(r.currency, e.target.value) }}
-                      className="w-36 h-8 bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none focus:border-sky-500 placeholder:text-slate-600" />
+                      className="w-36 h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none focus:border-sky-500 placeholder:text-slate-600" />
                     {have > 0 && price > 0 && <p className="text-[11px] text-slate-500 mt-0.5">≈ {formatUSD(have * price)}</p>}
                   </td>
                   <td className="py-2.5 px-4">

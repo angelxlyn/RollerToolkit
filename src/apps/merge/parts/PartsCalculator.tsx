@@ -98,12 +98,12 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
     return b.feasible ? b : null
   }, [part, target, qty, prices, owned, discount, convs])
 
-  const inputCls = 'h-9 w-full bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
+  const inputCls = 'h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
 
   return (
     <div className="max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
       {/* ── left: what you want, prices, what you own ── */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0c0814] p-4 space-y-5">
+      <div className="rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 space-y-5">
         <Section>
           <div className="grid grid-cols-3 gap-2">
             {PART_TYPES.map(p => (
@@ -127,7 +127,7 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
           </div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-400" title="How many more you need, on top of what you already have">Quantity needed</span>
-            <div className="ml-auto flex items-center rounded-lg border border-slate-700 bg-[#0f0b17]">
+            <div className="ml-auto flex items-center rounded-lg border border-slate-700 bg-tint-0f0b17">
               <button type="button" onClick={() => setQty(qty - 1)} className="px-2 py-2 text-slate-400 hover:text-white"><Minus className="h-3.5 w-3.5" /></button>
               <input value={qty} onChange={e => setQty(Number(e.target.value))} inputMode="numeric" className="w-16 bg-transparent text-center text-sm font-bold text-white tabular-nums focus:outline-none" />
               <button type="button" onClick={() => setQty(qty + 1)} className="px-2 py-2 text-slate-400 hover:text-white"><Plus className="h-3.5 w-3.5" /></button>
@@ -144,7 +144,7 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
           {pasteOpen && (
             <div className="space-y-1.5">
               <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={4} placeholder="Copy the parts list from RollerCoin's marketplace and paste it here"
-                className="w-full resize-y rounded-lg border border-slate-700 bg-[#0f0b17] p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+                className="w-full resize-y rounded-lg border border-slate-700 bg-tint-0f0b17 p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
               <button type="button" onClick={applyPaste} disabled={!pasteText.trim()} className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read prices</button>
             </div>
           )}
@@ -178,7 +178,7 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
 
 // rarity colors for the conversion matrix (like the sheet: gold, purple, blue, green, grey)
 const TINT: Record<PartRarity, string> = {
-  legendary: 'bg-amber-400/15 text-amber-200', epic: 'bg-purple-500/15 text-purple-200', rare: 'bg-sky-500/15 text-sky-200',
+  legendary: 'bg-amber-400/15 text-amber-200', epic: 'bg-fixed-purple-500/15 text-fixed-purple-200', rare: 'bg-sky-500/15 text-sky-200',
   uncommon: 'bg-emerald-500/15 text-emerald-200', common: 'bg-slate-500/15 text-slate-200',
 }
 
@@ -199,7 +199,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
   const direct = plans[0]
   const ways = plans.filter(p => p.start !== target)
   // both sides sit in the same grid cell: the card takes the taller side's height, no scrolling
-  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-[#0c0814] p-4 [backface-visibility:hidden] overflow-x-auto'
+  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden] overflow-x-auto'
   const head = (title: string, note?: string) => (
     <div className="mb-3 flex items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>

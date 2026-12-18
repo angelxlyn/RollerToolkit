@@ -115,7 +115,7 @@ export default function EventsApp() {
             return (
               <div key={e.id} role="button" tabIndex={0} onClick={() => pick(e.id)} onKeyDown={ev => { if (ev.key === 'Enter') pick(e.id) }}
                 title={e.name} aria-label={e.name} aria-expanded={on}
-                className={`relative overflow-hidden text-left rounded-xl border p-3 transition cursor-pointer ${on ? 'border-purple-400/70 bg-purple-500/10' : 'border-slate-700 bg-[#140f20]/80 hover:border-slate-500'}`}>
+                className={`relative overflow-hidden text-left rounded-xl border p-3 transition cursor-pointer ${on ? 'border-purple-400/70 bg-purple-500/10' : 'border-slate-700 bg-tint-140f20/80 hover:border-slate-500'}`}>
                 {!banner && /freon/i.test(e.type) && (e.data as FreonData | null)?.levels?.some(l => l.station) ? (
                   // the Freon event's card: its cooling stations filling up
                   <div className="-mx-3 -mt-3"><FreonBanner data={e.data as FreonData} /></div>
@@ -165,7 +165,7 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
     </span>
   )
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-[#140f20]/80 p-4">
+    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-tint-140f20/80 p-4">
       {banner ? (
         // the banner names the event: it links to the event on RollerCoin, with its dates on top
         <div className="relative -mx-4 -mt-4 mb-4">

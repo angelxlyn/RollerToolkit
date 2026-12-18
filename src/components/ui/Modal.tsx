@@ -65,7 +65,7 @@ export function Modal({
       {/* Panel */}
       <div
         className={cn(
-          'relative w-full bg-[#1a1328] border border-slate-700/50 rounded-2xl',
+          'relative w-full bg-tint-1a1328 border border-slate-700/50 rounded-2xl',
           'shadow-[0_24px_64px_rgba(0,0,0,0.6)] animate-slide-up',
           'max-h-[90vh] flex flex-col',
           sizes[size],

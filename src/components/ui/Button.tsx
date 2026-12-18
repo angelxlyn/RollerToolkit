@@ -23,12 +23,12 @@ export function Button({
   const base = [
     'inline-flex items-center justify-center gap-2 font-medium rounded-xl',
     'transition-all duration-200 focus:outline-none focus:ring-2',
-    'focus:ring-offset-2 focus:ring-offset-[#0f0b17]',
+    'focus:ring-offset-2 focus:ring-offset-tint-0f0b17',
     'disabled:opacity-50 disabled:cursor-not-allowed select-none',
   ].join(' ')
 
   const variants = {
-    primary:   'bg-purple-500 hover:bg-purple-600 active:bg-purple-700 text-white focus:ring-purple-500 shadow-[0_0_20px_rgba(168,85,247,0.25)]',
+    primary:   'bg-purple-500 hover:bg-purple-600 active:bg-purple-700 text-white focus:ring-purple-500 shadow-[0_0_20px_rgb(var(--c-purple-500)/0.25)]',
     secondary: 'bg-slate-700 hover:bg-slate-600 active:bg-slate-500 text-slate-200 focus:ring-slate-500',
     ghost:     'bg-transparent hover:bg-slate-700 active:bg-slate-600 text-slate-300 hover:text-white focus:ring-slate-500',
     danger:    'bg-red-600 hover:bg-red-700 active:bg-red-800 text-white focus:ring-red-500',

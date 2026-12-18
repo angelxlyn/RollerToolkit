@@ -93,10 +93,10 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
     <div className="relative">
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder={`Search miner…`}
-        className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
+        className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
       {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
       {(query || !picked) && (
-        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-700 bg-[#140f20] p-1 shadow-xl shadow-black/50">
+        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-700 bg-tint-140f20 p-1 shadow-xl shadow-black/50">
           {matches.map(m => (
             <button key={m.id} type="button" onClick={() => pick(m)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition ${m.id === pickedId ? 'bg-purple-500/15' : 'hover:bg-white/5'}`}>
@@ -180,7 +180,7 @@ interface MPlan {
   unpriced: boolean                       // some part, other miner or merge fee has no price (counted as 0)
 }
 
-const inputCls = 'h-9 w-full bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
+const inputCls = 'h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
 
 function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   miner: Miner; from: Rarity; to: Rarity; discount: number; owners: Map<string, Owner>; search: React.ReactNode
@@ -318,7 +318,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   }
   const noPartPrices = priceRows.length > 0 && priceRows.every(({ part, r }) => !prices[part]?.[r])
 
-  const sel = 'h-9 w-full rounded-lg bg-[#0f0b17] border border-slate-700 px-2 text-sm text-white focus:outline-none focus:border-purple-500'
+  const sel = 'h-9 w-full rounded-lg bg-tint-0f0b17 border border-slate-700 px-2 text-sm text-white focus:outline-none focus:border-purple-500'
   const applyPaste = () => {
     const parsed = parseBulkPaste(pasteText)
     const kinds = Object.keys(parsed) as PartType[]
@@ -338,7 +338,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   return (
     <div className="max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
       {/* ── left: the miner, its rarities, prices, what you own ── */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0c0814] p-4 space-y-5">
+      <div className="rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 space-y-5">
         {search}
         <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-900/60 p-3 text-center">
           <MinerThumb miner={miner} size={96} />
@@ -376,7 +376,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
             {pasteOpen && (
               <div className="space-y-1.5">
                 <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={3} placeholder="Copy the parts list from RollerCoin's marketplace and paste it here"
-                  className="w-full resize-y rounded-lg border border-slate-700 bg-[#0f0b17] p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+                  className="w-full resize-y rounded-lg border border-slate-700 bg-tint-0f0b17 p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
                 <button type="button" onClick={applyPaste} disabled={!pasteText.trim()} className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read prices</button>
               </div>
             )}
@@ -504,7 +504,7 @@ function MergesCard({ miner, steps, to, plan, inv, prices, discount, partsOf, ot
   owners: Map<string, Owner>
 }) {
   const [flipped, setFlipped] = useState(false)
-  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-[#0c0814] p-4 [backface-visibility:hidden] overflow-x-auto'
+  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden] overflow-x-auto'
   const head = (title: string, note?: string) => (
     <div className="mb-3 flex items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
@@ -734,7 +734,7 @@ function MinerPrices({ miner, owners, ids, mprices, setMPrice, head }: {
       {pasteOpen && (
         <div className="space-y-1.5">
           <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={3} placeholder="Search the miner on RollerCoin's marketplace, select the list (name, power, price) and paste it here"
-            className="w-full resize-y rounded-lg border border-slate-700 bg-[#0f0b17] p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+            className="w-full resize-y rounded-lg border border-slate-700 bg-tint-0f0b17 p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
           <button type="button" onClick={readPaste} disabled={!pasteText.trim()} className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read prices</button>
         </div>
       )}
@@ -751,7 +751,7 @@ function MinerPrices({ miner, owners, ids, mprices, setMPrice, head }: {
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex overflow-hidden rounded-lg border border-slate-700 bg-[#0f0b17]">{seg('RLT')}{seg('USD')}</div>
+            <div className="flex overflow-hidden rounded-lg border border-slate-700 bg-tint-0f0b17">{seg('RLT')}{seg('USD')}</div>
             <span className="relative flex-1">
               {cur === 'USD' && <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>}
               <input type="number" min={0} step={stepFor(val)} value={val} onChange={e => setVal(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save() }} placeholder="Price" autoFocus

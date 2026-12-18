@@ -105,7 +105,7 @@ export function SetsTab() {
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
           placeholder='{"success":true,"data":{"sets":[...]}}' spellCheck={false}
-          className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+          className="w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
         />
         <div className="mt-3 flex items-center gap-3 flex-wrap">
           <Button onClick={runImport} loading={busy} disabled={!plan || plan.rows.length === 0}>
@@ -127,7 +127,7 @@ export function SetsTab() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
             <input
               value={query} onChange={e => setQuery(e.target.value)} placeholder="Search sets"
-              className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
+              className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-9 pr-3 py-2 focus:outline-none focus:border-purple-500 placeholder:text-slate-600"
             />
           </div>
         </div>

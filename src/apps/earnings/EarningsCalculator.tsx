@@ -294,7 +294,7 @@ function CollapsibleSection({ title, icon, defaultOpen = false, children }: {
 }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="bg-[#1a1328] border border-slate-700/50 rounded-2xl overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
+    <div className="bg-tint-1a1328 border border-slate-700/50 rounded-2xl overflow-hidden shadow-[0_4px_24px_rgba(0,0,0,0.4)]">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -339,7 +339,7 @@ function HistoryPanel({ history, onApply, onClose }: {
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="relative w-full max-w-2xl bg-[#1a1328] border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80vh] flex flex-col"
+        className="relative w-full max-w-2xl bg-tint-1a1328 border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80vh] flex flex-col"
       >
         <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -861,7 +861,7 @@ export default function EarningsCalculator() {
               type="button"
               id="leagueSelectorBtn"
               onClick={() => setLeagueDropdownOpen(!leagueDropdownOpen)}
-              className="w-full bg-[#0f0b17] border border-slate-700 hover:border-slate-650 rounded-xl text-sm text-white px-3.5 py-1.5 flex items-center justify-between transition-colors focus:outline-none focus:border-purple-500"
+              className="w-full bg-tint-0f0b17 border border-slate-700 hover:border-slate-650 rounded-xl text-sm text-white px-3.5 py-1.5 flex items-center justify-between transition-colors focus:outline-none focus:border-purple-500"
             >
               <div className="flex items-center gap-2.5">
                 {selectedLeagueImage ? (
@@ -885,7 +885,7 @@ export default function EarningsCalculator() {
                   className="fixed inset-0 z-20"
                   onClick={() => setLeagueDropdownOpen(false)}
                 />
-                <div className="absolute left-0 right-0 mt-2 bg-[#171024] border border-slate-700/80 rounded-xl shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-800/40 custom-scrollbar">
+                <div className="absolute left-0 right-0 mt-2 bg-tint-171024 border border-slate-700/80 rounded-xl shadow-2xl z-30 max-h-80 overflow-y-auto divide-y divide-slate-800/40 custom-scrollbar">
                   {leagues.map(({ name, id }) => {
                     const imgUrl = leagueImageUrl(id);
                     const isSelected = selectedLeague === name;
@@ -930,12 +930,12 @@ export default function EarningsCalculator() {
                 type="number" min="0" step="any" value={power}
                 onChange={e => setPower(e.target.value)}
                 placeholder="100"
-                className="flex-1 min-w-0 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-500"
+                className="flex-1 min-w-0 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-500"
               />
               <select value={unit} onChange={e => setUnit(e.target.value as PowerUnit)}
-                className="bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-purple-500 w-[88px] shrink-0"
+                className="bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-3 py-2.5 focus:outline-none focus:border-purple-500 w-[88px] shrink-0"
               >
-                {POWER_UNITS.map(u => <option key={u} value={u} className="bg-[#1a1328]">{u}</option>)}
+                {POWER_UNITS.map(u => <option key={u} value={u} className="bg-tint-1a1328">{u}</option>)}
               </select>
             </div>
           </div>
@@ -1015,7 +1015,7 @@ export default function EarningsCalculator() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-[#1a1328] border border-slate-700/50 rounded-2xl shadow-2xl"
+              className="relative w-full max-w-lg bg-tint-1a1328 border border-slate-700/50 rounded-2xl shadow-2xl"
             >
               <div className="p-5 border-b border-slate-700/50 flex items-center justify-between">
                 <div>
@@ -1041,7 +1041,7 @@ export default function EarningsCalculator() {
                   value={pasteText}
                   onChange={e => { setPasteText(e.target.value); setPasteErrors([]) }}
                   placeholder={'RST\n1%\nPower\n4.475 Zh/s\n...\nPer block\n81 RST\nBlock time\n00:00:00\n...'}
-                  className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-xs text-white px-4 py-3 focus:outline-none focus:border-purple-500 resize-none h-52 placeholder:text-slate-600 font-mono"
+                  className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs text-white px-4 py-3 focus:outline-none focus:border-purple-500 resize-none h-52 placeholder:text-slate-600 font-mono"
                   autoFocus
                 />
                 {pasteErrors.length > 0 && (
@@ -1132,7 +1132,7 @@ export default function EarningsCalculator() {
                           type="checkbox"
                           checked={visibleCols.includes(col.key)}
                           onChange={() => toggleColumn(col.key)}
-                          className="rounded border-slate-700 bg-[#0f0b17] text-purple-400 focus:ring-0 h-4 w-4"
+                          className="rounded border-slate-700 bg-tint-0f0b17 text-purple-400 focus:ring-0 h-4 w-4"
                         />
                         {col.label}
                       </label>
@@ -1152,15 +1152,15 @@ export default function EarningsCalculator() {
                             type="number" min="0" step="any" value={part.value}
                             onChange={e => setPeriodParts(periodParts.map((p, k) => (k === idx ? { ...p, value: Math.max(0, parseFloat(e.target.value) || 0) } : p)))}
                             aria-label="Amount"
-                            className="w-20 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+                            className="w-20 bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
                           />
                           <select
                             value={part.unit}
                             onChange={e => setPeriodParts(periodParts.map((p, k) => (k === idx ? { ...p, unit: e.target.value as PeriodUnit } : p)))}
                             aria-label="Unit"
-                            className="bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+                            className="bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
                           >
-                            {PERIOD_UNITS.map(u => <option key={u.unit} value={u.unit} className="bg-[#1a1328]">{u.many[0].toUpperCase() + u.many.slice(1)}</option>)}
+                            {PERIOD_UNITS.map(u => <option key={u.unit} value={u.unit} className="bg-tint-1a1328">{u.many[0].toUpperCase() + u.many.slice(1)}</option>)}
                           </select>
                           {periodParts.length > 1 && (
                             <button type="button" onClick={() => setPeriodParts(periodParts.filter((_, k) => k !== idx))} title="Remove"
@@ -1207,7 +1207,7 @@ export default function EarningsCalculator() {
                   </div>
                   <div className="max-h-[40vh] overflow-y-auto border border-slate-800 rounded-xl bg-slate-900/30">
                     <table className="w-full">
-                      <thead className="sticky top-0 bg-[#16111f]">
+                      <thead className="sticky top-0 bg-tint-16111f">
                         <tr className="border-b border-slate-800">
                           <th className="text-left py-2 px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Currency</th>
                           <th className="text-right py-2 px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Block Reward</th>
@@ -1220,7 +1220,7 @@ export default function EarningsCalculator() {
                         )}
                         {earnings.map(row => {
                           const cfg = CURRENCY_CONFIG[row.currency]
-                          const inputCls = 'w-28 bg-[#0a0710] border border-slate-700 rounded-lg text-xs font-mono text-white px-2 py-1 text-right focus:outline-none focus:border-purple-500'
+                          const inputCls = 'w-28 bg-tint-0a0710 border border-slate-700 rounded-lg text-xs font-mono text-white px-2 py-1 text-right focus:outline-none focus:border-purple-500'
                           return (
                             <tr key={row.currency}>
                               <td className="py-2 px-3">
@@ -1308,7 +1308,7 @@ export default function EarningsCalculator() {
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
             <div className="flex items-center gap-2.5 flex-wrap">
               {priceData && (
-                <div className="flex items-center gap-2 bg-[#0f0b17] px-2.5 py-1.5 rounded-xl border border-slate-800">
+                <div className="flex items-center gap-2 bg-tint-0f0b17 px-2.5 py-1.5 rounded-xl border border-slate-800">
                   <SourceBadge source={priceData.source} isStale={priceData.isStale} />
                   <button onClick={() => fetchPrices(true)} disabled={pricesLoading} title="Refresh prices"
                     className="p-1 rounded-lg text-slate-400 hover:text-white disabled:opacity-50 transition-colors">
@@ -1615,7 +1615,7 @@ export default function EarningsCalculator() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="block-update-title"
-              className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#171225] shadow-2xl"
+              className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-171225 shadow-2xl"
             >
               <div className="flex items-center justify-between gap-4 border-b border-slate-700/70 px-5 py-4">
                 <div className="flex items-center gap-3">
@@ -1674,7 +1674,7 @@ export default function EarningsCalculator() {
                         {changedLeagues.map(league => {
                           const image = leagueImageUrl(leagueByName.get(league.toUpperCase())?.id)
                           return (
-                            <details key={league} open className="group overflow-hidden rounded-xl border border-slate-700/80 bg-[#100d18]">
+                            <details key={league} open className="group overflow-hidden rounded-xl border border-slate-700/80 bg-tint-100d18">
                               <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 hover:bg-slate-800/40">
                                 {image && <img src={image} alt="" className="h-7 w-7 object-contain" />}
                                 <span className="flex-1 text-sm font-semibold text-white">{league}</span>

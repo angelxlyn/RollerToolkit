@@ -184,7 +184,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
     <div className="space-y-4">
       {event.end && !(typeof (data as any)?.banner === 'string' && /^https:\/\//.test((data as any).banner)) && (
         <div className="flex justify-center">
-          <span className="inline-flex items-center gap-2 rounded-lg bg-[#2a2140] border border-slate-700 px-3 py-1 text-xs font-bold text-white">
+          <span className="inline-flex items-center gap-2 rounded-lg bg-tint-2a2140 border border-slate-700 px-3 py-1 text-xs font-bold text-white">
             ENDS <Clock className="h-3.5 w-3.5 text-slate-300" /> <span className="tabular-nums">{countdown(new Date(event.end).getTime() - now)}</span>
           </span>
         </div>
@@ -192,7 +192,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
 
       {/* level track: across the whole box; each level's XP, its reward and what it is */}
       {levels.length > 0 && (
-        <div className="rounded-xl border border-slate-700 bg-[#1d1730] px-3 pt-3 pb-3">
+        <div className="rounded-xl border border-slate-700 bg-tint-1d1730 px-3 pt-3 pb-3">
           <div className="relative grid gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))` }}>
             {/* the line from the start icon to the last reward (which sits at the right end), through the boxes */}
             <div className="absolute left-4 right-4 top-[58px] h-1.5 rounded-full bg-slate-600/70" />
@@ -206,7 +206,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
                     <span className="inline-flex items-center gap-1 text-xs text-slate-300 tabular-nums h-5" title={`Level ${l.level}: ${l.xp} XP`}>
                       <IconImg cls="h-4 w-4" />{l.xp}
                     </span>
-                    <span title={`Level ${l.level}`} className="grid place-items-center h-[68px] w-full max-w-[120px] rounded-lg border border-slate-600 bg-[#2b2541]">
+                    <span title={`Level ${l.level}`} className="grid place-items-center h-[68px] w-full max-w-[120px] rounded-lg border border-slate-600 bg-tint-2b2541">
                       {r ? <LevelReward r={r} /> : null}
                     </span>
                     {r && (
@@ -225,13 +225,13 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {tasks.length > 0 && (
-          <div className="rounded-xl border border-slate-700 bg-[#1d1730] p-4">
+          <div className="rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
             <h4 className="font-display font-bold text-white text-lg mb-3 pb-3 border-b border-slate-700">Tasks</h4>
             <ul className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
               {tasks.map(t => {
                 const Icon = taskIcon(t)
                 return (
-                  <li key={t.id} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#2a2140] px-3 py-2.5 text-sm font-semibold text-white">
+                  <li key={t.id} className="flex items-center gap-2 rounded-lg border border-slate-700 bg-tint-2a2140 px-3 py-2.5 text-sm font-semibold text-white">
                     <Icon className="h-4 w-4 text-slate-200 shrink-0" />{t.title}
                   </li>
                 )
@@ -244,17 +244,17 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
           // flips over (the button at the top right) to the board's totals, then back
           <div className="relative [perspective:1600px]">
             <button type="button" onClick={() => setFlipped(f => !f)} title={flipped ? 'Show the board' : 'Show the totals'} aria-pressed={flipped}
-              className="absolute -top-2 -right-2 z-20 grid h-8 w-8 place-items-center rounded-full border border-yellow-300/70 bg-[#1d1730] text-yellow-200 shadow-lg hover:bg-[#2a2140]">
+              className="absolute -top-2 -right-2 z-20 grid h-8 w-8 place-items-center rounded-full border border-yellow-300/70 bg-tint-1d1730 text-yellow-200 shadow-lg hover:bg-tint-2a2140">
               <Repeat2 className="h-4 w-4" />
             </button>
             <div className={`relative transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
-              <div className="relative overflow-hidden rounded-xl border border-slate-700 bg-[#1d1730] p-2 [backface-visibility:hidden]">
+              <div className="relative overflow-hidden rounded-xl border border-slate-700 bg-tint-1d1730 p-2 [backface-visibility:hidden]">
                 {boardImage && <img src={boardImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-90" onError={e => { e.currentTarget.style.display = 'none' }} />}
                 <div className="relative grid grid-cols-3 gap-1">
                   {board.map(t => <Tile key={t.id} t={t} />)}
                 </div>
               </div>
-              <div className="absolute inset-0 overflow-hidden rounded-xl border border-yellow-300/40 bg-[#1d1730] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+              <div className="absolute inset-0 overflow-hidden rounded-xl border border-yellow-300/40 bg-tint-1d1730 [backface-visibility:hidden] [transform:rotateY(180deg)]">
                 {boardImage && <img src={boardImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
                 <div className="relative h-full overflow-y-auto p-3">
                   <h4 className="font-display font-bold text-white mb-2">Total rewards on the board</h4>

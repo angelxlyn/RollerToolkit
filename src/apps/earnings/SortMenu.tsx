@@ -29,7 +29,7 @@ export function SortMenu({ value, onChange }: { value: EarningsSort; onChange: (
         <ArrowDownUp className="h-5 w-5" />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 z-40 w-48 rounded-xl border border-slate-700 bg-[#1a1328] py-1 shadow-2xl">
+        <div className="absolute right-0 top-full mt-2 z-40 w-48 rounded-xl border border-slate-700 bg-tint-1a1328 py-1 shadow-2xl">
           {OPTIONS.map(o => (
             <button
               key={o.id} type="button"

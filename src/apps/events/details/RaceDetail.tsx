@@ -28,7 +28,7 @@ function RewardTile({ r }: { r: RaceReward }) {
   const coin = r.type === 'money' ? REWARD_ICONS[(r.label.split(' ').pop() ?? '').toLowerCase()] : undefined
   const src = (r.image ? rcImg(r.image) : null) ?? coin
   return (
-    <div className="flex flex-col items-center justify-center gap-0.5 rounded-md border border-slate-600 bg-[#2a2140] px-2 py-1.5 text-center h-full min-h-[84px]">
+    <div className="flex flex-col items-center justify-center gap-0.5 rounded-md border border-slate-600 bg-tint-2a2140 px-2 py-1.5 text-center h-full min-h-[84px]">
       {src ? (
         <span className="relative inline-block">
           <img src={src} alt="" loading="lazy" className={`${r.miner ? 'h-10' : 'h-8'} max-w-[110px] object-contain`} style={{ imageRendering: r.miner ? 'pixelated' : undefined }}
@@ -92,7 +92,7 @@ export default function RaceDetail({ event, now }: DetailProps) {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       {need !== null && (
-        <div className="rounded-xl border border-slate-700 bg-[#2a2442] px-5 py-4 space-y-3">
+        <div className="rounded-xl border border-slate-700 bg-tint-2a2442 px-5 py-4 space-y-3">
           <div className="text-center space-y-1">
             <h4 className="flex flex-wrap items-center justify-center gap-x-1.5 text-lg font-bold text-white">
               <span>Get</span><Points n={need} size="h-6 w-6" /><span>to join {raceName}</span>
@@ -108,7 +108,7 @@ export default function RaceDetail({ event, now }: DetailProps) {
       )}
 
       {places.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-[#1d1730] p-4">
+        <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-4">
           <h4 className="flex items-center gap-2 font-semibold text-white mb-3"><Trophy className="h-4 w-4 text-amber-300" />Rewards</h4>
           <div className="grid gap-1.5 items-stretch" style={{ gridTemplateColumns: `3rem repeat(${cols}, minmax(0, 1fr))` }}>
             {places.map(p => [
