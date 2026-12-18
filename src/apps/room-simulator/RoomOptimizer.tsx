@@ -995,7 +995,10 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     // bonus), or plain 0% racks; either way a rack the optimizer leaves empty isn't added
     const spare = rackFill === 'mine'
       ? [...input.invRacks, ...(work.spare ?? [])].filter(r => !work.racks.some(w => w.id === r.id))
-        .sort((a, b) => (withSets ? (rackSetOf(b) ? 1 : 0) - (rackSetOf(a) ? 1 : 0) : 0) || b.bonus - a.bonus)
+        // raw power: the biggest racks first (more shelves = more miners); otherwise set racks first, then bonus
+        .sort((a, b) => goal === 'raw'
+          ? b.rows - a.rows || b.bonus - a.bonus
+          : (withSets ? (rackSetOf(b) ? 1 : 0) - (rackSetOf(a) ? 1 : 0) : 0) || b.bonus - a.bonus)
       : []
     const fillers = rooms.flatMap(n => fillerRacks(n, work.racks)).map(ph => {
       const own = spare.shift()
@@ -1012,7 +1015,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       return Number.isFinite(first) && have.size >= first
     }
     const current = roomRacks === 'plain'
-      ? work.racks.map(r => ((r.bonus === 0 && r.rows >= 4) || (withSets && setReachable(r)))
+      // (raw power keeps a smaller set rack only if it's already full size: shelves matter more than the set)
+      ? work.racks.map(r => ((r.bonus === 0 && r.rows >= 4) || (withSets && setReachable(r) && (goal !== 'raw' || r.rows >= 4)))
         ? r
         : { id: `${r.id}_plain`, name: 'Regular Rack 8', rows: 4, bonus: 0, room: r.room, pos: r.pos })
       : work.racks

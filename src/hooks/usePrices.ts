@@ -11,12 +11,12 @@ type Fetched = { prices: CryptoPrices; changes?: PriceData['changes']; changeBas
 type CoinKey = keyof CryptoPrices
 
 // ── Binance ───────────────────────────────────
-// "Trading day" ticker with timeZone=0: last price plus the open at 00:00 UTC today
+// rolling 24-hour ticker: last price plus the price 24 hours ago (its open)
 async function fetchBinanceDay(): Promise<Record<string, { last: number; open: number }>> {
     const symbols = Object.values(BINANCE_SYMBOLS).filter(s => s !== 'USDTUSDT')
     const query = JSON.stringify(symbols)
     const res = await fetch(
-        `https://api.binance.com/api/v3/ticker/tradingDay?symbols=${encodeURIComponent(query)}&timeZone=0&type=MINI`,
+        `https://api.binance.com/api/v3/ticker?symbols=${encodeURIComponent(query)}&windowSize=1d&type=MINI`,
         { signal: AbortSignal.timeout(5000) }
     )
     if (!res.ok) throw new Error('Binance failed')
@@ -26,7 +26,7 @@ async function fetchBinanceDay(): Promise<Record<string, { last: number; open: n
     return map
 }
 
-/** % change since 00:00 UTC per coin, from Binance's trading-day ticker. */
+/** % change over the last 24 hours per coin, from Binance's rolling ticker. */
 function utcChanges(day: Record<string, { last: number; open: number }>): PriceData['changes'] {
     const out: PriceData['changes'] = {}
     for (const [coin, symbol] of Object.entries(BINANCE_SYMBOLS) as [CoinKey, string][]) {
@@ -54,7 +54,7 @@ async function fetchFromBinance(): Promise<Fetched> {
         algo: map['ALGOUSDT'] ?? 0,
         usdt: 1,
     }
-    return { prices, changes: utcChanges(day), changeBasis: 'utc-day' }
+    return { prices, changes: utcChanges(day), changeBasis: '24h' }
 }
 
 // ── CoinGecko ─────────────────────────────────

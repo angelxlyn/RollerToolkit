@@ -12,14 +12,27 @@ import type { CurrencyKey } from '../../types'
  */
 
 const LS_BALANCES = 'rollertoolkit_withdraw_balances'   // { [coin]: { v: "0.0012", at: ms } }
+const LS_TARGETS = 'rollertoolkit_goal_targets'         // Goal tab: { [coin]: "0.05" }
 type Saved = Record<string, { v: string; at: number }>
 const read = (): Saved => { try { return JSON.parse(localStorage.getItem(LS_BALANCES) || '{}') } catch { return {} } }
 const num = (s: string) => { const x = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(x) && x > 0 ? x : 0 }
 
 export interface TimerRow { currency: CurrencyKey; perDay: number; minWithdraw: number | null }
 
-export function WithdrawalTimer({ rows, prices }: { rows: TimerRow[]; prices: Record<string, number> }) {
+/**
+ * mode 'withdraw': how long until each coin reaches its minimum withdrawal.
+ * mode 'goal': the same, but up to a target you type per coin (in coins); the balances are shared.
+ */
+export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: TimerRow[]; prices: Record<string, number>; mode?: 'withdraw' | 'goal' }) {
+  const goal = mode === 'goal'
   const [saved, setSaved] = useState<Saved>(read)
+  const [targets, setTargets] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(LS_TARGETS) || '{}') } catch { return {} } })
+  const setTarget = (coin: string, v: string) => setTargets(prev => {
+    const next = { ...prev }
+    if (v.trim()) next[coin] = v; else delete next[coin]
+    try { localStorage.setItem(LS_TARGETS, JSON.stringify(next)) } catch { /* ignore */ }
+    return next
+  })
   const [editing, setEditing] = useState<{ coin: string; text: string } | null>(null)
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick(n => n + 1), 30_000); return () => clearInterval(t) }, [])   // balances grow, timers count down
@@ -30,75 +43,85 @@ export function WithdrawalTimer({ rows, prices }: { rows: TimerRow[]; prices: Re
     try { localStorage.setItem(LS_BALANCES, JSON.stringify(next)) } catch { /* ignore */ }
     return next
   })
-  const list = rows.filter(r => r.minWithdraw != null)
+  // a goal can be set for any coin you earn; the withdrawal timer only for coins with a minimum
+  const list = goal ? rows.filter(r => r.perDay > 0 || targets[r.currency]) : rows.filter(r => r.minWithdraw != null)
+
+  const inputCls = 'w-full h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none placeholder:text-slate-600'
 
   return (
-    // a tab of the Earnings Calculator's results card
-    <div>
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-slate-700/50 text-xs font-medium text-slate-400 uppercase tracking-wide">
-              <th className="text-left py-2.5 px-4">Currency</th>
-              <th className="text-left py-2.5 px-4">Balance</th>
-              <th className="text-left py-2.5 px-4 w-[30%]">To minimum</th>
-              <th className="text-right py-2.5 px-4">Withdraw in</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map(r => {
-              const cfg = CURRENCY_CONFIG[r.currency]
-              const s = saved[r.currency]
-              const typed = s ? num(s.v) : 0
-              // balance now = what was typed + earnings since then
-              const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
-              const min = r.minWithdraw!
-              const left = Math.max(0, min - have)
-              const pct = Math.min(100, (have / min) * 100)
-              const days = left > 0 && r.perDay > 0 ? left / r.perDay : null
-              const shown = editing?.coin === r.currency ? editing.text : s ? (have > typed ? formatCrypto(have, r.currency) : s.v) : ''
-              const price = cfg.inGame ? 0 : prices[r.currency] ?? 0
-              return (
-                <tr key={r.currency} className="border-b border-slate-700/30 last:border-0 hover:bg-slate-800/30">
-                  <td className="py-2.5 px-4">
-                    <div className="flex items-center gap-2.5">
-                      <img src={RC.currencyIcon(r.currency)} alt="" className="h-5 w-5" onError={e => { e.currentTarget.style.display = 'none' }} />
-                      <span className="text-sm font-medium text-white">{cfg.symbol}</span>
-                    </div>
-                  </td>
-                  <td className="py-2 px-4">
-                    <input value={shown} inputMode="decimal" placeholder="0"
-                      title={have > typed ? 'Your balance with your earnings since you typed it' : undefined}
-                      onFocus={() => setEditing({ coin: r.currency, text: shown })} onBlur={() => setEditing(null)}
-                      onChange={e => { setEditing({ coin: r.currency, text: e.target.value }); setBalance(r.currency, e.target.value) }}
-                      className="w-36 h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none focus:border-sky-500 placeholder:text-slate-600" />
-                    {have > 0 && price > 0 && <p className="text-[11px] text-slate-500 mt-0.5">≈ {formatUSD(have * price)}</p>}
-                  </td>
-                  <td className="py-2.5 px-4">
-                    <div className="flex items-baseline justify-between text-[11px] mb-1 gap-2">
-                      <span className="text-slate-400 font-mono">{left > 0 ? `${formatCrypto(left, r.currency)} left` : `min ${min} ${cfg.symbol}`}</span>
-                      <span className="text-white font-semibold">{pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                      <div className={`h-full rounded-full ${left <= 0 ? 'bg-green-400' : 'bg-gradient-to-r from-sky-500 to-cyan-300'}`} style={{ width: `${pct}%` }} />
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-4 text-right">
-                    {left <= 0
-                      ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-400"><Check className="h-4 w-4" />Ready</span>
-                      : days != null
-                        ? <div title={`around ${new Date(Date.now() + days * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}>
-                            <p className="text-sm font-mono text-slate-200">{formatEta(days)}</p>
-                            <p className="text-xs text-slate-500">{etaDate(days)}</p>
-                          </div>
-                        : <span className="text-sm text-slate-600">—</span>}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+    // a tab of the Earnings Calculator's results card: one card per coin
+    <div className="grid gap-3 p-3 sm:p-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+      {list.map(r => {
+        const cfg = CURRENCY_CONFIG[r.currency]
+        const s = saved[r.currency]
+        const typed = s ? num(s.v) : 0
+        // balance now = what was typed + earnings since then
+        const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
+        const target = goal ? num(targets[r.currency] ?? '') : 0
+        const min = goal ? target : r.minWithdraw!
+        const left = Math.max(0, min - have)
+        const pct = min > 0 ? Math.min(100, (have / min) * 100) : 0
+        const days = left > 0 && r.perDay > 0 ? left / r.perDay : null
+        const shown = editing?.coin === r.currency ? editing.text : s ? (have > typed ? formatCrypto(have, r.currency) : s.v) : ''
+        const price = cfg.inGame ? 0 : prices[r.currency] ?? 0
+        return (
+          <div key={r.currency} className={`rounded-xl border p-3 flex flex-col gap-2.5 ${left <= 0 && min > 0 ? 'border-green-500/40 bg-green-500/5' : 'border-slate-700/60 bg-slate-800/30'}`}>
+            {/* coin + time left */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <img src={RC.currencyIcon(r.currency)} alt="" className="h-5 w-5" onError={e => { e.currentTarget.style.display = 'none' }} />
+                <span className="text-sm font-semibold text-white" title={cfg.label}>{cfg.symbol}</span>
+              </div>
+              <div className="text-right leading-tight">
+                {goal && !min
+                  ? <span className="text-xs text-slate-600">no target</span>
+                  : left <= 0
+                  ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-400"><Check className="h-4 w-4" />{goal ? 'Reached' : 'Ready'}</span>
+                  : days != null
+                    ? <div title={`around ${new Date(Date.now() + days * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}>
+                        <p className="text-sm font-mono font-semibold text-slate-100">{formatEta(days)}</p>
+                        <p className="text-[10px] text-slate-500">{etaDate(days)}</p>
+                      </div>
+                    : <span className="text-sm text-slate-600">—</span>}
+              </div>
+            </div>
+
+            {/* balance (and target) */}
+            <div className={goal ? 'grid grid-cols-2 gap-2' : ''}>
+              <label className="block">
+                <span className="text-[10px] uppercase tracking-wide text-slate-500">Balance</span>
+                <input value={shown} inputMode="decimal" placeholder="0"
+                  title={have > typed ? 'Your balance with your earnings since you typed it' : undefined}
+                  onFocus={() => setEditing({ coin: r.currency, text: shown })} onBlur={() => setEditing(null)}
+                  onChange={e => { setEditing({ coin: r.currency, text: e.target.value }); setBalance(r.currency, e.target.value) }}
+                  className={`${inputCls} focus:border-sky-500`} />
+                {have > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(have * price)}</span>}
+              </label>
+              {goal && (
+                <label className="block">
+                  <span className="text-[10px] uppercase tracking-wide text-slate-500">Target</span>
+                  <input value={targets[r.currency] ?? ''} inputMode="decimal" placeholder="0" aria-label={`${cfg.symbol} target`}
+                    onChange={e => setTarget(r.currency, e.target.value)}
+                    className={`${inputCls} focus:border-fuchsia-400`} />
+                  {target > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(target * price)}</span>}
+                </label>
+              )}
+            </div>
+
+            {/* progress */}
+            <div className="mt-auto">
+              <div className="flex items-baseline justify-between text-[11px] mb-1 gap-2">
+                <span className="text-slate-400 font-mono truncate">{goal && !min ? 'type a target' : left > 0 ? `${formatCrypto(left, r.currency)} left` : `${goal ? 'target' : 'min'} ${min} ${cfg.symbol}${price > 0 ? ` · ≈ ${formatUSD(min * price)}` : ''}`}</span>
+                <span className="text-white font-semibold">{pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%</span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div className={`h-full rounded-full ${left <= 0 ? 'bg-green-400' : 'bg-gradient-to-r from-sky-500 to-cyan-300'}`} style={{ width: `${pct}%` }} />
+              </div>
+              {!goal && left > 0 && <p className="text-[10px] text-slate-500 mt-1">min {min} {cfg.symbol}{price > 0 && <> · ≈ {formatUSD(min * price)}</>}</p>}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }

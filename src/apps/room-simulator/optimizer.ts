@@ -1200,6 +1200,11 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
   // suffix sums for an optimistic bound on remaining raw power
   const suffix = new Array(models.length + 1).fill(0)
   for (let i = models.length - 1; i >= 0; i--) suffix[i] = suffix[i + 1] + models[i].power * models[i].copies.length
+  // the most power per cell among the miners still to decide: free cells can't hold more than that each
+  const maxDen = new Array(models.length + 1).fill(0)
+  for (let i = models.length - 1; i >= 0; i--) maxDen[i] = Math.max(maxDen[i + 1], models[i].power / Math.max(1, models[i].cells))
+  // every placed miner sits on a shelf with at least the lowest rack bonus
+  const minShelf = shelves ? Math.min(...shelfBonus) : 0
 
   const counts = models.map(() => 0)
   let bestRaw = floorRaw, bestCounts: number[] | null = null, nodes = 0, aborted = false
@@ -1215,7 +1220,11 @@ function exactCapped(racks: RoomRack[], miners: OwnedMiner[], cap: number, floor
   const dfs = (i: number, raw: number, bp: number, units2: number, ones: number) => {
     if (aborted) return
     if (++nodes > nodeBudget || ((nodes & 1023) === 0 && now() > stopAt)) { aborted = true; return }
-    if (raw + suffix[i] <= bestRaw + 1e-6) return            // cannot beat the best
+    // optimistic bound on the raw power this branch can still reach: what's left in total, what fits the free
+    // cells, and what the league limit allows (BP only grows, and every miner gets at least the lowest rack bonus)
+    const freeCells = shelves * 2 - units2 * 2 - ones
+    const ub = Math.min(raw + suffix[i], raw + freeCells * maxDen[i], cap / (1 + (bp + minShelf) / 100))
+    if (ub <= bestRaw + 1e-6) return                          // cannot beat the best
     if (i === models.length) { leaf(raw, bp); return }
     const m = models[i]
     const max = m.copies.length
@@ -1358,9 +1367,11 @@ function improveSets(start: Layout, racks: RoomRack[], all: OwnedMiner[], capGh:
   const copy = (l: Layout) => new Map(l.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
   const cells = (row: OwnedMiner[]) => row.reduce((s, x) => s + Math.min(2, x.cells), 0)
   const value = (x: OwnedMiner) => goal === 'bonus' ? x.bonus * 1e15 + x.power : goal === 'raw' ? x.power : x.power + x.bonus * 1e6
-  // raw power: the player asked for sets anyway, so more set bonus wins, then the most raw power
-  const setsFirst = (a: Layout, b: Layout) => a.setPercent > b.setPercent + 1e-9
-    || (Math.abs(a.setPercent - b.setPercent) <= 1e-9 && (a.setPower > b.setPower + EPS || (Math.abs(a.setPower - b.setPower) <= EPS && a.rawPower > b.rawPower + EPS)))
+  // raw power: the most raw power still wins (that's what the goal asks for); sets only decide between
+  // layouts with the same raw power, e.g. moving set miners onto their set's racks costs nothing
+  const setsFirst = (a: Layout, b: Layout) => a.rawPower > b.rawPower + EPS
+    || (Math.abs(a.rawPower - b.rawPower) <= EPS && (a.setPercent > b.setPercent + 1e-9
+      || (Math.abs(a.setPercent - b.setPercent) <= 1e-9 && a.setPower > b.setPower + EPS)))
   const ok = (l: Layout, than: Layout) => l.totalPower <= capGh + EPS && (goal === 'raw' ? setsFirst(l, than) : goalBetter(goal, scoreOf(l), scoreOf(than)))
   let cur = start
   for (let pass = 0; pass < 3; pass++) {

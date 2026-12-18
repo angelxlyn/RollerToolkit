@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown, Repeat2 } from 'lucide-react'
+import { NumberStepper } from '../../../components/NumberStepper'
+import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown, Repeat2, Minus, Plus } from 'lucide-react'
 import { formatHashrate, RC } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
@@ -75,6 +76,8 @@ export default function ProgressionDetail({ event }: DetailProps) {
   const maxRlt = data.maxMultiplier && perRlt ? Math.ceil((data.maxMultiplier - 1) / perRlt) : null
   const exchanged = Math.min(num(plan.exchanged), maxRlt ?? Infinity)
   const mult = multiplierFor(data.multipliers, exchanged, data.maxMultiplier)
+  // − / + on the RLT exchanged moves by the smallest RLT amount a multiplier counts in
+  const rltStep = Math.min(...data.multipliers.map(m => m.amount).filter(x => x > 0), Infinity) === Infinity ? 1 : Math.min(...data.multipliers.map(m => m.amount).filter(x => x > 0))
 
   // RLT cases: opening one spends its price in RLT, which the "Spend RLT" task turns into points
   const spendTask = data.tasks.find(t => /spend|marketplace/i.test(t.type + ' ' + t.title) && /rlt/i.test(t.type + ' ' + t.title) && !/\$|usd|crypto/i.test(t.title))
@@ -96,18 +99,13 @@ export default function ProgressionDetail({ event }: DetailProps) {
         <Card icon={<Target className="h-4 w-4 text-sky-300" />} title="Your progress">
           <div className="grid grid-cols-2 gap-2">
             <Field label="Current level">
-              <select className={inputCls} value={level} onChange={e => set('level', e.target.value)}>
-                {Array.from({ length: maxLevel + 1 }, (_, i) => <option key={i} value={i}>{i}</option>)}
-              </select>
+              <NumberStepper value={level} min={0} max={maxLevel} onChange={v => set('level', String(v))} size="lg" fill label="Current level" />
             </Field>
             <Field label="Current points">
               <input className={inputCls} inputMode="numeric" value={plan.pts} onChange={e => set('pts', e.target.value)} placeholder="0" disabled={!nextRow} />
             </Field>
             <Field label="Target level">
-              <select className={inputCls} value={target.level} onChange={e => set('target', e.target.value)}>
-                {rows.filter(r => r.level > reached).map(r => <option key={r.level} value={r.level}>{r.level}</option>)}
-                {reached >= maxLevel && <option value={maxLevel}>{maxLevel}</option>}
-              </select>
+              <NumberStepper value={target.level} min={Math.min(maxLevel, reached + 1)} max={maxLevel} onChange={v => set('target', String(v))} size="lg" fill label="Target level" />
             </Field>
             <Field label="Points needed">
               <p className="h-9 grid items-center rounded-lg bg-white/5 px-2.5 text-sm font-bold text-sky-200 tabular-nums">{need ? fmt(need) : 'Reached ✓'}</p>
@@ -140,8 +138,7 @@ export default function ProgressionDetail({ event }: DetailProps) {
           aside={data.multipliers.map(m => `x${fmt(m.perUnit)} for each ${fmt(m.amount)} RLT${m.ttlHours ? ` · lasts ${fmt(m.ttlHours)}h` : ''}`).join(' · ')}>
           <div className="grid grid-cols-2 gap-2">
             <Field label="RLT exchanged">
-              <AmountPicker value={plan.exchanged} max={maxRlt ?? 1000} step={Math.min(...data.multipliers.map(m => m.amount).filter(x => x > 0), Infinity) === Infinity ? 1 : Math.min(...data.multipliers.map(m => m.amount).filter(x => x > 0))}
-                multOf={v => multiplierFor(data.multipliers, v, data.maxMultiplier)} onChange={v => set('exchanged', v)} />
+              <NumberStepper value={exchanged} min={0} max={maxRlt ?? 1000} step={rltStep} onChange={v => set('exchanged', String(v))} size="lg" fill label="RLT exchanged" />
             </Field>
             <Field label="Multiplier">
               <p className="h-9 grid items-center rounded-lg bg-white/5 px-2.5 text-sm font-bold text-amber-200 tabular-nums">×{fmt(mult)}</p>
@@ -281,51 +278,6 @@ function RewardPic({ r }: { r: EventReward }) {
         : r.box ? <Package className="h-7 w-7 text-amber-300" /> : <Gift className="h-7 w-7 text-amber-300" />}
       {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
     </span>
-  )
-}
-
-/** RLT exchanged: type any amount up to the max, or pick from every amount (each with the multiplier it gives) */
-function AmountPicker({ value, max, step, multOf, onChange }: { value: string; max: number; step: number; multOf: (v: number) => number; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const list = useRef<HTMLUListElement>(null)
-  const cur = num(value)
-  const amounts = Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => Math.round(i * step * 100) / 100)
-  useEffect(() => {
-    if (!open) return
-    // scroll the list to the current amount; close on a click outside
-    const ul = list.current, li = ul?.querySelector<HTMLElement>('[data-on="1"]')
-    if (ul && li) ul.scrollTop = li.offsetTop - ul.clientHeight / 2 + li.offsetHeight / 2   // only the list scrolls, not the page
-    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', off)
-    return () => document.removeEventListener('mousedown', off)
-  }, [open])
-  return (
-    <div ref={box} className="relative">
-      <input className={`${inputCls} pr-8`} inputMode="decimal" value={value} placeholder="0" onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-        onChange={e => { const v = e.target.value; onChange(num(v) > max ? String(max) : v) }}
-        onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') setOpen(false) }} />
-      <button type="button" tabIndex={-1} onClick={() => setOpen(o => !o)} aria-label="Pick an amount"
-        className="absolute right-1 top-1 bottom-1 px-1.5 rounded text-slate-400 hover:text-white">
-        <ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <ul ref={list} className="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-tint-140f20 py-1 shadow-xl shadow-black/50">
-          {amounts.map(v => {
-            const on = v === cur
-            return (
-              <li key={v}>
-                <button type="button" data-on={on ? '1' : '0'} onClick={() => { onChange(String(v)); setOpen(false) }}
-                  className={`w-full flex items-center px-2.5 py-1 text-xs tabular-nums ${on ? 'bg-purple-600/40 text-white' : 'text-slate-200 hover:bg-white/5'}`}>
-                  <span>{fmt(v)} RLT</span>
-                  <span className="ml-auto font-semibold text-amber-200">×{fmt(multOf(v))}</span>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
   )
 }
 

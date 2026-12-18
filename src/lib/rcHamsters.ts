@@ -38,6 +38,8 @@ export interface BuilderLevelValue { level: number; value: number }
 export interface BuilderEffect {
   code: string
   value: number
+  /** % chance it happens, when not always (Lucky Haul: 10% chance of loot +400%, i.e. ×5) */
+  probability?: number
   type?: 'buff' | 'debuff'
   title?: string
   levelValues?: BuilderLevelValue[]
@@ -46,6 +48,7 @@ export interface BuilderEffect {
 export interface BuilderOption {
   code: string
   value: number
+  probability?: number
   level?: number
   allowedItems?: string[]
   title?: string
@@ -229,6 +232,7 @@ const builderGroupsOf = (o: Obj): BuilderSlot[] => {
             ...(effectTitle ? { title: effectTitle } : {}),
             ...(effectValues.length ? { levelValues: effectValues } : {}),
             ...(Array.isArray(effect.allowed_items) ? { allowedItems: effect.allowed_items.map(String) } : {}),
+            ...(n(effect.probability) != null && n(effect.probability)! < 100 ? { probability: n(effect.probability)! } : {}),
           }
         }) : [{
           code,
@@ -237,6 +241,7 @@ const builderGroupsOf = (o: Obj): BuilderSlot[] => {
           ...(title ? { title } : {}),
           ...(values.length ? { levelValues: values } : {}),
           ...(Array.isArray(ability.allowed_items) ? { allowedItems: ability.allowed_items.map(String) } : {}),
+          ...(n(ability.probability) != null && n(ability.probability)! < 100 ? { probability: n(ability.probability)! } : {}),
         }]
         const primary = effects[0]
         return {
@@ -260,6 +265,7 @@ export function builderEffects(option: BuilderOption): BuilderEffect[] {
     ...(option.title ? { title: option.title } : {}),
     ...(option.levelValues?.length ? { levelValues: option.levelValues } : {}),
     ...(option.allowedItems?.length ? { allowedItems: option.allowedItems } : {}),
+    ...(option.probability != null ? { probability: option.probability } : {}),
   }]
 }
 
@@ -315,7 +321,7 @@ export const autoGen = (s: Pick<Hamster, 'ultimates' | 'builder'>): 1 | 2 | 3 =>
 
 /** What one paste (any mix of the four responses) contains. */
 export interface HamsterPaste {
-  hamsters: Partial<Hamster>[]   // with id or slug
+  hamsters: (Partial<Hamster> & { baseFromSale?: boolean })[]   // with id or slug; baseFromSale: RollerCoin's own starting stats
   sets: PetSet[]
   expeditions: Expedition[]
   mine: (MyHamster & { slug: string | null })[]
@@ -390,7 +396,7 @@ export function parseHamsterPaste(textIn: string): HamsterPaste {
           id: String(p._id ?? p.pets_id), slug: slugOf(idle), name: text(p.title), image: idle,
           extras, lootItems: loot, ultimates: ultimatesOf(p), builder: builderOf(p), detailed: true,
           // a store hamster is sold at its starting level, so these are its base stats
-          ...(base ? { base, baseLevel: n(p.level) ?? 1 } : {}),
+          ...(base ? { base, baseLevel: n(p.level) ?? 1, baseFromSale: true } : {}),
         })
       }
       continue
@@ -443,7 +449,10 @@ export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
       detailed: cur.detailed || part.detailed,
       background: part.background ?? cur.background ?? null,
       skins: part.skins?.length ? part.skins : cur.skins ?? [],
-      ...(part.base && !cur.baseManual ? { base: part.base, baseLevel: part.baseLevel ?? cur.baseLevel } : {}),
+      // a store offer's stats are RollerCoin's own starting stats: they replace what's saved, typed-in values too
+      ...(part.base && (!cur.baseManual || part.baseFromSale)
+        ? { base: part.base, baseLevel: part.baseLevel ?? cur.baseLevel, ...(part.baseFromSale ? { baseManual: false } : {}) }
+        : {}),
     }
     if (!next.genManual) next.gen = next.detailed ? autoGen(next) : null
     hamsters[id] = next
@@ -515,7 +524,22 @@ export const BONUS_LABEL: Record<string, string> = {
   buyback_discount: 'Buyback discount', negative_buyback_discount: 'Buyback discount', base_xp_share_percent: 'XP share', rapid_lvl_up: 'Rapid level up',
   overtime_duty_percent: 'Overtime duty', remote_bonus: 'Remote bonus', remote_power: 'Remote power', rlt_chest: 'RLT chest',
   season_xp_chest: 'Season XP chest', keep_it_going: 'Keep it going', rest_speed_up_chest: 'Rest speed-up chest', rest_relay: 'Rest relay', set_influencer: 'Set influencer',
+  lucky_haul: 'Lucky Haul', charge_relay: 'Charge relay', rlt_walk: 'RLT walk', speed_up_walk: 'Speed-up walk', local_expert: 'Local expert',
 }
+/**
+ * Abilities that give an amount per hour (RollerCoin's "5 mins/hour", "0.15 RLT/h", "0.5 Speed Up/h"):
+ * the relays are saved in seconds (300 = 5 min), the walks as the amount itself
+ */
+export const PER_HOUR: Record<string, (v: number) => string> = {
+  rest_relay: v => `${+(v / 60).toFixed(1)} min/hour`,
+  charge_relay: v => `${+(v / 60).toFixed(1)} min/hour`,
+  rlt_walk: v => `${+v.toFixed(4)} RLT/h`,
+  speed_up_walk: v => `${+v.toFixed(2)} speed-up/h`,
+}
+/** Lucky Haul: its value is the extra loot in % (400 = loot ×5), with a % chance */
+export const luckyMultiplier = (value: number) => +(1 + Math.abs(value) / 100).toFixed(2)
+/** what it adds on average: 10% chance of ×5 = +40% loot */
+export const luckyAverage = (value: number, probability = 100) => +(Math.abs(value) * probability / 100).toFixed(2)
 /** the sign RollerCoin shows for a bonus: shorter times and the buyback price go down for a buff, up for a debuff */
 export function bonusSign(code: string): 1 | -1 {
   const neg = code.startsWith('negative_')
@@ -524,8 +548,10 @@ export function bonusSign(code: string): 1 | -1 {
   return (neg !== lowers) ? -1 : 1
 }
 /** how a bonus reads: "+10%", "−25%" (time/relax bonuses shorten), flat ones without % */
-export function bonusText(code: string, value: number): string {
+export function bonusText(code: string, value: number, probability?: number): string {
   const base = code.replace(/^negative_/, '')
+  if (base === 'lucky_haul') return `Lucky Haul ${probability ?? 100}% chance: loot ×${luckyMultiplier(value)}`
+  if (PER_HOUR[base]) return `${BONUS_LABEL[base] ?? base} ${PER_HOUR[base](Math.abs(value))}`
   const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
   // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
   return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ')} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
@@ -533,6 +559,7 @@ export function bonusText(code: string, value: number): string {
 export const ULT_LABEL: Record<string, string> = {
   sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',
   high_risk_high_reward: 'High Risk High Reward', boost_mode: 'Boost Mode (all stats 150)',
+  ultimate_rest_skipper: 'Rest Skipper',
 }
 
 /** the hamster's scene picture (RollerCoin keeps one per hamster folder) */

@@ -1,50 +1,81 @@
-import { Clock, Flame, Gauge, Gift, Timer } from 'lucide-react'
+import { Clock, Flame, Gauge, Gift, Timer, Trophy } from 'lucide-react'
+import { RC, formatHashrate } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
+import { RarityCorner } from '../../../components/RarityIcon'
+import type { EventReward } from '../../../lib/rcEvents'
 import type { BurningData } from '../../../lib/rcBurning'
 import type { DetailProps } from '../eventTypes'
 
 const duration = (ms: number) => ms >= 3600000 ? `${ms / 3600000}h` : ms >= 60000 ? `${Math.round(ms / 60000)}m` : `${Math.round(ms / 1000)}s`
+/** RLT comes in millionths (1,000,000 = 1 RLT); other currencies as they are */
+const speedupText = (sp: { amount: number; currency: string }) => {
+  const amount = /^rlt$/i.test(sp.currency) ? sp.amount / 1e6 : sp.amount
+  return `${amount.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${sp.currency}`
+}
 const titleCase = (value: string) => value.replace(/[_-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+
+const RARITY_BY_LEVEL = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal']
+const pct = (x: number) => `${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
+
+/** a level's reward picture, the miner's rarity on its corner */
+function LevelReward({ r }: { r: EventReward }) {
+  const file = r.miner ? r.miner.filename || r.itemId : null
+  if (!file) return <Gift className="h-6 w-6 text-orange-300" />
+  return (
+    <span className="relative inline-block">
+      <img src={RC.minerImage(file)} alt="" loading="lazy" className="h-10 max-w-[96px] object-contain" style={{ imageRendering: 'pixelated' }} />
+      {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
+    </span>
+  )
+}
+/** 15,000 → 15K, 2,170,000 → 2.17M (twelve levels share one row) */
+const short = (x: number) => x.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 })
 
 export default function BurningDetail({ event }: DetailProps) {
   const data = event.data as BurningData | null
   if (!data) return <p className="text-sm text-slate-400">The Burning event details aren't added yet.</p>
+  const levels = data.progress?.levels ?? []
+  // the event's own points icon (its reward coin), else a flame
+  const icon = (data as BurningData & { rewardIcon?: string | null }).rewardIcon ?? data.files?.rewardIcon ?? null
+  const PointsIcon = ({ cls }: { cls: string }) => icon ? <img src={rcImg(icon)} alt="" className={`${cls} object-contain`} /> : <Flame className={`${cls} text-orange-300`} />
 
   return (
     <div className="space-y-4">
-      {data.files.background && (
-        <div className="overflow-hidden rounded-xl border border-orange-500/20 bg-cover bg-center min-h-36" style={{ backgroundImage: `linear-gradient(90deg, rgba(15,11,23,.92), rgba(15,11,23,.45)), url("${data.files.background}")` }}>
-          <div className="p-4 max-w-xl">
-            {data.description && <p className="text-sm text-slate-100" dangerouslySetInnerHTML={{ __html: data.description }} />}
+
+
+
+      {/* the progress levels, as a track like the Puzzle event's: points to reach each level, its reward under it */}
+      {levels.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-slate-700 bg-tint-1d1730 p-3">
+          <div className="relative grid min-w-[760px] gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))` }}>
+            {/* the line from the start icon to the last reward, through the boxes */}
+            <div className="absolute left-4 right-4 top-[58px] h-1.5 rounded-full bg-slate-600/70" />
+            <div className="relative flex flex-col items-center pt-[46px]"><PointsIcon cls="h-7 w-7" /></div>
+            {levels.map(l => {
+              const r = l.rewards[0]
+              return (
+                <div key={l.level} className="relative flex min-w-0 justify-end">
+                  <div className="flex w-full min-w-0 max-w-[120px] flex-col items-center gap-1 text-center">
+                    <span className="inline-flex h-5 items-center gap-1 text-xs tabular-nums text-slate-300" title={`Level ${l.level}: ${l.xp.toLocaleString()} points`}>
+                      <PointsIcon cls="h-4 w-4" />{short(l.xp)}
+                    </span>
+                    <span title={`Level ${l.level}`} className="grid h-[68px] w-full max-w-[120px] place-items-center rounded-lg border border-slate-600 bg-tint-2b2541">
+                      {r ? <LevelReward r={r} /> : null}
+                    </span>
+                    {r && (
+                      <span className="line-clamp-2 text-[11px] leading-tight text-slate-200">
+                        {r.miner ? r.miner.name : r.label}
+                        {r.miner && <span className="block text-[10px] tabular-nums text-slate-400">{formatHashrate(r.miner.power)} | <span className="text-cyan-300">{pct(r.miner.bonus)}</span></span>}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-700 bg-black/20 p-3"><p className="flex items-center gap-2 text-xs text-slate-400"><Timer className="h-3.5 w-3.5 text-orange-300" />Processing time</p><p className="mt-1 font-bold text-white">{data.processingTimeMs ? duration(data.processingTimeMs) : '—'}</p></div>
-        <div className="rounded-xl border border-slate-700 bg-black/20 p-3"><p className="flex items-center gap-2 text-xs text-slate-400"><Gauge className="h-3.5 w-3.5 text-orange-300" />Burn slots</p><p className="mt-1 font-bold text-white">{data.slots ?? '—'}</p></div>
-        <div className="rounded-xl border border-slate-700 bg-black/20 p-3"><p className="flex items-center gap-2 text-xs text-slate-400"><Gift className="h-3.5 w-3.5 text-orange-300" />Reward currency</p><p className="mt-1 font-bold text-white">{data.rewardCurrency ?? '—'}</p></div>
-        <div className="rounded-xl border border-slate-700 bg-black/20 p-3"><p className="flex items-center gap-2 text-xs text-slate-400"><Clock className="h-3.5 w-3.5 text-orange-300" />Sale type</p><p className="mt-1 font-bold text-white">{data.instantSale ? 'Instant' : 'Standard'}</p></div>
-      </div>
-
-      {data.speedup && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-sm text-amber-100">
-          <Flame className="h-4 w-4 text-orange-400" />Speed up: {data.speedup.amount.toLocaleString()} {data.speedup.currency} per hour
-        </div>
-      )}
-
-      {data.groupLimits.length > 0 && (
-        <div className="rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
-          <h4 className="mb-3 font-semibold text-white">Item groups</h4>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {data.groupLimits.map(g => (
-              <div key={g.itemType} className="flex items-center justify-between gap-3 rounded-lg bg-black/20 px-3 py-2 text-sm">
-                <span className="text-slate-300">{titleCase(g.itemType)}</span>
-                <span className="font-bold text-white tabular-nums">{g.pointsLimitCount ? g.pointsLimitCount.toLocaleString() : 'Unlimited'}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

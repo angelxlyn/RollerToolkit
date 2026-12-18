@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/utils'
 import common from '../assets/rarities/common.png'
 import uncommon from '../assets/rarities/uncommon.png'
@@ -32,13 +32,68 @@ export function RarityIcon({ rarity, size = 16, className }: { rarity: string; s
   )
 }
 
+/** where a picture's art starts (its first non-transparent column and row), per picture; only for pictures
+ *  from this site (our image proxy), since others can't be read */
+const ART = new Map<string, { x: number; y: number } | null>()
+function artBox(img: HTMLImageElement): { x: number; y: number } | null {
+  const src = img.currentSrc || img.src
+  if (ART.has(src)) return ART.get(src)!
+  let box: { x: number; y: number } | null = null
+  try {
+    if (new URL(src, location.href).origin === location.origin) {
+      const w = img.naturalWidth, h = img.naturalHeight
+      const c = document.createElement('canvas'); c.width = w; c.height = h
+      const g = c.getContext('2d', { willReadFrequently: true })
+      if (g) {
+        g.drawImage(img, 0, 0)
+        const d = g.getImageData(0, 0, w, h).data
+        let minX = w, minY = h
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 16) { if (x < minX) minX = x; if (y < minY) minY = y }
+        if (minX < w) box = { x: minX, y: minY }
+      }
+    }
+  } catch { /* a picture we can't read: use its box */ }
+  ART.set(src, box)
+  return box
+}
+
 /**
- * The rarity badge on a miner picture: always on the miner's top-left corner, the same way everywhere on the
- * site. Put it inside the picture's wrapper (which needs `relative`).
+ * The rarity badge on a miner picture, like RollerCoin's: on the picture's own top-left corner, overlapping it a
+ * little, the same way everywhere on the site. Put it right after the miner's <img>, inside a positioned box.
+ * Pictures are often letterboxed (object-contain in a wider or taller box), so the badge finds where the picture is
+ * actually drawn and sits on that corner, not on the box's.
  */
 export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: number }) {
+  const ref = useRef<HTMLSpanElement | null>(null)
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  useEffect(() => {
+    const badge = ref.current
+    const img = badge?.previousElementSibling
+    if (!(img instanceof HTMLImageElement)) return
+    const place = () => {
+      const cw = img.clientWidth, ch = img.clientHeight, nw = img.naturalWidth, nh = img.naturalHeight
+      if (!cw || !ch) return
+      let w = cw, h = ch
+      if (nw && nh && getComputedStyle(img).objectFit === 'contain') { const k = Math.min(cw / nw, ch / nh); w = nw * k; h = nh * k }
+      // where the miner itself starts: pictures often have empty space around the art
+      const art = nw && nh ? artBox(img) : null
+      const kx = nw ? w / nw : 1, ky = nh ? h / nh : 1
+      // on the art's top-left corner, mostly outside it: only the badge's bottom-right overlaps the miner
+      // (as on RollerCoin)
+      const bw = badge?.offsetWidth || size * 1.4, bh = badge?.offsetHeight || size
+      setAt({
+        left: img.offsetLeft + (cw - w) / 2 + (art ? art.x * kx : 0) - bw * 0.6,
+        top: img.offsetTop + (ch - h) / 2 + (art ? art.y * ky : 0) - bh * 0.6,
+      })
+    }
+    place()
+    img.addEventListener('load', place)
+    const ro = new ResizeObserver(place); ro.observe(img)
+    return () => { img.removeEventListener('load', place); ro.disconnect() }
+  }, [])
   return (
-    <span className="pointer-events-none absolute -left-1 -top-1 z-10 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+    <span ref={ref} className={cn('pointer-events-none absolute z-10 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]', !at && 'left-0 top-0')}
+      style={at ?? undefined}>
       <RarityIcon rarity={rarity} size={size} />
     </span>
   )
