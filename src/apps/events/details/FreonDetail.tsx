@@ -26,7 +26,7 @@ export default function FreonDetail({ event }: DetailProps) {
     return <p className="text-sm text-slate-400">The details for this Freon event aren't added yet.</p>
   }
   return (
-    <div className="space-y-4 rounded-xl p-3" style={FREON_BACKGROUND ? { backgroundImage: `url(${FREON_BACKGROUND})`, backgroundSize: '192px', imageRendering: 'pixelated' } : undefined}>
+    <div className="space-y-4 rounded-xl p-3" style={FREON_BACKGROUND ? { backgroundImage: `url("${FREON_BACKGROUND}")`, backgroundSize: '192px', imageRendering: 'pixelated' } : undefined}>
       {/* the cooling system: each level holds more freon */}
       {ev.levels.length > 0 && (
         <section className="space-y-2">

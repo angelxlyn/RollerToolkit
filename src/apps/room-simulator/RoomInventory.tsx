@@ -114,6 +114,16 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   // '' any · 'in' part of a set · 'out' not in a set · or one set's name
   const [setF, setSetF] = useState('')
   const inSet = (name: string | null | undefined) => !setF || (setF === 'in' ? !!name : setF === 'out' ? !name : name === setF)
+  // sellable on the marketplace (from the miner and rack databases); ticking both is the same as neither
+  const [sell, setSell] = useState<Set<'yes' | 'no'>>(new Set())
+  const norm = (n: string) => n.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const minerSellable = useMemo(() => new Map(dbMiners.map(d => [norm(d.name), d.sellable])), [dbMiners]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rackSellable = useMemo(() => {
+    const m = new Map<string, boolean | null | undefined>()
+    for (const d of dbRacks) { m.set(norm(d.name), d.sellable); if (d.id) m.set(d.id, d.sellable) }
+    return m
+  }, [dbRacks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const inSell = (v: boolean | null | undefined) => sell.size !== 1 || (sell.has('yes') ? v === true : v === false)
   const [page, setPage] = useState(0)
   // how many cards fit in one row
   const rowRef = useRef<HTMLDivElement>(null)
@@ -131,7 +141,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const pMin = num(powerMin), pMax = num(powerMax), bMin = num(bonusMin), bMax = num(bonusMax)
   const inPower = (gh: number) => (pMin == null || gh >= pMin * unit) && (pMax == null || gh <= pMax * unit)
   const inBonus = (b: number) => (bMin == null || b >= bMin) && (bMax == null || b <= bMax)
-  const anyFilter = !!setF || cells.size > 0 || (tab === 'miners' && rars.size > 0) || pMin != null || pMax != null || bMin != null || bMax != null
+  const anyFilter = sell.size > 0 || !!setF || cells.size > 0 || (tab === 'miners' && rars.size > 0) || pMin != null || pMax != null || bMin != null || bMax != null
   const order = <T,>(list: T[], power: (x: T) => number, bonus: (x: T) => number) => {
     if (sort === 'newest') return list
     if (sort === 'oldest') return [...list].reverse()
@@ -141,19 +151,20 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
 
   // my items
   const miners = useMemo(() => order(myMiners.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(Math.min(2, g.first.cells)))
-    && inPower(g.first.power) && inBonus(g.first.bonus) && (!rars.size || (g.first.level != null && rars.has(g.first.level))) && inSet(minerSet(g.first))), g => g.first.power, g => g.first.bonus), [myMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, minerSet]) // eslint-disable-line react-hooks/exhaustive-deps
-  const racks = useMemo(() => order(myRacks.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(g.first.rows * 2)) && inBonus(g.first.bonus) && inSet(rackSet(g.first))),
-    () => 0, g => g.first.bonus), [myRacks, q, cells, bMin, bMax, sort, setF, rackSet]) // eslint-disable-line react-hooks/exhaustive-deps
+    && inPower(g.first.power) && inBonus(g.first.bonus) && (!rars.size || (g.first.level != null && rars.has(g.first.level))) && inSet(minerSet(g.first)) && inSell(minerSellable.get(norm(g.first.name)))), g => g.first.power, g => g.first.bonus), [myMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, minerSet, sell, minerSellable]) // eslint-disable-line react-hooks/exhaustive-deps
+  const racks = useMemo(() => order(myRacks.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(g.first.rows * 2)) && inBonus(g.first.bonus) && inSet(rackSet(g.first))
+    && inSell((g.first.imageId ? rackSellable.get(g.first.imageId) : undefined) ?? rackSellable.get(norm(g.first.name)))),
+    () => 0, g => g.first.bonus), [myRacks, q, cells, bMin, bMax, sort, setF, rackSet, sell, rackSellable]) // eslint-disable-line react-hooks/exhaustive-deps
   // everything in the database: a miner shows the rarities that pass the ranges
   const rarities = (d: Miner) => RARITY_KEYS.map((k, i) => [k, i] as const).filter(([k, i]) => d[k]?.power != null && (!rars.size || rars.has(i)) && inPower(d[k]!.power!) && inBonus(d[k]!.bonus ?? 0))
   // every miner at every rarity it has, as its own card (like your inventory), so each shows its power and bonus
   const dbM = useMemo(() => !all ? [] : order(
-    dbMiners.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.cell === 1 ? 1 : 2)) && inSet(dbMinerSet(d)))
+    dbMiners.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.cell === 1 ? 1 : 2)) && inSet(dbMinerSet(d)) && inSell(d.sellable))
       // a miner's rarities newest first: Unreal (the latest merge) down to Common
       .flatMap(d => rarities(d).reverse().map(([k, lvl]) => ({ d, k, lvl, power: d[k]!.power!, bonus: d[k]!.bonus ?? 0 }))),
-    x => x.power, x => x.bonus), [all, dbMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, dbMinerSet]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dbR = useMemo(() => !all ? [] : order(dbRacks.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.slots)) && inBonus(d.bonus) && inSet(d.set)), () => 0, d => d.bonus),
-    [all, dbRacks, q, cells, bMin, bMax, sort, setF]) // eslint-disable-line react-hooks/exhaustive-deps
+    x => x.power, x => x.bonus), [all, dbMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, dbMinerSet, sell]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dbR = useMemo(() => !all ? [] : order(dbRacks.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.slots)) && inBonus(d.bonus) && inSet(d.set) && inSell(d.sellable)), () => 0, d => d.bonus),
+    [all, dbRacks, q, cells, bMin, bMax, sort, setF, sell]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const list: number = tab === 'miners' ? (all ? dbM.length : miners.length) : (all ? dbR.length : racks.length)
   const pages = Math.max(1, Math.ceil(list / perPage))
@@ -234,6 +245,13 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
             </div>
           )}
           <div className="flex flex-col gap-1.5">
+            <span className={label}>Sellable</span>
+            <div className="flex h-7 items-center gap-3.5 whitespace-nowrap">
+              <CheckPill on={sell.has('yes')} onClick={() => { setSell(s => toggled(s, 'yes')); setPage(0) }}>Sellable</CheckPill>
+              <CheckPill on={sell.has('no')} onClick={() => { setSell(s => toggled(s, 'no')); setPage(0) }}>Not sellable</CheckPill>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
             <span className={label}>Set</span>
             <select value={setF} onChange={e => { setSetF(e.target.value); setPage(0) }}
               className="h-7 max-w-[180px] rounded-md border border-slate-700 bg-[#0f0b17] px-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
@@ -251,7 +269,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
               <input type="number" min={0} step="any" value={bonusMax} onChange={e => setBonusMax(e.target.value)} placeholder="Max" className={inputCls} />
             </div>
           </div>
-          {anyFilter && <button type="button" onClick={() => { setSetF(''); setCells(new Set()); setRars(new Set()); setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('') }} className="self-end text-xs text-purple-300 hover:text-white">Clear filters</button>}
+          {anyFilter && <button type="button" onClick={() => { setSell(new Set()); setSetF(''); setCells(new Set()); setRars(new Set()); setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('') }} className="self-end text-xs text-purple-300 hover:text-white">Clear filters</button>}
         </div>
       )}
 

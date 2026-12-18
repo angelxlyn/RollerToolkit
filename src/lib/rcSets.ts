@@ -22,6 +22,7 @@ export interface SetRow {
 }
 
 import { jsonChunks } from './rcRacks'
+import { rcImg } from './rcImage'
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 
@@ -73,4 +74,4 @@ export function levelRewardText(l: Pick<SetLevel, 'bonus_power' | 'percent_power
 }
 
 /** RollerCoin's preview picture of a set, built from its id. */
-export const setPreviewUrl = (setId: string) => `https://static.rollercoin.com/static/img/storage/sets/${setId}/preview.gif`
+export const setPreviewUrl = (setId: string) => rcImg(`https://static.rollercoin.com/static/img/storage/sets/${setId}/preview.gif`)

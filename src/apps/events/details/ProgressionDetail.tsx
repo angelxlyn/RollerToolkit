@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown } from 'lucide-react'
 import { formatHashrate, RC } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
 import { RarityIcon } from '../../../components/RarityIcon'
 import { multiplierFor, levelAt, type ProgressionData, type EventReward } from '../../../lib/rcEvents'
@@ -32,12 +33,12 @@ const RARITY_BY_LEVEL = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unr
 
 /** the picture for a reward: from the response, else our icons for coins, battery, XP and power */
 function imageOf(r: EventReward): string | null {
-  if (r.image) return r.image
+  if (r.image) return rcImg(r.image)
   if (r.miner) return r.miner.filename || r.itemId ? RC.minerImage(r.miner.filename || r.itemId!) : null
-  if (r.rack && r.itemId) return `https://static.rollercoin.com/static/img/market/racks/${r.itemId}.png`
+  if (r.rack && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/racks/${r.itemId}.png`)
   if (r.type === 'mutation_component' && r.itemId) return RC.partImage(r.itemId)
-  if (r.type === 'utility_item' && r.itemId) return `https://static.rollercoin.com/static/img/market/utility_items/${r.itemId}.gif`
-  if (r.type === 'battery' && r.itemId) return `https://static.rollercoin.com/static/img/market/batteries/${r.itemId}.png`
+  if (r.type === 'utility_item' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/utility_items/${r.itemId}.gif`)
+  if (r.type === 'battery' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/batteries/${r.itemId}.png`)
   if (r.type === 'money') { const c = (r.label.split(' ').pop() ?? '').toLowerCase(); return REWARD_ICONS[c] ?? COIN_ICONS[c] ?? null }
   if (r.itemId && REWARD_ICONS[r.itemId.toLowerCase()]) return REWARD_ICONS[r.itemId.toLowerCase()]
   if (r.type === 'season_pass_xp') return REWARD_ICONS.season_xp ?? null

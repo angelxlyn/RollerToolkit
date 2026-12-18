@@ -9,7 +9,7 @@ import { Card }   from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { cn, RC } from '../../lib/utils'
 import {
-  parseRoomJson, parseInventoryText, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
+  parseRoomJson, parseInventoryText, matchToRoom, parseHashrate, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
   diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, tidyRacks, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
   freeRackSpots, setSetCatalog, minerSetOf, findDbRack, rackSetOf,
   type SetCatalog,
@@ -24,6 +24,8 @@ import type { RcUserLookup } from '../../lib/rcProfile'
 import { useLeagues } from '../../hooks/useLeagues'
 import { leagueForPower, leagueImageUrl, maxLeaguePowerGh } from '../../lib/leagues'
 import type { Miner } from '../../types'
+import { supabase } from '../../lib/supabase'
+import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
 
 const LS_ROOM = 'rollertoolkit_optimizer_room'
 const LS_INV  = 'rollertoolkit_optimizer_inventory'
@@ -623,6 +625,21 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   useEffect(() => { save('rollertoolkit_optimizer_exchange_pct', exchangePctText) }, [exchangePctText])
   useEffect(() => { save('rollertoolkit_optimizer_freon_pct', freonPctText) }, [freonPctText])
   useEffect(() => { save('rollertoolkit_optimizer_hamster_pct', hamsterPctText) }, [hamsterPctText])
+  // games power typed by hand (without a fetched room): "33.8 Ph/s"
+  const [gamesText, setGamesText] = useState(() => load('rollertoolkit_optimizer_games'))
+  useEffect(() => { save('rollertoolkit_optimizer_games', gamesText) }, [gamesText])
+  // the extra power card folds away (remembered)
+  const [extraOpen, setExtraOpen] = useState(() => load('rollertoolkit_optimizer_extra_open') !== '0')
+  useEffect(() => { save('rollertoolkit_optimizer_extra_open', extraOpen ? '1' : '0') }, [extraOpen])
+  // freon only counts while the Freon event runs (its dates as saved in admin)
+  const [freonEvent, setFreonEvent] = useState<{ start: string | null; end: string | null }[]>([])
+  useEffect(() => {
+    type Row = { type: string; start_date: string | null; end_date: string | null }
+    const keep = (rows: Row[]) => setFreonEvent(rows.filter(r => /freon/i.test(r.type)).map(r => ({ start: r.start_date, end: r.end_date })))
+    if (LOCAL_ADMIN) { keep(localRows<Row>('event_data')); return }
+    supabase.from('event_data').select('type, start_date, end_date').ilike('type', '%freon%')
+      .then(({ data }) => keep((data as Row[] | null) ?? []), () => {})
+  }, [])
   const [withSets, setWithSets] = useState(() => load('rollertoolkit_optimizer_sets') !== '0')
   const [rackFill, setRackFill] = useState<'mine' | 'plain'>(() => (load('rollertoolkit_optimizer_rack_fill') === 'plain' ? 'plain' : 'mine'))
   const [roomRacks, setRoomRacks] = useState<'keep' | 'plain'>(() => (load('rollertoolkit_optimizer_room_racks') === 'plain' ? 'plain' : 'keep'))
@@ -724,7 +741,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     }
     if (invText.trim()) {
       const r = parseInventoryText(invText, dbMiners, dbRacks, 'miners')
-      inventory = r.miners; invRacks = r.racks; warnings.push(...r.warnings)
+      // the same miner in the room and the inventory counts as one model (its bonus once), despite rounded power
+      inventory = matchToRoom(room.miners, r.miners); invRacks = r.racks; warnings.push(...r.warnings)
       if (r.miners.length === 0) warnings.push('No miners were recognised in the inventory miners text.')
     }
     if (rackText.trim()) {
@@ -850,7 +868,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // League power = room math only; total = RollerCoin's total moved by the changes
   // the player's own freon / hamster % (typed in the power panel), as fractions; empty = RollerCoin's
   const pctOf = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v) / 100)
-  const overrides = { freonPct: pctOf(freonPctText), hamsterPct: pctOf(hamsterPctText) }
+  const overrides = { freonPct: pctOf(freonPctText), hamsterPct: pctOf(hamsterPctText), games: gamesText.trim() ? parseHashrate(gamesText) : null }
   const power = powerBreakdown(layout, input.original, extra, 0, overrides)
   const basePower = powerBreakdown(input.original, input.original, extra, 0, overrides)
 
@@ -1302,8 +1320,11 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // "All power": the miners' bonus from the room itself; RollerCoin's bonus beyond that is the RLT exchange
   // bonus (worked out, can be typed); freon and hamster as typed or worked out; temporary event boosts left out
   const rcSnap = extra?.rc
-  // exchange % = RollerCoin's bonus % (without freon) minus your room's bonus %: 514.20% − 511.50% = 2.70%
-  const rcBonusPct = rcSnap && rcSnap.miners + rcSnap.games > 0 ? (rcSnap.bonus - rcSnap.freon) / (rcSnap.miners + rcSnap.games) * 100 : 0
+  // exchange % = RollerCoin's bonus % (without freon and the hamster) minus your room's bonus %: 514.20% − 511.50% = 2.70%
+  const rcBonusPct = rcSnap && rcSnap.miners + rcSnap.games > 0 ? (rcSnap.bonus - rcSnap.freon - (rcSnap.hamster ?? 0)) / (rcSnap.miners + rcSnap.games) * 100 : 0
+  // the Freon event is on now (or RollerCoin still counts freon for you)
+  const nowMs = Date.now()
+  const freonOn = freonEvent.some(e => (!e.start || new Date(e.start).getTime() <= nowMs) && (!e.end || new Date(e.end).getTime() > nowMs)) || (rcSnap?.freon ?? 0) > 0
   const exchangeFromRc = rcSnap ? Math.max(0, Math.round((rcBonusPct - input.original.bpPercent) * 100) / 100) / 100 : 0
   const exchangeTyped = pctOf(exchangePctText)
   const allOf = (p: typeof power, lay: Pick<Layout, 'bpPercent' | 'rackBonusPower' | 'setPower'>) => {
@@ -1313,15 +1334,16 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     const exchange = p.miners * exchangePct
     return {
       miners: p.miners, bonus, bonusPct: lay.bpPercent, racks, games: p.games,
-      exchange, exchangePct, exchangeFromRc, freon: p.freon, freonPct: p.freonPct, hamster: p.hamster, hamsterPct: p.hamsterPct,
-      total: p.miners + bonus + racks + p.games + exchange + p.freon + p.hamster,
+      exchange, exchangePct, exchangeFromRc, freon: freonOn ? p.freon : 0, freonPct: freonOn ? p.freonPct : 0, hamster: p.hamster, hamsterPct: p.hamsterPct,
+      total: p.miners + bonus + racks + p.games + exchange + (freonOn ? p.freon : 0) + p.hamster,
     }
   }
   const all = allOf(power, layout), allBase = allOf(basePower, input.original)
   const fmtPct = (x: number) => x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   // extra power (not for leagues): games + RLT exchange bonus + freon + hamster
   const otherOf = (a: typeof all) => a.games + a.exchange + a.freon + a.hamster
-  const otherTotal = power.rc ? otherOf(all) : 0, baseOther = power.rc ? otherOf(allBase) : 0
+  // with a fetched room from RollerCoin's numbers, else from what's typed
+  const otherTotal = otherOf(all), baseOther = otherOf(allBase)
   const topTotal = power.league + otherTotal, baseTop = basePower.league + baseOther
   const rowCls = 'flex items-start justify-between gap-2'
   const valCls = 'text-right font-mono tabular-nums leading-tight'
@@ -1419,23 +1441,42 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
     {/* extra power: not for leagues */}
 
-      {power.rc ? (
-        <Card padding="sm" className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Extra power</p>
+      {/* always there; folds away. Before a fetch it says how to fill it in */}
+      <Card padding="sm" className="space-y-2">
+        <button type="button" onClick={() => setExtraOpen(o => !o)} aria-expanded={extraOpen}
+          className="flex w-full items-center justify-between gap-2 text-left">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Extra power</span>
+          <span className="flex items-center gap-2">
+            {!extraOpen && otherTotal > 0 && <span className={cn(valCls, 'text-xs text-white')}>{formatHashrate(otherTotal)}</span>}
+            <ChevronDown className={cn('h-4 w-4 text-slate-400 transition', extraOpen && 'rotate-180')} />
+          </span>
+        </button>
+        {extraOpen && (
           <dl className="space-y-1.5 text-sm">
-            <div className={rowCls} title="Power from games"><dt className="text-slate-400">Games</dt><dd className={cn(valCls, 'text-white')}>{formatHashrate(all.games)}</dd></div>
+            {power.rc ? (
+              <div className={rowCls} title="Power from games"><dt className="text-slate-400">Games</dt><dd className={cn(valCls, 'text-white')}>{formatHashrate(all.games)}</dd></div>
+            ) : (
+              <div title="Power from games: type it with its unit (e.g. 33.8 Ph/s)">
+                <dt className="text-slate-400">Games</dt>
+                <div className="mt-0.5 flex items-center justify-between gap-2">
+                  <input value={gamesText} onChange={e => setGamesText(e.target.value)} placeholder="e.g. 33.8 Ph/s" aria-label="Games power"
+                    className={cn('h-6 w-28 rounded border bg-[#0f0b17] px-1.5 text-right text-xs tabular-nums focus:border-purple-500 focus:outline-none',
+                      gamesText && overrides.games == null ? 'border-red-500/70 text-red-200' : gamesText ? 'border-purple-500/70 text-white' : 'border-slate-700 text-slate-300')} />
+                  <dd className={cn(valCls, 'text-white')}>{all.games ? formatHashrate(all.games) : '—'}</dd>
+                </div>
+              </div>
+            )}
             {pctLine({label: "Exchange bonus", edit: true, pct: pctBox('Exchange bonus', exchangePctText, setExchangePctText, all.exchangeFromRc), value: all.exchangePct ? all.exchange : null, was: allBase.exchange, cls: "text-white",
-              hint: "Bonus from exchanging RLT = miner power × its %. Starts at RollerCoin’s bonus % (without freon) minus your room’s bonus %; type your own to change it."})}
-            {pctLine({label: "Freon", edit: true, pct: pctBox('Freon', freonPctText, setFreonPctText, extra?.rc?.freonPct ?? 0), value: all.freonPct ? all.freon : null, was: allBase.freon, cls: "text-white",
-              hint: "Freon = (miners + games) × freon %. RollerCoin doesn’t send the %, so it’s worked out from your freon power; type your own to change it."})}
-            {pctLine({label: "Hamster", edit: true, pct: pctBox('Hamster', hamsterPctText, setHamsterPctText, 0), value: all.hamsterPct ? all.hamster : null, was: allBase.hamster, cls: "text-white",
-              hint: "Hamster boost = miner power × hamster %. RollerCoin doesn’t send it: type your hamster’s %."})}
+              hint: "Bonus from exchanging RLT = miner power × its %. With a fetched room it starts at RollerCoin’s bonus % (without freon and the hamster) minus your room’s bonus %; type your own to change it."})}
+            {freonOn && pctLine({label: "Freon", edit: true, pct: pctBox('Freon', freonPctText, setFreonPctText, extra?.rc?.freonPct ?? 0), value: all.freonPct ? all.freon : null, was: allBase.freon, cls: "text-white",
+              hint: "Freon = (miners + games) × freon %. From your fetched room, or type your own. Only while the Freon event runs."})}
+            {pctLine({label: "Hamster", edit: true, pct: pctBox('Hamster', hamsterPctText, setHamsterPctText, extra?.rc?.hamsterPct ?? 0), value: all.hamsterPct ? all.hamster : null, was: allBase.hamster, cls: "text-white",
+              hint: "Hamster boost = (miners + games) × hamster %. From your fetched room (a hamster on Remote Bonus), or type your own."})}
             {totalRow('Extra total', otherTotal, baseOther)}
+            {!power.rc && <p className="text-[11px] text-slate-500">Or fetch your room by username to fill these in from RollerCoin.</p>}
           </dl>
-        </Card>
-      ) : (
-        <Card padding="sm"><p className="text-[11px] text-slate-500">Fetch your room by username to add your extra power (games, RLT exchange bonus, freon, hamster) to the total.</p></Card>
-      )}
+        )}
+      </Card>
     </>
   )
 

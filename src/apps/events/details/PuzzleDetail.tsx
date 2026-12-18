@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Gamepad2, ShoppingCart, Package, Clock, Puzzle as PuzzleIcon, Gift, Repeat2 } from 'lucide-react'
 import { RC, formatHashrate } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
 import { RarityIcon } from '../../../components/RarityIcon'
 import type { ProgressionData, EventReward, EventTask, BoardTile } from '../../../lib/rcEvents'
 import type { DetailProps } from '../eventTypes'
@@ -29,7 +30,7 @@ function RewardThumb({ r, size = 30 }: { r: EventReward; size?: number }) {
   if (r.miner && (r.miner.filename || r.itemId)) src = RC.minerImage(r.miner.filename || r.itemId!)
   else if (r.type === 'money') src = REWARD_ICONS[(r.label.split(' ').pop() ?? '').toLowerCase()]
   // a saved icon for the reward type (power, season XP…) or for the item (by its id), else the item's own picture
-  else src = REWARD_ICONS[r.type.toLowerCase()] ?? (r.itemId ? REWARD_ICONS[r.itemId.toLowerCase()] : undefined) ?? r.image ?? undefined
+  else src = REWARD_ICONS[r.type.toLowerCase()] ?? (r.itemId ? REWARD_ICONS[r.itemId.toLowerCase()] : undefined) ?? (r.image ? rcImg(r.image) : undefined)
   return src
     ? <img src={src} alt={r.label} title={r.label} style={{ height: size, maxWidth: size * 1.6 }} className="object-contain" loading="lazy"
         onError={e => { e.currentTarget.style.display = 'none' }} />
@@ -57,7 +58,7 @@ const taskIcon = (t: EventTask) => /game/i.test(t.type) ? Gamepad2 : /rlt|exchan
 /** one reward on the board, like RollerCoin's tile */
 function Tile({ t }: { t: BoardTile }) {
   const coin = t.type === 'money' ? REWARD_ICONS[(t.label.split(' ').pop() ?? '').toLowerCase()] : undefined
-  const src = t.image ?? coin
+  const src = (t.image ? rcImg(t.image) : null) ?? coin
   return (
     <div className={`flex flex-col items-center justify-center gap-0.5 rounded-md px-1 py-1.5 text-center min-h-[96px] ${t.cells === 2
       // the big (gold) rewards: a bright gold frame with a glow, so they stand out on any board picture
@@ -132,7 +133,7 @@ function BoardTotals({ board }: { board: BoardTile[] }) {
                 <li key={t.id} className="flex items-center gap-3 px-3 py-2">
                   {/* the rarity sits on the miner's own top-left corner */}
                   <span className="relative inline-block shrink-0">
-                    {t.image && <img src={t.image} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />}
+                    {t.image && <img src={rcImg(t.image)} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />}
                     <span className="absolute -left-1 -top-1"><RarityIcon rarity={RARITY_BY_LEVEL[t.miner!.level] ?? 'common'} size={11} /></span>
                   </span>
                   <span className="min-w-0 leading-tight">
@@ -170,7 +171,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
   const tasks = [...(data?.tasks ?? [])].sort((a, b) => taskGroup(a) - taskGroup(b) || (a.count ?? taskNum(a)) - (b.count ?? taskNum(b)))
   const board = data?.board ?? []
   const [flipped, setFlipped] = useState(false)
-  const pic = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) ? v : null)
+  const pic = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) ? rcImg(v) : null)
   const icon = pic(data?.rewardIcon)
   const boardImage = pic(data?.boardImage)
   const IconImg = ({ cls }: { cls: string }) => icon ? <img src={icon} alt="" className={`${cls} object-contain`} /> : <PuzzleIcon className={`${cls} text-slate-300`} />

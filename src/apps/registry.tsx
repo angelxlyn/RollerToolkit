@@ -52,7 +52,7 @@ export const APPS: AppDef[] = [
     size: { w: 1100, h: 800 }, onDesktop: true, keywords: 'miner collection search database find description rarity',
   },
   {
-    id: 'hamsters', title: 'Hamsters / Expedition', label: 'Hamsters / Expedition', icon: PawPrint, tint: 'from-amber-500 to-orange-600',
+    id: 'hamsters', title: 'Expedition', label: 'Expedition', icon: PawPrint, tint: 'from-amber-500 to-orange-600',
     component: lazy(() => import('./hamsters/HamstersApp')),
     size: { w: 1180, h: 800 }, onDesktop: true, keywords: 'hamster expedition pets sets survival',
   },
@@ -77,7 +77,7 @@ export const APPS: AppDef[] = [
     size: { w: 520, h: 680 }, onDesktop: true, keywords: 'donate help contact discord',
   },
   {
-    id: 'welcome', title: 'Welcome', label: 'About / Welcome', icon: Sparkles, tint: 'from-purple-400 to-fuchsia-500',
+    id: 'welcome', title: 'About', label: 'About', icon: Sparkles, tint: 'from-purple-400 to-fuchsia-500',
     component: lazy(() => import('./welcome/WelcomeApp')),
     size: { w: 1100, h: 780 }, onDesktop: true, keywords: 'about welcome guide videos',
   },

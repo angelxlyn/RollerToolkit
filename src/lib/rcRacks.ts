@@ -1,3 +1,5 @@
+import { rcImg } from './rcImage'
+
 // Racks from RollerCoin responses -> rows for `racks`.
 //
 // Sources (paste one or many, one after another):
@@ -118,4 +120,4 @@ export function parseRacks(text: string): { rows: RackRow[]; fromSets: number; f
   return { rows: [...byId.values()].filter(r => r.name), fromSets, fromRooms }
 }
 
-export const rackImageUrl = (id: string) => `https://static.rollercoin.com/static/img/market/racks/${id}.png`
+export const rackImageUrl = (id: string) => rcImg(`https://static.rollercoin.com/static/img/market/racks/${id}.png`)

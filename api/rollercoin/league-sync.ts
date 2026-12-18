@@ -117,7 +117,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (bestResult) return { league, ...bestResult }
       return { league, error: lastError || 'No block stats were returned.' }
     })
-    const stats = fetchResults.filter(result => !('error' in result))
+    const stats = fetchResults.flatMap(result => ('currencies' in result ? [result] : []))
     const failedLeagues = fetchResults.flatMap(result => {
       if ('error' in result) return [{ league: result.league, error: result.error }]
       if (result.requestErrors.length > 0) return [{ league: result.league, error: result.requestErrors.join('; ') }]

@@ -1,3 +1,5 @@
+import { rcImg } from './rcImage'
+
 export interface LeagueCatalogEntry {
   id: string
   name: string
@@ -6,7 +8,7 @@ export interface LeagueCatalogEntry {
 }
 
 export function leagueImageUrl(id: string | null | undefined): string | null {
-  return id ? `https://static.rollercoin.com/static/img/icons/leagues/${id}.png` : null
+  return id ? rcImg(`https://static.rollercoin.com/static/img/icons/leagues/${id}.png`) : null
 }
 
 export function maxLeaguePowerGh(name: string, leagues: readonly LeagueCatalogEntry[]): number {

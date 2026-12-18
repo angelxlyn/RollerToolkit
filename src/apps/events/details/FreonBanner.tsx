@@ -22,7 +22,7 @@ function Station({ url, height, delay }: { url: string; height: number; delay: n
   if (!frames) return <span className="shrink-0" style={box} />
   return (
     <span className="shrink-0" style={{
-      ...box, backgroundImage: `url(${url})`, backgroundSize: `${frames * 100}% 100%`, backgroundRepeat: 'no-repeat',
+      ...box, backgroundImage: `url("${url}")`, backgroundSize: `${frames * 100}% 100%`, backgroundRepeat: 'no-repeat',
       imageRendering: 'pixelated', animation: `freon-fill ${frames * 0.09}s steps(${frames}, jump-none) ${delay}s infinite`,
     }} />
   )
@@ -36,7 +36,7 @@ export default function FreonBanner({ data, height = 96 }: { data: FreonData; he
   const stations = (data.levels ?? []).map(l => l.station).filter((s): s is string => !!s)
   return (
     <div className="flex items-end justify-center gap-[1%] overflow-hidden bg-[#1c1b2e] pb-1"
-      style={{ height, ...(FREON_BACKGROUND ? { backgroundImage: `url(${FREON_BACKGROUND})`, backgroundSize: '96px', imageRendering: 'pixelated' } : {}) }}>
+      style={{ height, ...(FREON_BACKGROUND ? { backgroundImage: `url("${FREON_BACKGROUND}")`, backgroundSize: '96px', imageRendering: 'pixelated' } : {}) }}>
       <style>{'@keyframes freon-fill { from { background-position-x: 0% } to { background-position-x: 100% } }'}</style>
       {stations.map((url, i) => <Station key={url} url={url} height={height - 8} delay={i * 0.35} />)}
     </div>

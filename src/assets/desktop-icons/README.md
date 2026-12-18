@@ -9,12 +9,12 @@ Put one image per app here, named after the app id
 | simulator.png   | Room Simulator         |
 | merge.png       | Merges                 |
 | miners.png      | Miner Collection           |
-| hamsters.png    | Hamsters / Expedition  |
+| hamsters.png    | Expedition             |
 | events.png      | Events                 |
 | achievements.png | Achievements          |
 | season_pass.png | Season Pass            |
 | support.png     | Support                |
-| welcome.png     | About / Welcome        |
+| welcome.png     | About                  |
 | personalize.png | Personalize            |
 | goal.png        | Goal widget            |
 | promocode.png   | Promo code widget      |

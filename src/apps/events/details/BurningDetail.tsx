@@ -12,7 +12,7 @@ export default function BurningDetail({ event }: DetailProps) {
   return (
     <div className="space-y-4">
       {data.files.background && (
-        <div className="overflow-hidden rounded-xl border border-orange-500/20 bg-cover bg-center min-h-36" style={{ backgroundImage: `linear-gradient(90deg, rgba(15,11,23,.92), rgba(15,11,23,.45)), url(${data.files.background})` }}>
+        <div className="overflow-hidden rounded-xl border border-orange-500/20 bg-cover bg-center min-h-36" style={{ backgroundImage: `linear-gradient(90deg, rgba(15,11,23,.92), rgba(15,11,23,.45)), url("${data.files.background}")` }}>
           <div className="p-4 max-w-xl">
             {data.description && <p className="text-sm text-slate-100" dangerouslySetInnerHTML={{ __html: data.description }} />}
           </div>

@@ -54,7 +54,7 @@ const TOOLS = [
   {
     id: 'hamsters',
     app: 'hamsters' as AppId,
-    label: 'Hamsters / Expedition',
+    label: 'Expedition',
     description: 'Browse hamsters and sets, compare stats, and plan expeditions.',
     border: 'border-amber-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(245,158,11,0.15)]',

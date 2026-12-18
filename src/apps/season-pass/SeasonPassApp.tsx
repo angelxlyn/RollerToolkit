@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
 import { serverNow } from '../../lib/serverTime'
 import { formatHashrate, RC } from '../../lib/utils'
+import { rcImg, rcImgOpt } from '../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../constants'
 import { RarityIcon } from '../../components/RarityIcon'
 import { levelTotals } from '../events/details/RewardTotals'
@@ -90,14 +91,14 @@ function countdown(ms: number) {
 }
 
 function imageOf(r: SeasonReward): string | null {
-  if (r.image) return r.image
+  if (r.image) return rcImg(r.image)
   if (r.miner) return r.miner.filename || r.itemId ? RC.minerImage(r.miner.filename || r.itemId!) : null
-  if (r.rack && r.itemId) return `https://static.rollercoin.com/static/img/market/racks/${r.itemId}.png`
+  if (r.rack && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/racks/${r.itemId}.png`)
   if (r.type === 'mutation_component' && r.itemId) return RC.partImage(r.itemId)
-  if (r.type === 'utility_item' && r.itemId) return `https://static.rollercoin.com/static/img/market/utility_items/${r.itemId}.gif`
-  if (r.type === 'battery' && r.itemId) return `https://static.rollercoin.com/static/img/market/batteries/${r.itemId}.png`
-  if (r.type === 'hat' && r.itemId) return `https://static.rollercoin.com/static/img/market/hats/${r.itemId}.png`
-  if (r.type === 'appearance' && r.itemId) return `https://static.rollercoin.com/static/img/market/appearances/v2/${r.itemId}.png`
+  if (r.type === 'utility_item' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/utility_items/${r.itemId}.gif`)
+  if (r.type === 'battery' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/batteries/${r.itemId}.png`)
+  if (r.type === 'hat' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/hats/${r.itemId}.png`)
+  if (r.type === 'appearance' && r.itemId) return rcImg(`https://static.rollercoin.com/static/img/market/appearances/v2/${r.itemId}.png`)
   if (r.type === 'money') { const c = (r.label.split(' ').pop() ?? '').toLowerCase(); return REWARD_ICONS[c] ?? COIN_ICONS[c] ?? null }
   if (r.type === 'season_pass_xp' || r.type === 'season_xp') return REWARD_ICONS.season_xp ?? null
   if (r.type === 'battery') return REWARD_ICONS.battery ?? null
@@ -137,7 +138,7 @@ function PetStats({ pet }: { pet: NonNullable<SeasonReward['pet']> }) {
       {stats.filter(([, , value]) => value != null).map(([key, label, value]) => (
         <span key={key} className="inline-flex items-center gap-1">
           <img
-            src={`https://rollercoin.com/static/img/expeditions/${key}.png?v=1.0.0`}
+            src={rcImg(`https://rollercoin.com/static/img/expeditions/${key}.png?v=1.0.0`)}
             alt={label}
             title={label}
             width={14}
@@ -304,7 +305,7 @@ export default function SeasonPassApp() {
   }
 
   const active = endMs != null && endMs > now
-  const banner = d.banner && /^https?:\/\//.test(d.banner) ? d.banner : null
+  const banner = d.banner && /^https?:\/\//.test(d.banner) ? rcImgOpt(d.banner) : null
   // autocomplete price with RLT (set in admin): the total at level 1, then the per-level price less for each level after.
   // Extra levels can't be bought.
   const total = d.totalPrice != null && d.totalPrice > 0 ? d.totalPrice : null

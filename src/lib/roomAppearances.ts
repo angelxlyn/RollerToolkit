@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { LOCAL_ADMIN, localRows } from './localAdmin'
+import { rcImg } from './rcImage'
 
 /**
  * Room looks ("appearances" in RollerCoin's market). The game draws each room from 4×3 tiles of
@@ -52,9 +53,9 @@ export const APPEARANCES_ID = 'room_appearances'   // its row in event_data
 const SPRITES = 'https://static.rollercoin.com/static/rooms/sprites'
 /** tile i (0–11, row by row) of a room's background */
 export const roomTileUrl = (folder: string, room: number, i: number) =>
-  `${SPRITES}/${folder}/${room === 1 ? 'room_pc' : 'room_else'}/${String(i + 1).padStart(2, '0')}.png`
+  rcImg(`${SPRITES}/${folder}/${room === 1 ? 'room_pc' : 'room_else'}/${String(i + 1).padStart(2, '0')}.png`)
 /** the market picture of an appearance */
-export const appearancePreview = (id: string) => `https://static.rollercoin.com/static/img/market/appearances/v2/large/${id}.png`
+export const appearancePreview = (id: string) => rcImg(`https://static.rollercoin.com/static/img/market/appearances/v2/large/${id}.png`)
 
 type Obj = Record<string, any>
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)

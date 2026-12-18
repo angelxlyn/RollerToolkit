@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { rcImg } from './rcImage'
 
 // Tailwind class merging utility
 export function cn(...inputs: ClassValue[]) {
@@ -111,14 +112,14 @@ const LOCAL_COINS: Record<string, string> = Object.fromEntries(
 export const RC = {
     // imageId = the miner's RollerCoin `filename` (a few contain & ! ’ or non-Latin letters, so encode it)
     minerImage: (imageId: string) =>
-        `https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.gif`,
+        rcImg(`https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.gif`),
 
     // Some miners only have a static picture
     minerImagePng: (imageId: string) =>
-        `https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.png`,
+        rcImg(`https://static.rollercoin.com/static/img/market/miners/${encodeURI(imageId)}.png`),
 
     rackImage: (id: string) =>
-        `https://static.rollercoin.com/static/img/market/racks/${id}.png`,
+        rcImg(`https://static.rollercoin.com/static/img/market/racks/${id}.png`),
 
     minerMarket: (marketId: string) =>
         `https://rollercoin.com/marketplace/buy/miner/${marketId}`,
@@ -127,20 +128,20 @@ export const RC = {
         `https://rollercoin.com/marketplace/buy/rack/${id}`,
 
     rarityIcon: (level: number) =>
-        `https://rollercoin.com/static/img/storage/rarity_icons/level_${level}.png`,
+        rcImg(`https://rollercoin.com/static/img/storage/rarity_icons/level_${level}.png`),
 
     legacyIcon: () =>
-        `https://productionassets.rollercoin.com/main-app/c44c5a724873d7f236a0d5193ee5c4aa/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`,
+        rcImg(`https://productionassets.rollercoin.com/main-app/c44c5a724873d7f236a0d5193ee5c4aa/assets/img/D_5qvuWhkX-PFUFKeh0mq.png`),
 
     // the icons in assets/coins (btc.svg, rlt.svg, …) first; RollerCoin's wallet icon for any other coin
     currencyIcon: (symbol: string) => {
         const s = symbol.toLowerCase();
         const iconName = s === 'pol' ? 'matic' : s;
-        return LOCAL_COINS[iconName] ?? `https://rollercoin.com/static/img/wallet/${iconName}.svg`;
+        return LOCAL_COINS[iconName] ?? rcImg(`https://rollercoin.com/static/img/wallet/${iconName}.svg`);
     },
 
     partImage: (id: string) =>
-        `https://static.rollercoin.com/static/img/storage/mutation_components/${id}.png`,
+        rcImg(`https://static.rollercoin.com/static/img/storage/mutation_components/${id}.png`),
 }
 
 // Rarity config
