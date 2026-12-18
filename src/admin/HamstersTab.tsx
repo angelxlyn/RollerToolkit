@@ -444,6 +444,11 @@ const BUILDER_LEVELS = [1, 10, 20, 30, 40, 50]
 const BUILDER_ABILITIES = [...new Set(Object.keys(BONUS_LABEL).map(code => code.replace(/^negative_/, '')))]
   .sort((a, b) => BONUS_LABEL[a].localeCompare(BONUS_LABEL[b]))
 const abilityBase = (code: string) => code.replace(/^negative_/, '')
+/** what to type for the abilities measured per hour */
+const UNIT_HINT: Record<string, string> = {
+  rest_relay: 'type seconds per hour (300 = 5 min)', charge_relay: 'type seconds per hour (300 = 5 min)',
+  rlt_walk: 'type RLT per hour', speed_up_walk: 'type speed-ups per hour',
+}
 const codeFor = (base: string, type: 'buff' | 'debuff') => (type === 'debuff' && base ? `negative_${base}` : base)
 const newBuild = (index: number): BuilderOption => ({
   code: '', value: 0, title: `Build ${index + 1}`,
@@ -620,7 +625,18 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
                         const effect = builderEffects(option)[0] ?? { code: '', value: 0, type: 'buff' as const }
                         return (
                           <div key={`ability-${si}-${bi}`} className="contents normal-case tracking-normal font-normal">
-                            <div>{abilityPicker(si, bi, 0, effect, pick => onBuild(si, bi, item => ({ ...item, title: BONUS_LABEL[pick] })))}</div>
+                            <div>
+                              {abilityPicker(si, bi, 0, effect, pick => onBuild(si, bi, item => ({ ...item, title: BONUS_LABEL[pick] })))}
+                              {UNIT_HINT[abilityBase(effect.code)] && <p className="mt-0.5 text-[10px] text-slate-500">{UNIT_HINT[abilityBase(effect.code)]}</p>}
+                              {/* Lucky Haul happens by chance: its value is the extra loot % (400 = ×5) */}
+                              {effect.code === 'lucky_haul' && (
+                                <label className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400">Chance %
+                                  <NumField ariaLabel="Chance %" value={effect.probability ?? 100} className={`${field} w-16 text-right`}
+                                    onChange={v => onEffect(si, bi, 0, { probability: Math.min(100, Math.max(0, v)) })} />
+                                  <span className="text-slate-500">{bonusText(effect.code, effect.value, effect.probability)}</span>
+                                </label>
+                              )}
+                            </div>
                             {BUILDER_LEVELS.map(level => {
                               const at = effect.levelValues?.find(point => point.level === level)?.value ?? (level === 1 ? effect.value : 0)
                               return (
@@ -678,7 +694,14 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
                                   onSet={setValue(si, bi, ei, effect, size => ({ value: size, levelValues: undefined }))} />
                                 <button type="button" title="Remove" onClick={() => onBuild(si, bi, item => ({ ...item, effects: (item.effects ?? []).filter((_, k) => k !== ei) }))}
                                   className="h-7 p-0.5 text-slate-500 hover:text-red-400"><X className="h-3.5 w-3.5" /></button>
-                                {effect.code && <span className="col-start-2 col-span-2 -mt-0.5 text-[10px] text-slate-500">Shows as: {bonusText(effect.code, effect.value)}</span>}
+                                {effect.code === 'lucky_haul' && (
+                                  <label className="col-start-2 col-span-2 flex items-center gap-1.5 text-[10px] text-slate-400">Chance %
+                                    <NumField ariaLabel="Chance %" value={effect.probability ?? 100} className={`${field} w-16 text-right`}
+                                      onChange={v => onEffect(si, bi, ei, { probability: Math.min(100, Math.max(0, v)) })} />
+                                    <span className="text-slate-500">value = extra loot % (400 = ×5)</span>
+                                  </label>
+                                )}
+                                {effect.code && <span className="col-start-2 col-span-2 -mt-0.5 text-[10px] text-slate-500">Shows as: {bonusText(effect.code, effect.value, effect.probability)}{UNIT_HINT[abilityBase(effect.code)] ? ` · ${UNIT_HINT[abilityBase(effect.code)]}` : ''}</span>}
                               </div>
                             )
                           })}

@@ -69,6 +69,8 @@ export interface ProgressionData {
   multipliers: MultiplierTask[]
   /** puzzle events: the board of random rewards */
   board?: BoardTile[]
+  /** points come multiplied by this (the burning event's levels: 1,000,000) */
+  divider?: number | null
 }
 
 type Obj = Record<string, any>
@@ -177,6 +179,7 @@ export function parseProgression(textIn: string): ProgressionData & { user: User
       out.start = ev.start_date ?? out.start
       out.end = ev.end_date ?? out.end
       out.maxLevel = n(ev.max_level) ?? out.maxLevel
+      out.divider = n(ev.divider) ?? out.divider ?? null
       out.maxMultiplier = n(ev.max_multiplier) !== null ? n(ev.max_multiplier)! / 100 : out.maxMultiplier
       const rewards = new Map<number, EventReward[]>()
       for (const r of (Array.isArray(c.rewards) ? c.rewards : []).filter(isObj)) {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { useElementWidth } from '../../hooks/useElementWidth'
 import { liveCurrencies, rowsOf } from '../../lib/liveLeague'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -17,6 +18,8 @@ import {
   X,
   History,
   Clock,
+  Calculator,
+  Trophy,
   Settings,
   Camera,
   Check,
@@ -36,6 +39,7 @@ import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
 import { SortMenu, type EarningsSort } from './SortMenu'
 import { WithdrawalTimer } from './WithdrawalTimer'
+import { AllLeagues } from './AllLeagues'
 import { useGoalVisible } from '../../desktop/widgets'
 import { formatEta, etaDate, LS_EARNINGS_DAILY, EARNINGS_DAILY_EVENT } from '../../lib/eta'
 import type { RcUserLookup } from '../../lib/rcProfile'
@@ -403,7 +407,15 @@ function HistoryPanel({ history, onApply, onClose }: {
 }
 
 // ── Main page ─────────────────────────────────
+/** a coin price: cents for big prices, more digits for small ones ($97,123.45 · $0.2104 · $0.00001234) */
+const formatPrice = (v: number) => `$${v.toLocaleString('en-US', v >= 100 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 })}`
+
 export default function EarningsCalculator() {
+  // the window can be narrow on a wide screen: squeeze the controls by the window's width, not the screen's
+  const [box, boxW] = useElementWidth<HTMLDivElement>()
+  const narrow = boxW > 0 && boxW < 560
+  // which table columns fit: by the window's width (the sm/md/lg breakpoints follow the whole screen)
+  const show = { sm: boxW === 0 || boxW >= 600, md: boxW === 0 || boxW >= 740, lg: boxW === 0 || boxW >= 900 }
   const { rewards, times, loading: settingsLoading, error: settingsError, refetch: refetchSettings } = useBlockSettings()
   const { leagues, loading: leaguesLoading, error: leaguesError, refetch: refetchLeagues } = useLeagues()
   const { priceData, loading: pricesLoading, fetchPrices } = usePrices()
@@ -549,8 +561,12 @@ export default function EarningsCalculator() {
 
   // Screenshot
   // the results card's tabs: the earnings table, or the withdrawal timer
-  const [tab, setTabState] = useState<'earnings' | 'withdraw'>(() => (localStorage.getItem('rollertoolkit_earnings_tab') === 'withdraw' ? 'withdraw' : 'earnings'))
-  const setTab = (t: 'earnings' | 'withdraw') => { setTabState(t); try { localStorage.setItem('rollertoolkit_earnings_tab', t) } catch { /* ignore */ } }
+  type ResultTab = 'earnings' | 'withdraw' | 'goal' | 'leagues'
+  const [tab, setTabState] = useState<ResultTab>(() => {
+    const t = localStorage.getItem('rollertoolkit_earnings_tab')
+    return t === 'withdraw' || t === 'goal' || t === 'leagues' ? t : 'earnings'
+  })
+  const setTab = (t: ResultTab) => { setTabState(t); try { localStorage.setItem('rollertoolkit_earnings_tab', t) } catch { /* ignore */ } }
   const [goalVisible, setGoalVisible] = useGoalVisible()
   const [shotBusy, setShotBusy] = useState(false)
   const [shotMsg, setShotMsg] = useState<string | null>(null)
@@ -808,8 +824,86 @@ export default function EarningsCalculator() {
     setOverrides(prev => ({ ...prev, [c]: { ...prev[c], [f]: v === '' ? null : parseFloat(v) } }))
   }, [])
 
+  /** a coin's price beside its name; hovering shows the price now, 24 hours ago and the change */
+  const CoinPrice = ({ coin }: { coin: CurrencyKey }) => {
+    if (CURRENCY_CONFIG[coin].inGame) return null
+    const now = (priceData?.prices as unknown as Record<string, number> | undefined)?.[coin] ?? 0
+    if (!now) return null
+    const change = coin === 'usdt' ? undefined : priceData?.changes?.[coin as keyof NonNullable<typeof priceData.changes>]
+    const ago = change != null ? now / (1 + change / 100) : null
+    const basis = priceData?.changeBasis === 'utc-day' ? 'today 00:00 UTC' : '24h ago'
+    const tip = [`Now: ${formatPrice(now)}`, ago != null ? `${basis[0].toUpperCase()}${basis.slice(1)}: ${formatPrice(ago)}` : null, change != null ? `Change: ${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : null].filter(Boolean).join('\n')
+    return (
+      <span className={`cursor-help text-xs font-normal tabular-nums ${change == null || change === 0 ? 'text-slate-400' : change > 0 ? 'text-green-400' : 'text-red-400'}`} title={tip}>
+        {formatPrice(now)}
+      </span>
+    )
+  }
+
+  // the league's network power: shown in both Automatic and Manual (it's needed either way)
+  const networkPower = (
+    <div>
+      <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League Network Power</label>
+      {pasteApplied ? (
+        <div className="flex items-center gap-2 h-[42px]">
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-green-900/20 border border-green-700/30 rounded-xl overflow-hidden">
+            <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />
+            <span className="text-xs text-green-400 font-medium truncate">{pasteCount} currencies · {pasteLeague}</span>
+          </div>
+          <button onClick={() => setShowPaste(true)} title="Re-paste" className="text-slate-400 hover:text-purple-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
+            <Edit3 className="h-4 w-4" />
+          </button>
+          <button onClick={handleClearPaste} title="Clear" className="text-slate-400 hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          {live.data || live.loading ? (
+            <div className={`flex-1 h-[42px] flex items-center gap-2 px-3 rounded-xl overflow-hidden border ${live.data ? 'bg-green-900/20 border-green-700/30' : 'bg-slate-800/40 border-slate-700'}`}>
+              {live.loading && !live.data
+                ? <RefreshCw className="h-4 w-4 text-slate-400 animate-spin shrink-0" />
+                : <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />}
+              <span className={`text-xs font-medium truncate ${live.data ? 'text-green-400' : 'text-slate-400'}`}>
+                {live.data ? `${live.data.basis === 'live' ? 'Live' : 'Daily average'} · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
+              </span>
+              <button onClick={live.refresh} disabled={live.loading} title="Refresh from RollerCoin"
+                className="ml-auto text-slate-400 hover:text-purple-400 disabled:opacity-50 transition-colors p-1 rounded-lg">
+                <RefreshCw className={`h-3.5 w-3.5 ${live.loading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          ) : null}
+          <Button variant="outline" className={`${live.data || live.loading ? 'px-3' : 'flex-1'} h-[42px]`} onClick={() => setShowPaste(true)} icon={<ClipboardPaste className="h-4 w-4" />} title="Paste league stats instead">
+            {live.data || live.loading ? '' : 'Paste Stats'}
+          </Button>
+          <button onClick={() => setShowHistory(true)} title="Paste history"
+            className="relative px-3 h-[42px] bg-transparent border border-slate-700 hover:border-blue-500/50 text-slate-400 hover:text-blue-400 rounded-xl transition-all flex items-center"
+          >
+            <History className="h-4 w-4" />
+            {history.length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center font-bold">
+                {history.length > 9 ? '9+' : history.length}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+      <p className="text-xs text-slate-500 mt-1">
+        {pasteApplied && pasteTime
+          ? `Pasted stats from ${formatTs(pasteTime)}`
+          : live.data?.basis === 'live' && live.data.capturedAt
+            ? `Live stats from RollerCoin, read ${agoText(live.data.capturedAt)}.`
+            : live.data
+            ? `RollerCoin's average so far today (${live.data.date}, UTC). Paste stats for a live snapshot.`
+            : live.error
+              ? `${live.error} You can paste the stats instead.`
+              : 'Click Paste Stats or History to configure network details'}
+      </p>
+    </div>
+  )
+
   return (
-    <div className="space-y-6">
+    <div ref={box} className="space-y-6">
       {leaguesError && (
         <ErrorState
           title="Could not load leagues"
@@ -828,12 +922,12 @@ export default function EarningsCalculator() {
               <button
                 key={id} type="button" role="tab" aria-selected={inputMode === id}
                 onClick={() => setInputMode(id)}
-                className={`flex items-center gap-2 px-3 py-1 rounded-lg text-sm font-medium transition-all ${inputMode === id
+                className={`flex items-center gap-2 whitespace-nowrap px-3 py-1 rounded-lg text-sm font-medium transition-all ${inputMode === id
                   ? 'bg-purple-500/20 text-white border border-purple-400/50'
                   : 'text-slate-400 hover:text-white border border-transparent'}`}
               >
                 <Icon className="h-4 w-4" />{label}
-                <span className="hidden sm:inline text-[11px] text-slate-500">({hint})</span>
+                {!narrow && <span className="text-[11px] text-slate-500">({hint})</span>}
               </button>
             ))}
           </div>
@@ -847,8 +941,13 @@ export default function EarningsCalculator() {
 
         {inputOpen && (<>
         {inputMode === 'auto' && (
-          <div className="px-4 pb-4 pt-2">
-            <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
+          // the username doesn't need the whole row: the league's network power sits beside it, as in Manual
+          <div className={`grid gap-4 px-4 pb-4 pt-2 ${narrow ? 'grid-cols-1' : 'grid-cols-2'}`}>
+            <div>
+              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">RollerCoin Username</label>
+              <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
+            </div>
+            {networkPower}
           </div>
         )}
         {inputMode === 'manual' && (
@@ -943,64 +1042,7 @@ export default function EarningsCalculator() {
           </>
 
           {/* 3. League network power */}
-          <div>
-            <label className="text-sm font-semibold text-slate-300 mb-1.5 block">League Network Power</label>
-            {pasteApplied ? (
-              <div className="flex items-center gap-2 h-[42px]">
-                <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-green-900/20 border border-green-700/30 rounded-xl overflow-hidden">
-                  <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />
-                  <span className="text-xs text-green-400 font-medium truncate">{pasteCount} currencies · {pasteLeague}</span>
-                </div>
-                <button onClick={() => setShowPaste(true)} title="Re-paste" className="text-slate-400 hover:text-purple-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
-                  <Edit3 className="h-4 w-4" />
-                </button>
-                <button onClick={handleClearPaste} title="Clear" className="text-slate-400 hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                {live.data || live.loading ? (
-                  <div className={`flex-1 h-[42px] flex items-center gap-2 px-3 rounded-xl overflow-hidden border ${live.data ? 'bg-green-900/20 border-green-700/30' : 'bg-slate-800/40 border-slate-700'}`}>
-                    {live.loading && !live.data
-                      ? <RefreshCw className="h-4 w-4 text-slate-400 animate-spin shrink-0" />
-                      : <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />}
-                    <span className={`text-xs font-medium truncate ${live.data ? 'text-green-400' : 'text-slate-400'}`}>
-                      {live.data ? `${live.data.basis === 'live' ? 'Live' : 'Daily average'} · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
-                    </span>
-                    <button onClick={live.refresh} disabled={live.loading} title="Refresh from RollerCoin"
-                      className="ml-auto text-slate-400 hover:text-purple-400 disabled:opacity-50 transition-colors p-1 rounded-lg">
-                      <RefreshCw className={`h-3.5 w-3.5 ${live.loading ? 'animate-spin' : ''}`} />
-                    </button>
-                  </div>
-                ) : null}
-                <Button variant="outline" className={`${live.data || live.loading ? 'px-3' : 'flex-1'} h-[42px]`} onClick={() => setShowPaste(true)} icon={<ClipboardPaste className="h-4 w-4" />} title="Paste league stats instead">
-                  {live.data || live.loading ? '' : 'Paste Stats'}
-                </Button>
-                <button onClick={() => setShowHistory(true)} title="Paste history"
-                  className="relative px-3 h-[42px] bg-transparent border border-slate-700 hover:border-blue-500/50 text-slate-400 hover:text-blue-400 rounded-xl transition-all flex items-center"
-                >
-                  <History className="h-4 w-4" />
-                  {history.length > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center font-bold">
-                      {history.length > 9 ? '9+' : history.length}
-                    </span>
-                  )}
-                </button>
-              </div>
-            )}
-            <p className="text-xs text-slate-500 mt-1">
-              {pasteApplied && pasteTime
-                ? `Pasted stats from ${formatTs(pasteTime)}`
-                : live.data?.basis === 'live' && live.data.capturedAt
-                  ? `Live stats from RollerCoin, read ${agoText(live.data.capturedAt)}.`
-                  : live.data
-                  ? `RollerCoin's average so far today (${live.data.date}, UTC). Paste stats for a live snapshot.`
-                  : live.error
-                    ? `${live.error} You can paste the stats instead.`
-                    : 'Click Paste Stats or History to configure network details'}
-            </p>
-          </div>
+          {networkPower}
         </div>
         )}
         </>)}
@@ -1272,6 +1314,17 @@ export default function EarningsCalculator() {
         </div>
       )}
 
+      {/* between the two boxes: what the results box shows (the table or the withdrawal timer), and the Goal
+          widget, as tabs like Achievements'; in a narrow window the row scrolls sideways */}
+      <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+        {([['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['leagues', 'All Leagues', Trophy]] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition ${tab === id ? 'bg-purple-500/25 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
+
       {/* ── Results (2nd Container) ── */}
       {isLoading ? (
         <div className="flex justify-center py-16"><Spinner size="lg" label="Loading block settings..." /></div>
@@ -1306,7 +1359,7 @@ export default function EarningsCalculator() {
             </div>
 
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className={`flex items-center ${narrow ? 'gap-1' : 'gap-2.5'}`}>
               {priceData && (
                 <div className="flex items-center gap-2 bg-tint-0f0b17 px-2.5 py-1.5 rounded-xl border border-slate-800">
                   <SourceBadge source={priceData.source} isStale={priceData.isStale} />
@@ -1355,32 +1408,33 @@ export default function EarningsCalculator() {
             </div>
           </div>
 
-          {/* tabs: the earnings table, or the withdrawal timer */}
-          <div role="tablist" className="flex items-end gap-1 px-4 pt-3 border-b border-slate-700/50">
-            {([['earnings', 'Earnings'], ['withdraw', 'Withdrawal Timer']] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`-mb-px px-3.5 py-2 text-sm font-semibold border-b-2 transition-colors ${tab === id ? 'border-purple-400 text-white' : 'border-transparent text-slate-400 hover:text-white'}`}>
-                {label}
-              </button>
-            ))}
-            {/* the Goal widget lives on the desktop only when asked for here */}
-            <button type="button" onClick={() => setGoalVisible(!goalVisible)} aria-pressed={goalVisible}
-              title={goalVisible ? 'Remove the Goal widget from the desktop' : 'Put the Goal widget on the desktop'}
-              className={`ml-auto mb-1.5 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition ${goalVisible ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white' : 'border-slate-600 text-slate-300 hover:text-white hover:border-slate-400'}`}>
-              <Target className="h-3.5 w-3.5" />{goalVisible ? 'Goal on desktop ✓' : 'Show Goal on desktop'}
-            </button>
-          </div>
-
-          {tab === 'withdraw' ? (
+          {tab === 'leagues' ? (
+            <AllLeagues rewards={rewards} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}}
+              leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current={selectedLeague}
+              onPick={league => { setSelectedLeague(league); setTab('earnings') }} />
+          ) : tab === 'goal' ? (
+            <div>
+              {/* a target per coin; the Goal widget can also sit on the desktop */}
+              <div className="flex justify-end px-4 pt-3">
+                <button type="button" onClick={() => setGoalVisible(!goalVisible)} aria-pressed={goalVisible}
+                  title={goalVisible ? 'Remove the Goal widget from the desktop' : 'Put the Goal widget on the desktop'}
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition ${goalVisible ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white' : 'border-slate-600 text-slate-300 hover:text-white hover:border-slate-400'}`}>
+                  <Target className="h-3.5 w-3.5" />{goalVisible ? 'Goal widget on desktop ✓' : 'Show Goal widget on desktop'}
+                </button>
+              </div>
+              <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
+            </div>
+          ) : tab === 'withdraw' ? (
             <WithdrawalTimer rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            {/* a narrow window: tighter columns, so the table fits without scrolling sideways */}
+            <table className={`w-full ${narrow ? '[&_td]:px-2 [&_th]:px-2' : ''}`}>
               <thead>
                 <tr className="border-b border-slate-700/50">
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Currency</th>
 
-                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden sm:table-cell">Network Power</th>
+                  <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Network Power</th>
 
                   {visibleCols.includes('perBlock') && (
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Per Block</th>
@@ -1389,13 +1443,13 @@ export default function EarningsCalculator() {
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Daily</th>
                   )}
                   {visibleCols.includes('perWeek') && (
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden sm:table-cell">Weekly</th>
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Weekly</th>
                   )}
                   {visibleCols.includes('perMonth') && (
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden md:table-cell">Monthly</th>
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.md ? '' : 'hidden'}`}>Monthly</th>
                   )}
                   {visibleCols.includes('perYear') && (
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide hidden lg:table-cell">Yearly</th>
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.lg ? '' : 'hidden'}`}>Yearly</th>
                   )}
                   {visibleCols.includes('perCustom') && (
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">
@@ -1419,16 +1473,14 @@ export default function EarningsCalculator() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
                           <img src={RC.currencyIcon(row.currency)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                          <div>
-                            <p className="text-sm font-medium text-white">{cfg.symbol}</p>
-                            <p className="text-xs text-slate-500">{cfg.label}</p>
-                          </div>
+                          <span className="w-12 shrink-0 text-sm font-medium text-white" title={cfg.label}>{cfg.symbol}</span>
+                          <CoinPrice coin={row.currency} />
                           {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Override</span>}
                           {cfg.inGame && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
                         </div>
                       </td>
 
-                      <td className="py-3 px-4 text-right hidden sm:table-cell">
+                      <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
                         <span className="text-xs font-mono text-slate-400">{npVal.toFixed(3)} {npUnit}</span>
                       </td>
 
@@ -1446,21 +1498,21 @@ export default function EarningsCalculator() {
                       )}
 
                       {visibleCols.includes('perWeek') && (
-                        <td className="py-3 px-4 text-right hidden sm:table-cell">
+                        <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perWeek, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 7)}</p>}
                         </td>
                       )}
 
                       {visibleCols.includes('perMonth') && (
-                        <td className="py-3 px-4 text-right hidden md:table-cell">
+                        <td className={`py-3 px-4 text-right ${show.md ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perMonth, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 30)}</p>}
                         </td>
                       )}
 
                       {visibleCols.includes('perYear') && (
-                        <td className="py-3 px-4 text-right hidden lg:table-cell">
+                        <td className={`py-3 px-4 text-right ${show.lg ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perYear, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 365)}</p>}
                         </td>
@@ -1495,115 +1547,6 @@ export default function EarningsCalculator() {
 
         </Card>
       )}
-
-      {/* ── Prices + Withdrawals (collapsible lists) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-
-        {/* Live prices */}
-        <CollapsibleSection
-          title="Conversion Currency Rates"
-          icon={<TrendingUp className="h-4 w-4 text-green-400" />}
-          defaultOpen={false}
-        >
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Currency</th>
-                <th className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Price (USD)</th>
-                <th
-                  className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide"
-                  title={priceData?.changeBasis === '24h' ? 'Change over the last 24 hours' : 'Change since today\'s open at 00:00 UTC'}
-                >
-                  {priceData?.changeBasis === '24h' ? '24h' : 'Today (UTC)'}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {marketCurrencies.map(c => {
-                const cfg = CURRENCY_CONFIG[c]
-                const price = priceData ? (priceData.prices as any)[c] as number | undefined : undefined
-                const change = c === 'usdt' ? undefined : priceData?.changes?.[c as keyof NonNullable<typeof priceData.changes>]
-                const tone = change == null || Math.abs(change) < 0.005 ? 'text-slate-300' : change > 0 ? 'text-emerald-400' : 'text-red-400'
-                return (
-                  <tr key={c} className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors last:border-0">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <img src={RC.currencyIcon(c)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                        <div>
-                          <p className="text-sm font-medium text-white">{cfg.symbol}</p>
-                          <p className="text-xs text-slate-500">{cfg.label}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {pricesLoading
-                        ? <span className="text-xs text-slate-500">Loading...</span>
-                        : <span className={`text-sm font-mono ${tone}`}>{price != null ? formatUSD(price) : '—'}</span>
-                      }
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {change == null || pricesLoading
-                        ? <span className="text-xs text-slate-600">—</span>
-                        : (
-                          <span className={`inline-flex items-center gap-0.5 text-xs font-mono font-semibold ${tone}`}>
-                            {Math.abs(change) < 0.005 ? '' : change > 0 ? '▲' : '▼'} {change > 0 ? '+' : ''}{change.toFixed(2)}%
-                          </span>
-                        )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </CollapsibleSection>
-
-        {/* Minimum withdrawals */}
-        <CollapsibleSection
-          title="Minimum Withdrawals"
-          icon={<DollarSign className="h-4 w-4 text-blue-400" />}
-          defaultOpen={false}
-        >
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Currency</th>
-                <th className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">Min Amount</th>
-                <th className="text-right py-2.5 px-4 text-xs font-medium text-slate-400 uppercase tracking-wide">USD Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {marketCurrencies.map(c => {
-                const cfg = CURRENCY_CONFIG[c]
-                const minAmt = MIN_WITHDRAWALS[c]
-                const price = priceData ? (priceData.prices as any)[c] as number | undefined : undefined
-                const usdVal = minAmt != null && price != null ? minAmt * price : null
-                return (
-                  <tr key={c} className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors last:border-0">
-                    <td className="py-2.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <img src={RC.currencyIcon(c)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                        <span className="text-sm font-medium text-white">{cfg.symbol}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {minAmt != null
-                        ? <span className="text-sm font-mono font-medium text-white">{minAmt} {cfg.symbol}</span>
-                        : <span className="text-sm text-slate-500 italic">N/A</span>
-                      }
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {usdVal != null
-                        ? <span className="text-sm font-mono text-slate-400">{formatUSD(usdVal)}</span>
-                        : <span className="text-sm text-slate-500 italic">N/A</span>
-                      }
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </CollapsibleSection>
-      </div>
 
       <AnimatePresence>
         {blockNotice && (

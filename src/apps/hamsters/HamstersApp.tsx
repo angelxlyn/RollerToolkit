@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useElementWidth } from '../../hooks/useElementWidth'
+import { NumberStepper } from '../../components/NumberStepper'
 import { hamsterIconUrl } from '../../lib/hamsterIcons'
 import { X, Check, Filter, ChevronDown, RotateCcw, Search, ArrowUpDown, ArrowLeft, ArrowDownWideNarrow, Scale, Zap, Gift, Timer, Shield, Sparkles, Hourglass, Gamepad2, Tag, Share2, Users, Bed, ExternalLink, ChevronLeft, ChevronRight, Eraser } from 'lucide-react'
 import {
   byRelease, releaseTime, fixedExtras,
   surviveChance, tripSeconds, setStatus, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
   builderEffects, builderValueAtLevel, relaxOf, relaxSeconds, RELAX_WIN_SECONDS, RELAX_LOSS_SECONDS, nonZeroExtras, ABILITY_BUILDER_ICON,
-  STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB,
+  STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB, luckyMultiplier, luckyAverage, PER_HOUR,
   type HamsterDb, type Hamster, type MyHamster, type PetSet, type SetReward, type Stats, type StatKey, type Expedition, type BuilderOption, type BuilderEffect, type BuilderSlot,
 } from '../../lib/rcHamsters'
 import hamsterIcon from '../../assets/hamsters/hamster.svg'
@@ -37,37 +39,11 @@ function HamIcon({ name, size = 14, alt = '' }: { name: string; size?: number; a
 /** hamsters go up to level 100 (the Gym takes them past 50) */
 const MAX_LEVEL = 100
 
-/** a level box: type a level, or step it with − / + (also the arrow keys); kept between min and max */
+/** a level box (the shared −/+ stepper), on the hamster pages' blue panels */
 function LevelInput({ value, min = 1, max = MAX_LEVEL, onChange, size = 'md', disabled, label = 'Level' }: {
   value: number; min?: number; max?: number; onChange: (level: number) => void; size?: 'sm' | 'md'; disabled?: boolean; label?: string
 }) {
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
-  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)))
-  const commit = (text = draft) => {
-    const n = Number(text)
-    const next = Number.isFinite(n) && text.trim() !== '' ? clamp(n) : value
-    setDraft(String(next))
-    if (next !== value) onChange(next)
-  }
-  const step = (by: number) => { const next = clamp(value + by); setDraft(String(next)); if (next !== value) onChange(next) }
-  const h = size === 'sm' ? 'h-7' : 'h-8'
-  const btn = `${h} w-6 shrink-0 text-slate-300 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:hover:bg-transparent`
-  return (
-    <span className={`inline-flex items-stretch overflow-hidden rounded-lg border border-slate-600 bg-[#13203a] ${disabled ? 'opacity-50' : ''}`}>
-      <button type="button" aria-label={`Lower ${label.toLowerCase()}`} onClick={() => step(-1)} disabled={disabled || value <= min} className={btn}>−</button>
-      <input value={draft} inputMode="numeric" disabled={disabled} aria-label={label}
-        onChange={e => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
-        onBlur={() => commit()}
-        onKeyDown={e => {
-          if (e.key === 'Enter') commit()
-          else if (e.key === 'ArrowUp') { e.preventDefault(); step(1) }
-          else if (e.key === 'ArrowDown') { e.preventDefault(); step(-1) }
-        }}
-        className={`${h} w-9 bg-transparent text-center font-semibold text-white focus:outline-none ${size === 'sm' ? 'text-xs' : 'text-sm'}`} />
-      <button type="button" aria-label={`Raise ${label.toLowerCase()}`} onClick={() => step(1)} disabled={disabled || value >= max} className={btn}>+</button>
-    </span>
-  )
+  return <NumberStepper value={value} min={min} max={max} onChange={onChange} size={size} disabled={disabled} label={label} className="bg-[#13203a]" />
 }
 
 /** a small dropdown whose button and choices can show icons (a plain <select> can't) */
@@ -143,19 +119,17 @@ export default function HamstersApp() {
 
   return (
     <div className="h-full overflow-y-auto p-4 space-y-4 text-slate-200">
-      <div className="flex justify-center">
-        <div className="flex rounded-lg border border-slate-600 overflow-hidden text-xs font-semibold tracking-wider uppercase">
-          {([['expeditions', 'Expeditions', expeditionIcon], ['hamsters', 'Hamsters', hamsterIcon], ['sets', 'Sets', hamsterSetIcon]] as const).map(([id, label, icon]) => (
-            <button key={id} type="button" onClick={() => { setTab(id); setDetail(null) }}
-              className={`px-4 py-2 inline-flex items-center gap-1.5 ${tab === id ? 'bg-purple-500 text-white' : 'bg-slate-800/60 text-slate-300 hover:text-white'}`}>
-              <span aria-hidden className="h-3.5 w-3.5 bg-current" style={{ WebkitMask: `url("${icon}") center / contain no-repeat`, mask: `url("${icon}") center / contain no-repeat` }} />{label}
-            </button>
-          ))}
-          <button type="button" onClick={() => { setTab('compare'); setDetail(null) }}
-            className={`px-4 py-2 inline-flex items-center gap-1.5 ${tab === 'compare' ? 'bg-purple-500 text-white' : 'bg-slate-800/60 text-slate-300 hover:text-white'}`}>
-            <Scale className="h-3.5 w-3.5" />Compare
+      {/* tabs like Achievements': one row of pills; in a narrow window it scrolls sideways */}
+      <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+        {([['expeditions', 'Expeditions', expeditionIcon], ['hamsters', 'Hamsters', hamsterIcon], ['sets', 'Sets', hamsterSetIcon], ['compare', 'Compare', null]] as const).map(([id, label, icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setDetail(null) }}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition ${tab === id ? 'bg-purple-500/25 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+            {icon
+              ? <span aria-hidden className={`h-5 w-5 shrink-0 transition-colors ${tab === id ? 'bg-violet-300' : 'bg-violet-400/70'}`} style={{ WebkitMask: `url("${icon}") center / contain no-repeat`, mask: `url("${icon}") center / contain no-repeat` }} />
+              : <Scale className={`h-5 w-5 shrink-0 ${tab === id ? 'text-violet-300' : 'text-violet-400/70'}`} />}
+            {label}
           </button>
-        </div>
+        ))}
       </div>
 
       {empty && <p className="text-sm text-slate-400 text-center">The hamster list and expeditions haven't been added yet.</p>}
@@ -510,6 +484,7 @@ function abilityCodes(s: Hamster): string[] {
 const ULT_DOES: Record<string, string> = {
   boost_mode: 'all stats become 150 for the trip',
   sure_win: 'the expedition always succeeds',
+  ultimate_rest_skipper: 'skips the rest time of other hamsters (effect = how many)',
 }
 /** an ability's name with each word capitalised ("Remote Power", "Rest Speed-Up Chest", "Extra XP") */
 const abilityName = (code: string) => {
@@ -1088,7 +1063,8 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
 
   // skins below its starting level can't be had: the one it starts with counts as its starting level's
   const skins = (() => {
-    const sorted = [...s.skins].sort((x, y) => x.level - y.level)
+    // no skins saved (they couldn't be found): its picture is its only look
+    const sorted = (s.skins?.length ? [...s.skins] : s.image ? [{ level: 1, image: s.image }] : []).sort((x, y) => x.level - y.level)
     const start = [...sorted].reverse().find(k => k.level <= s.baseLevel)
     const list = [...(start ? [{ ...start, level: s.baseLevel }] : []), ...sorted.filter(k => k.level > s.baseLevel)]
     // a look that doesn't change from the level before is the same skin: only its first level is listed
@@ -1366,6 +1342,8 @@ function patchToggles(ids: string[], patch: Partial<Toggle>): Record<string, Par
 }
 
 /** how many hamsters can be compared side by side */
+/** the narrowest a Compare column gets; past that the table scrolls sideways */
+const COMPARE_COL_MIN = 170
 const COMPARE_MAX = 4
 
 /**
@@ -1382,6 +1360,27 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   const free = COMPARE_MAX - selected.length
   const [diffOnly, setDiffOnly] = useState(false)
   const [folded, setFolded] = useState<Set<string>>(new Set())
+  // like the Expeditions table: one box that fits the window's height and scrolls inside itself, both ways, with
+  // the hamsters pinned on top and the row names pinned on the left; columns keep a minimum width, so a narrow
+  // window scrolls sideways (one scrollbar, at the bottom of the box) instead of squeezing them
+  const [box, boxW] = useElementWidth<HTMLDivElement>()
+  const scrollBox = useRef<HTMLDivElement | null>(null)
+  const [boxMaxH, setBoxMaxH] = useState<number | null>(null)
+  useEffect(() => {
+    const el = scrollBox.current
+    if (!el) return
+    let parent: HTMLElement | null = el.parentElement
+    while (parent && !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) parent = parent.parentElement
+    if (!parent) return
+    const fit = () => {
+      const top = el.getBoundingClientRect().top - parent!.getBoundingClientRect().top + parent!.scrollTop
+      const pad = parseFloat(getComputedStyle(parent!).paddingBottom) || 0
+      setBoxMaxH(Math.max(320, Math.floor(parent!.clientHeight - top - pad - 4)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit); ro.observe(parent)
+    return () => ro.disconnect()
+  }, [])
   // the picker: 'add' ticks several to add together; a number changes that column's hamster
   const [picking, setPicking] = useState<'add' | number | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
@@ -1447,7 +1446,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
 
   /** how a build or an ability reads in a pick list */
   const optionText = (option: BuilderOption, kind: BuilderSlot['kind'], index: number, level: number) => {
-    const effects = builderEffects(option).filter(e => e.code).map(e => `${abilityName(e.code.replace(/^negative_/, ''))} ${bonusShown(e.code, builderValueAtLevel(e, level), true)}`)
+    const effects = builderEffects(option).filter(e => e.code).map(e => `${abilityName(e.code.replace(/^negative_/, ''))} ${bonusShown(e.code, builderValueAtLevel(e, level), true, e.probability)}`)
     return kind === 'abilities' ? effects.join(', ') : `${option.title || `Build ${index + 1}`}: ${effects.join(', ')}`
   }
 
@@ -1635,12 +1634,14 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     return row.best === 'high' ? Math.max(...vals) : Math.min(...vals)
   }
   // a column for each chosen hamster, no empty ones
-  const cols = { gridTemplateColumns: `repeat(${Math.max(1, selected.length)}, minmax(0, 1fr))` }
+  // every part uses the same exact column width (the window's share, never under the minimum), so the
+  // hamsters and each section stay lined up while they scroll
+  const n = Math.max(1, selected.length)
+  const colW = Math.max(COMPARE_COL_MIN, (boxW - 2 - 24 - 12 * (n - 1)) / n)
+  const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, 1fr)`})` }
 
   return (
-    <div>
-      {/* the bar and the hamsters stay at the top while the rows scroll (the page's 16px padding is covered too) */}
-      <div className="sticky -top-4 z-20 -mx-1 -mt-4 bg-tint-0f0b17 px-1 pt-4">
+    <div ref={box}>
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* a quieter outlined button, so the hamsters stay the main thing on the page */}
           <button type="button" onClick={() => openPicker('add')} disabled={free === 0}
@@ -1657,44 +1658,49 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             )}
           </span>
         </div>
-        <div className={`grid gap-3 border border-slate-700 bg-[#1b2a44] p-3 ${selected.length ? 'rounded-t-xl border-b-slate-700' : 'rounded-xl'}`} style={cols}>
-          {selected.length === 0 ? (
-            <button type="button" onClick={() => openPicker('add')}
-              className="flex h-[152px] flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-600 text-sm text-slate-400 hover:border-purple-400 hover:text-white">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-700/60 text-xl leading-none">+</span>
-              Choose up to {COMPARE_MAX} hamsters to compare their stats, abilities, set and expeditions
-            </button>
-          ) : selected.map((s, i) => (
-            <div key={s.id} className="min-w-0">
-              <div className="relative flex h-28 items-end justify-center overflow-hidden rounded-lg bg-cover bg-center"
-                style={backgroundOf(s) ? { backgroundImage: `url("${rcImg(backgroundOf(s)!)}")`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
-                {s.image && <img src={rcImg(s.image)} alt="" className="mb-1 h-20 w-20 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
-                <button type="button" onClick={() => remove(i)} title={`Remove ${s.name}`} aria-label={`Remove ${s.name}`}
-                  className="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-slate-300 hover:bg-black/70 hover:text-white"><X className="h-3.5 w-3.5" /></button>
-              </div>
-              {/* the name works like a pull-down: click to swap in another hamster */}
-              <button type="button" onClick={() => openPicker(i)} title="Change hamster"
-                className="mt-2 flex w-full items-center justify-between gap-1 rounded-lg border border-slate-600 px-2.5 py-1.5 text-left hover:border-purple-400">
-                <span className="truncate font-display text-sm font-bold uppercase tracking-wide text-white">{s.name}</span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
-              </button>
+      <div ref={scrollBox} style={boxMaxH ? { maxHeight: boxMaxH } : undefined}
+        className="overflow-auto rounded-xl border border-slate-700 bg-[#1b2a44] [scrollbar-width:thin]">
+        <div className="w-max min-w-full">
+          {/* the hamsters, pinned on top while the rows scroll */}
+          <div className={`sticky top-0 z-10 bg-[#1b2a44] p-3 ${selected.length ? 'border-b border-slate-700' : ''}`}>
+            <div className="grid gap-3" style={cols}>
+              {selected.length === 0 ? (
+                <button type="button" onClick={() => openPicker('add')}
+                  className="flex h-[152px] flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-slate-600 text-sm text-slate-400 hover:border-purple-400 hover:text-white">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-slate-700/60 text-xl leading-none">+</span>
+                  Choose up to {COMPARE_MAX} hamsters to compare their stats, abilities, set and expeditions
+                </button>
+              ) : selected.map((s, i) => (
+                <div key={s.id} className="min-w-0">
+                  <div className="relative flex h-28 items-end justify-center overflow-hidden rounded-lg bg-cover bg-center"
+                    style={backgroundOf(s) ? { backgroundImage: `url("${rcImg(backgroundOf(s)!)}")`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
+                    {s.image && <img src={rcImg(s.image)} alt="" className="mb-1 h-20 w-20 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                    <button type="button" onClick={() => remove(i)} title={`Remove ${s.name}`} aria-label={`Remove ${s.name}`}
+                      className="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-slate-300 hover:bg-black/70 hover:text-white"><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                  {/* the name works like a pull-down: click to swap in another hamster */}
+                  <button type="button" onClick={() => openPicker(i)} title="Change hamster"
+                    className="mt-2 flex w-full items-center justify-between gap-1 rounded-lg border border-slate-600 px-2.5 py-1.5 text-left hover:border-purple-400">
+                    <span className="truncate font-display text-sm font-bold uppercase tracking-wide text-white">{s.name}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                  </button>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {selected.length > 0 && (
-        <div className="rounded-b-xl border border-t-0 border-slate-700 bg-[#1b2a44]">
-          {sections.map(section => {
+          </div>
+          {selected.length > 0 && sections.map(section => {
             const rows = section.rows.filter(row => !diffOnly || differs(row))
             if (!rows.length) return null
             const open = !folded.has(section.id)
             return (
               <section key={section.id} className="border-t border-slate-700/70 first:border-t-0">
                 <button type="button" onClick={() => setFolded(v => toggled(v, section.id))} aria-expanded={open}
-                  className="flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-white/[0.03]">
-                  <span className="font-display text-base font-bold uppercase tracking-wider text-purple-200">{section.title}</span>
-                  <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
+                  className="flex w-full items-center px-3 py-2.5 text-left hover:bg-white/[0.03]">
+                  {/* stays in view while the columns scroll sideways */}
+                  <span className="sticky left-3 flex items-center gap-2">
+                    <span className="font-display text-base font-bold uppercase tracking-wider text-purple-200">{section.title}</span>
+                    <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
+                  </span>
                 </button>
                 {open && (
                   <div className="pb-2">
@@ -1703,8 +1709,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                       return (
                         <div key={ri} className="px-3 py-1.5">
                           {/* a map's name, above the first of its rows that's shown */}
-                          {row.group && row.group !== rows[ri - 1]?.group && <p className="mb-1 mt-2 font-display text-[15px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
-                          <p className="mb-1 text-[13px] font-semibold text-slate-300">{row.label}</p>
+                          {row.group && row.group !== rows[ri - 1]?.group && <p className="sticky left-3 mb-1 mt-2 w-fit font-display text-[15px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
+                          <p className="sticky left-3 mb-1 w-fit text-[13px] font-semibold text-slate-300">{row.label}</p>
                           <div className="grid gap-3 text-sm text-slate-100" style={cols}>
                             {data.map((d, i) => {
                               const isBest = best != null && row.key(d) === best
@@ -1721,7 +1727,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             )
           })}
         </div>
-      )}
+      </div>
 
       {/* the picker: the Hamsters list with its search, sort and filters (kept, so they stay as you left them) */}
       <div className={`fixed inset-0 z-50 items-start justify-center bg-black/60 p-4 sm:p-8 ${picking == null ? 'hidden' : 'flex'}`}
@@ -1759,12 +1765,15 @@ const BONUS_ICON: Record<string, typeof Zap> = {
   games_boost_percent: Gamepad2, buyback_discount: Tag, base_xp_share_percent: Share2, set_influencer: Users, rest_relay: Bed,
 }
 /** how a bonus's value reads: "−10%", "+5", "5 min", "stats sum × 1%" */
-function bonusShown(code: string, value: number, short = false) {
+function bonusShown(code: string, value: number, short = false, probability?: number) {
   const base = code.replace(/^negative_/, '')
+  // Lucky Haul: "10% · ×5" (a chance of multiplying the loot)
+  if (base === 'lucky_haul') return short ? `${probability ?? 100}% · ×${luckyMultiplier(value)}` : `${probability ?? 100}% chance · loot ×${luckyMultiplier(value)}`
   const label = bonusText(code, value)
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
+  if (PER_HOUR[base]) return PER_HOUR[base](Math.abs(value))   // "5 min/hour", "0.15 RLT/h"
   return base === 'rest_relay' ? `${+(value / 60).toFixed(1)} min`
     : base === 'remote_bonus' ? (short ? `×${v}%` : `stats sum × ${v}%`)
       : base === 'remote_power' ? (short ? `×${v}` : `miners power × ${v}`)
@@ -1805,7 +1814,7 @@ function AbilityLevelTable({ slot, level }: { slot: BuilderSlot; level: number }
                 const v = at(e, step)
                 return (
                   <td key={step} className={`px-1.5 py-1 text-right font-semibold tabular-nums whitespace-nowrap ${step === now ? 'rounded bg-purple-500/20 text-white' : 'text-slate-300'}`}>
-                    {v == null ? '-' : bonusShown(e.code, v, true)}
+                    {v == null ? '-' : bonusShown(e.code, v, true, e.probability)}
                   </td>
                 )
               })}
@@ -1857,12 +1866,15 @@ function BuildTable({ slot, level }: { slot: BuilderSlot; level: number }) {
   )
 }
 
-function BonusValue({ code, value, className, description, named }: { code: string; value: number; className?: string; description?: string; named?: boolean }) {
+function BonusValue({ code, value, className, description, named, probability }: { code: string; value: number; className?: string; description?: string; named?: boolean; probability?: number }) {
   const base = code.replace(/^negative_/, '')
   const Icon = BONUS_ICON[base] ?? Zap
-  const label = bonusText(code, value)                                  // "Expedition time −10%"
+  // "Expedition time −10%"; Lucky Haul also says what it gives on average
+  const label = base === 'lucky_haul'
+    ? `${bonusText(code, value, probability)} (about +${luckyAverage(value, probability)}% loot on average)`
+    : bonusText(code, value)
   const accessibleLabel = description ? `${description} · ${label}` : label
-  const shown = bonusShown(code, value)
+  const shown = bonusShown(code, value, false, probability)
   return (
     <span className={`inline-flex items-center gap-1 font-bold tabular-nums ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
       <BonusIcon code={base} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}{shown}
@@ -1876,7 +1888,7 @@ function BuilderEffectValues({ option, level, className, named }: { option: Buil
         const value = builderValueAtLevel(effect, level)
         const description = [effect.type === 'buff' ? 'Buff' : effect.type === 'debuff' ? 'Debuff' : '', effect.title].filter(Boolean).join(' · ')
         return effect.code
-          ? <BonusValue key={index} code={effect.code} value={value} description={description || undefined} named={named} />
+          ? <BonusValue key={index} code={effect.code} value={value} description={description || undefined} named={named} probability={effect.probability} />
           : <span key={index} className="inline-flex items-center gap-1 font-bold tabular-nums" title={description || 'Ability'} aria-label={`${description || 'Ability'} ${value}`}>
             <Zap className="h-3.5 w-3.5 text-purple-300" />{value}
           </span>

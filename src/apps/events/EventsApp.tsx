@@ -3,6 +3,7 @@ import { CalendarDays, ExternalLink, RefreshCw, Clock } from 'lucide-react'
 import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
 import { supabase } from '../../lib/supabase'
 import { kindOf, type EventItem } from './eventTypes'
+import { Carousel } from '../../components/Carousel'
 import FreonBanner from './details/FreonBanner'
 import type { FreonData } from '../../lib/rcFreon'
 import { noteServerTime, serverNow } from '../../lib/serverTime'
@@ -104,8 +105,8 @@ export default function EventsApp() {
       {live && !events.length && !error && <p className="text-sm text-slate-400">No event is running right now.</p>}
 
       {events.length > 0 && (
-        <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-          {events.map(e => {
+        // one row: as many cards as fit; more slide in with the arrows and dots underneath
+        <Carousel items={events} minWidth={220} keyOf={e => e.id} label="event" render={e => {
             const k = kindOf(e.type)
             const start = e.start ? new Date(e.start).getTime() : null, end = e.end ? new Date(e.end).getTime() : null
             const upcoming = start !== null && start > now
@@ -115,7 +116,7 @@ export default function EventsApp() {
             return (
               <div key={e.id} role="button" tabIndex={0} onClick={() => pick(e.id)} onKeyDown={ev => { if (ev.key === 'Enter') pick(e.id) }}
                 title={e.name} aria-label={e.name} aria-expanded={on}
-                className={`relative overflow-hidden text-left rounded-xl border p-3 transition cursor-pointer ${on ? 'border-purple-400/70 bg-purple-500/10' : 'border-slate-700 bg-tint-140f20/80 hover:border-slate-500'}`}>
+                className={`relative h-full overflow-hidden text-left rounded-xl border p-3 transition cursor-pointer ${on ? 'border-purple-400/70 bg-purple-500/10' : 'border-slate-700 bg-tint-140f20/80 hover:border-slate-500'}`}>
                 {!banner && /freon/i.test(e.type) && (e.data as FreonData | null)?.levels?.some(l => l.station) ? (
                   // the Freon event's card: its cooling stations filling up
                   <div className="-mx-3 -mt-3"><FreonBanner data={e.data as FreonData} /></div>
@@ -145,8 +146,7 @@ export default function EventsApp() {
                 )}
               </div>
             )
-          })}
-        </div>
+          }} />
       )}
 
       {current && <EventDetail event={current} now={now} />}
@@ -158,7 +158,8 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
   const k = kindOf(event.type)
   const Detail = k.Detail
   const banner = bannerOf(event)
-  const link = event.path ? `${RC}${event.path}` : null
+  // the burning event lives on RollerCoin's special-event page
+  const link = k.label === 'Burning' ? `${RC}/special-event` : event.path ? `${RC}${event.path}` : null
   const end = event.end ? new Date(event.end).getTime() : null
   const when = (
     <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg bg-black/60 backdrop-blur-sm border border-white/15 px-3 py-1 text-xs text-white">

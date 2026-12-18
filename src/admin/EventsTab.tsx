@@ -8,7 +8,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { parseProgression, type ProgressionData } from '../lib/rcEvents'
 import { parseRace } from '../lib/rcRace'
-import { parseBurning } from '../lib/rcBurning'
+import { parseBurning, parseBurningProgress } from '../lib/rcBurning'
 import { parseFreon } from '../lib/rcFreon'
 import { kindOf } from '../apps/events/eventTypes'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from '../lib/localAdmin'
@@ -27,7 +27,7 @@ const TYPES = [
   { id: 'progression_event', label: 'Progression', match: /progression/i, ready: true },
   { id: 'spin_event', label: 'Puzzle', match: /spin|puzzle/i, ready: true },        // RollerCoin calls the puzzle event spin_event
   { id: 'race_event', label: 'Race', match: /race/i, ready: true },
-  { id: 'burning_event', label: 'Burning', match: /burn/i, ready: true },
+  { id: 'burning_event', label: 'Burning', match: /burn|system_?sales/i, ready: true },
   { id: 'freon_event', label: 'Freon', match: /freon/i, ready: true },
   { id: 'resource_well_event', label: 'Resource Well', match: /resource_?well/i, ready: false },
 ] as const
@@ -80,6 +80,7 @@ export function EventsTab() {
   const [raceBox, setRaceBox] = useState({ tournament: '', rewards: '', tasks: '' })    // race: one box per response
   const [freonBox, setFreonBox] = useState('')                                      // freon: the freon event config
   const [burningBox, setBurningBox] = useState('')                                  // burning: config?event_type=burning
+  const [burnLevelsBox, setBurnLevelsBox] = useState('')                            // burning: its progression-event (levels)
   const [prog, setProg] = useState({ event: '', tasks: '', multipliers: '' })   // progression: one box per response
   const [startAt, setStartAt] = useState('')          // progression: its start (RollerCoin's response only has the end), datetime-local
   const [addTo, setAddTo] = useState<string>('')       // saved event id a tasks-only paste goes into
@@ -103,7 +104,7 @@ export function EventsTab() {
   const chosen = liveOfType.find(e => e.eventId === target) ?? (target === '' && liveOfType.length === 1 ? liveOfType[0] : null)
   const now = serverNow()
   const running = saved.filter(s => s.end_date && new Date(s.end_date).getTime() > now && typeOf(s.type) === kind)
-  const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setFreonBox(''); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
+  const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setBurnLevelsBox(''); setFreonBox(''); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
   // the pictures typed now, or the ones already saved with the event
   const pictures = (old: any, fromPaste?: { banner?: string | null }) => ({
     banner: banner.trim() || fromPaste?.banner || old?.banner || null,
@@ -115,7 +116,7 @@ export function EventsTab() {
   // puzzle has a box per response; the reader takes them all together
   const pasteText = kind === 'spin_event' ? [puz.event, puz.tasks, puz.progress].filter(s => s.trim()).join('\n')
     : kind === 'race_event' ? [raceBox.tournament, raceBox.rewards, raceBox.tasks].filter(s => s.trim()).join('\n')
-    : kind === 'burning_event' ? burningBox
+    : kind === 'burning_event' ? [burningBox, burnLevelsBox].filter(s => s.trim()).join('\n')
     : kind === 'freon_event' ? freonBox
     : [prog.event, prog.tasks, prog.multipliers].filter(s => s.trim()).join('\n')
 
@@ -124,7 +125,8 @@ export function EventsTab() {
     if (!pasteText.trim() || !type.ready) return null
     try {
       if (kind === 'race_event') return { race: parseRace(pasteText) }
-      if (kind === 'burning_event') return { burning: parseBurning(pasteText) }
+      // burning: the config and the levels come from two responses, each in its own box (either can be saved alone)
+      if (kind === 'burning_event') return { burning: burningBox.trim() ? parseBurning(burningBox) : null, burnLevels: burnLevelsBox.trim() ? parseBurningProgress(burnLevelsBox) : null }
       if (kind === 'freon_event') return { freon: parseFreon(pasteText) }
       return { ok: parseProgression(pasteText) }
     } catch (e: any) { return { err: e.message as string } }
@@ -132,6 +134,7 @@ export function EventsTab() {
   const p = parsed && 'ok' in parsed ? parsed.ok : null
   const race = parsed && 'race' in parsed ? parsed.race : null
   const burning = parsed && 'burning' in parsed ? parsed.burning : null
+  const burnLevels = parsed && 'burnLevels' in parsed ? parsed.burnLevels : null
   const freon = parsed && 'freon' in parsed ? parsed.freon : null
 
   // where a progression paste goes, and what the event will look like after
@@ -192,21 +195,27 @@ export function EventsTab() {
   }
 
   const saveBurning = async () => {
-    if (!burning) return
-    const id = String(chosen?.eventId ?? burning.id ?? '')
-    if (!id) { setError('Choose the running Burning event, or paste a config containing system_sale_event_id.'); return }
+    if (!burning && !burnLevels) return
+    // the levels have their own id, so they go to the chosen event, the config's event, or the saved
+    // burning event that ends at the same time
+    const sameEnd = burnLevels?.end ? saved.find(s => typeOf(s.type) === 'burning_event' && s.end_date && new Date(s.end_date).getTime() === new Date(burnLevels.end!).getTime()) : null
+    const id = String(chosen?.eventId ?? burning?.id ?? sameEnd?.id ?? (running.length === 1 ? running[0].id : '') ?? '')
+    if (!id) { setError('Choose the running Burning event (or paste its config too), so the levels know which event they belong to.'); return }
     setBusy(true); setError(null); setDone(null)
     try {
       const old = saved.find(s => s.id === id)
-      const eventName = name.trim() || burning.name || old?.name || chosen?.name || 'Burning event'
+      const eventName = name.trim() || burning?.name || old?.name || chosen?.name || 'Burning event'
+      const end = burning?.end ?? old?.end_date ?? chosen?.end ?? burnLevels?.end ?? null
+      if (!end) { setError('No end time yet: paste the burning config too (it has the dates).'); return }
       await saveRow({
         id, type: 'burning_event', name: eventName,
-        start_date: burning.start ?? old?.start_date ?? chosen?.start ?? null,
-        end_date: burning.end ?? old?.end_date ?? chosen?.end ?? null,
-        data: { ...(old?.data ?? {}), ...burning, name: eventName,
-          banner: banner.trim() || burning.files.header || old?.data?.banner || null,
-          cardBanner: cardBanner.trim() || burning.files.header || old?.data?.cardBanner || null,
-          rewardIcon: rewardIcon.trim() || burning.files.rewardIcon || old?.data?.rewardIcon || null,
+        start_date: burning?.start ?? old?.start_date ?? chosen?.start ?? null,
+        end_date: end,
+        data: { ...(old?.data ?? {}), ...(burning ?? {}), name: eventName,
+          ...(burnLevels ? { progress: burnLevels } : {}),
+          banner: banner.trim() || burning?.files.header || old?.data?.banner || null,
+          cardBanner: cardBanner.trim() || burning?.files.header || old?.data?.cardBanner || null,
+          rewardIcon: rewardIcon.trim() || burning?.files.rewardIcon || old?.data?.rewardIcon || null,
         }, updated_at: new Date().toISOString(),
       })
       log(id, eventName)
@@ -238,7 +247,7 @@ export function EventsTab() {
 
   const save = async () => {
     if (race) return saveRace()
-    if (burning) return saveBurning()
+    if (burning || burnLevels) return saveBurning()
     if (freon) return saveFreon()
     if (!plan || !plan.id || plan.reason) return
     setBusy(true); setError(null); setDone(null)
@@ -364,6 +373,18 @@ export function EventsTab() {
                 <p className="text-xs text-slate-400">Starts {burning.start ? new Date(burning.start).toLocaleString() : '?'} · ends {new Date(burning.end!).toLocaleString()}</p>
               </div>
             )}
+            <label className="mt-3 block">
+              <code className="text-xs text-slate-300">progression-event (the burning levels)</code>
+              <textarea value={burnLevelsBox} onChange={e => { setBurnLevelsBox(e.target.value); setDone(null); setError(null) }}
+                placeholder='{"success":true,"data":"eyJldmVudCI6…"}' spellCheck={false}
+                className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+            </label>
+            {burnLevels && (
+              <div className="mt-2 rounded-xl border border-orange-500/30 bg-orange-500/5 p-3 text-sm">
+                <p className="text-white font-semibold">{burnLevels.levels.length} levels <span className="ml-2 text-xs font-normal text-slate-400">{burnLevels.levels[burnLevels.levels.length - 1]?.xp.toLocaleString()} points in total</span></p>
+                <p className="text-xs text-slate-400">{burnLevels.levels.slice(0, 4).map(l => `Lvl ${l.level}: ${l.xp.toLocaleString()} → ${l.rewards.map(r => r.label).join(', ') || '—'}`).join(' · ')}{burnLevels.levels.length > 4 ? ' …' : ''}</p>
+              </div>
+            )}
           </div>
         ) : kind === 'race_event' ? (
           <div className="grid gap-3 lg:grid-cols-3 mb-1">
@@ -455,7 +476,7 @@ export function EventsTab() {
           </div>
         )}
         <div className="mt-3 flex items-center gap-3 flex-wrap">
-          <Button onClick={save} loading={busy} disabled={!type.ready || (!p && !race && !burning && !freon) || (!!p && (!plan?.id || !!plan?.reason))}>
+          <Button onClick={save} loading={busy} disabled={!type.ready || (!p && !race && !burning && !burnLevels && !freon) || (!!p && (!plan?.id || !!plan?.reason))}>
             {plan?.row ? 'Add to event' : 'Save event'}
           </Button>
           {parsed && 'err' in parsed && <span className="text-xs text-amber-300 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{parsed.err}</span>}

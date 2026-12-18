@@ -1,3 +1,14 @@
+import { parseProgression, type EventLevel } from './rcEvents'
+
+/** the burning event's progress levels: points to reach each level, and its reward */
+export interface BurningProgress {
+  /** RollerCoin's id for the levels (not the burning event's own id) */
+  id: string | null
+  end: string | null
+  /** points per level and in total, already divided (15,000 rather than 15,000,000,000) */
+  levels: EventLevel[]
+}
+
 export interface BurningGroupLimit {
   itemType: string
   pointsLimitCount: number
@@ -28,6 +39,8 @@ export interface BurningData {
     faqBannerMobile: string | null
   }
   animationSettings: unknown
+  /** the progress levels (from its own paste) */
+  progress?: BurningProgress | null
 }
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -80,4 +93,18 @@ export function parseBurning(textIn: string): BurningData {
   }
   if (!result.end) throw new Error('The burning config response has no end_date.')
   return result
+}
+
+/**
+ * The burning event's levels: RollerCoin sends them as a progression event (progression_event_type
+ * "system_sales_event"), base64 inside `data`, with points ×1,000,000 (its divider).
+ */
+export function parseBurningProgress(textIn: string): BurningProgress {
+  const p = parseProgression(textIn)
+  if (!p.levels.length) throw new Error('No levels found. Paste the burning event\'s progression-event Response (it has levels_config).')
+  const div = p.divider && p.divider > 0 ? p.divider : 1
+  return {
+    id: p.id, end: p.end,
+    levels: p.levels.map(l => ({ ...l, xp: l.xp / div, levelXp: l.levelXp / div })),
+  }
 }
