@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, X, History, Trash2, Pin, PinOff } from 'lucide-react'
 import promoIcon from '../assets/desktop-icons/promocode.png'
-import { useWidgetDrag, iconAbove } from './useWidgetDrag'
+import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
 import { useIconSize, useShowIcons } from './prefs'
 import { useWidgetOpen } from './widgets'
@@ -26,22 +26,20 @@ export function PromoCodeWidget() {
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
-  const { pos, handlers, moveTo: moveIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o))
-  const [open, setOpen] = useState(false)
   const [pinned, setPinnedState] = useState(() => read<boolean>(LS_PINNED, false))
+  const { pos, handlers, moveTo: moveIcon, measure: measureIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o), { id: 'promocode:icon', active: !pinned })
+  const [open, setOpen] = useState(false)
   const setPinned = (v: boolean) => {
-    // pin where it is now: the box takes the open popup's spot; unpinning puts the icon just above the box's right end (where it was)
-    if (v) {
-      const r = panelRef.current?.getBoundingClientRect()
-      card.moveTo(r ? { x: r.left, y: r.top } : { x: pos.x + BTN_W - PANEL_W, y: pos.y })
-    } else moveIcon({ x: card.pos.x + PANEL_W - BTN_W, y: iconAbove(card.pos.y, BTN_H) })
+    // the box takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
+    if (v) card.moveTo(cardAt(pos, BTN_W, PANEL_W))
+    else moveIcon(iconAt(card.pos, PANEL_W, BTN_W))
     setPinnedState(v); setOpen(false); setShowHistory(false); write(LS_PINNED, v)
   }
-  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }))
+  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }), undefined, { id: 'promocode:card', active: pinned })
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))
-  const panelRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const clean = code.trim()
 
   useWidgetOpen('promocode', () => { if (pinned) flashCard(); else setOpen(true) })
@@ -66,7 +64,7 @@ export function PromoCodeWidget() {
     setCode(''); setShowHistory(false); if (!pinned) setOpen(false)
   }
 
-  const panelCls = 'rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
+  const panelCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
   const panelBody = (
     <>
       <div className="flex items-center gap-2 mb-2">
@@ -99,7 +97,7 @@ export function PromoCodeWidget() {
           spellCheck={false}
           autoComplete="off"
           // explicit colours so no browser or global style can turn it white-on-white
-          style={{ backgroundColor: '#120a24', color: '#ffffff', caretColor: '#f0abfc', colorScheme: 'dark' }}
+          style={{ backgroundColor: 'rgb(var(--tint-120a24))', color: '#ffffff', caretColor: 'rgb(var(--c-fuchsia-300))', colorScheme: 'dark' }}
           className="flex-1 min-w-0 border border-white/15 rounded-lg text-sm px-2.5 py-1.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500"
         />
         <button
@@ -141,7 +139,7 @@ export function PromoCodeWidget() {
 
   if (pinned) {
     return (
-      <div ref={panelRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: PANEL_W }}
+      <div ref={el => { panelRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: PANEL_W }}
         className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {panelBody}
       </div>
@@ -153,6 +151,7 @@ export function PromoCodeWidget() {
       <button
         type="button" data-desktop-widget
         title="Promo code (drag to move)" aria-label="Enter a RollerCoin promo code"
+        ref={measureIcon}
         {...handlers}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
         style={{ left: pos.x, top: pos.y, width: BTN_W }}

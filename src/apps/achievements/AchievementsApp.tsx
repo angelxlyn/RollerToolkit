@@ -141,7 +141,7 @@ function AchievementCard({ a, done, setDone }: { a: Achievement; done: number; s
   // the picture of the level you're working on (it changes as you tick levels off); the last one once all are done
   const top = next ?? a.levels[a.levels.length - 1]
   const claimed = totalsOf(a.levels.slice(0, done)), left = totalsOf(a.levels.slice(done))
-  const face = `absolute inset-0 flex flex-col rounded-xl border bg-[#1d1730] p-3 [backface-visibility:hidden] ${complete ? 'border-amber-400/40' : 'border-slate-700/70'}`
+  const face = `absolute inset-0 flex flex-col rounded-xl border bg-tint-1d1730 p-3 [backface-visibility:hidden] ${complete ? 'border-amber-400/40' : 'border-slate-700/70'}`
   return (
     <div role="button" tabIndex={0} aria-pressed={flipped} title={flipped ? 'Back to the rewards' : 'Show every level'}
       onClick={() => setFlipped(f => !f)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFlipped(f => !f) } }}
@@ -270,7 +270,7 @@ export default function AchievementsApp() {
         <label className="relative min-w-[160px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" title="Search achievements or rewards"
-            className="h-10 w-full rounded-lg border border-slate-700 bg-[#0f0b17] pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
+            className="h-10 w-full rounded-lg border border-slate-700 bg-tint-0f0b17 pl-8 pr-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-purple-500 focus:outline-none" />
         </label>
       </div>
 

@@ -151,7 +151,7 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
       <textarea
         value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
         placeholder='{"success":true,"data":{"items":[…]}}' spellCheck={false}
-        className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+        className="w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
       />
       <div className="mt-3 flex items-center gap-3 flex-wrap">
         <Button onClick={runImport} loading={busy} disabled={!plan || (plan.inserts.length === 0 && plan.updates.length === 0)}>

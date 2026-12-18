@@ -112,7 +112,7 @@ export function HamstersTab() {
         </p>
         <textarea value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }} spellCheck={false}
           placeholder='{"success":true,"data":{...}}'
-          className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+          className="w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
         {p && (
           <p className="mt-2 text-xs text-slate-300">
             Found {new Set(p.hamsters.map(s => s.id ?? s.slug)).size} hamster type(s), {p.sets.length} sets, {p.expeditions.length} expeditions.
@@ -186,7 +186,7 @@ function OrderInput({ value, max, onCommit, className = '' }: { value: number; m
     <input type="text" inputMode="numeric" value={draft} title={`Place in the release order (1 = oldest, ${max} = newest)`} aria-label="Release order"
       onChange={e => setDraft(e.target.value.replace(/[^\d]/g, ''))} onBlur={commit}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setDraft(String(value)); (e.target as HTMLInputElement).blur() } }}
-      className={`h-6 w-10 rounded border border-slate-700 bg-[#0f0b17] px-1 text-center text-[11px] text-slate-200 focus:border-purple-500 focus:outline-none ${className}`} />
+      className={`h-6 w-10 rounded border border-slate-700 bg-tint-0f0b17 px-1 text-center text-[11px] text-slate-200 focus:border-purple-500 focus:outline-none ${className}`} />
   )
 }
 
@@ -224,16 +224,16 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
     onSave({ ...cleanAbilities({ ultimates, extras, builder }), lootItems })
     setAbilitiesOpen(false)
   }
-  const inp = 'w-14 h-7 bg-[#0f0b17] border border-slate-700 rounded px-1.5 text-center text-slate-100 focus:outline-none focus:border-purple-500'
+  const inp = 'w-14 h-7 bg-tint-0f0b17 border border-slate-700 rounded px-1.5 text-center text-slate-100 focus:outline-none focus:border-purple-500'
   return (
     <>
     <tr className="border-t border-slate-800">
       <td className="py-1.5 pr-2">
         {editing ? (
           <span className="flex items-center gap-1">
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" className="h-7 w-32 rounded border border-slate-700 bg-[#0f0b17] px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
-            <input value={image} onChange={e => setImage(e.target.value)} placeholder="Picture link" className="h-7 w-40 rounded border border-slate-700 bg-[#0f0b17] px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
-            <input value={blog} onChange={e => setBlog(e.target.value)} placeholder="Blog link" className="h-7 w-40 rounded border border-slate-700 bg-[#0f0b17] px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
+            <input value={name} onChange={e => setName(e.target.value)} placeholder="Name" className="h-7 w-32 rounded border border-slate-700 bg-tint-0f0b17 px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
+            <input value={image} onChange={e => setImage(e.target.value)} placeholder="Picture link" className="h-7 w-40 rounded border border-slate-700 bg-tint-0f0b17 px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
+            <input value={blog} onChange={e => setBlog(e.target.value)} placeholder="Blog link" className="h-7 w-40 rounded border border-slate-700 bg-tint-0f0b17 px-1.5 text-slate-100 focus:border-purple-500 focus:outline-none" />
             <button type="button" onClick={saveInfo} title="Save" className="p-1 text-emerald-400 hover:text-emerald-300"><Check className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => { setEditing(false); setName(s.name); setImage(s.image ?? ''); setBlog(s.blog ?? '') }} title="Cancel" className="p-1 text-slate-400 hover:text-white"><X className="h-3.5 w-3.5" /></button>
           </span>
@@ -250,14 +250,14 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
         )}
       </td>
       <td className="px-2">
-        <select value={s.setId ?? ''} onChange={e => onSave({ setId: e.target.value || null })} className="h-7 max-w-[140px] rounded border border-slate-700 bg-[#0f0b17] px-1 text-slate-100">
+        <select value={s.setId ?? ''} onChange={e => onSave({ setId: e.target.value || null })} className="h-7 max-w-[140px] rounded border border-slate-700 bg-tint-0f0b17 px-1 text-slate-100">
           <option value="">—</option>
           {sets.map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
         </select>
       </td>
       <td className="px-2 text-center">
         <select value={s.gen ?? ''} onChange={e => onSave({ gen: Number(e.target.value) as 1 | 2 | 3, genManual: true })}
-          className="h-7 bg-[#0f0b17] border border-slate-700 rounded px-1 text-slate-100">
+          className="h-7 bg-tint-0f0b17 border border-slate-700 rounded px-1 text-slate-100">
           {s.gen == null && <option value="">?</option>}
           {[1, 2, 3].map(g => <option key={g} value={g}>{g}</option>)}
         </select>
@@ -277,7 +277,7 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
       </td>
     </tr>
     {abilitiesOpen && (
-      <tr className="border-t border-slate-800 bg-[#100d18]">
+      <tr className="border-t border-slate-800 bg-tint-100d18">
         <td colSpan={8} className="p-3">
           <div className="space-y-4">
             <AbilitiesEditor ultimates={ultimates} setUltimates={setUltimates} extras={extras} setExtras={setExtras} builder={builder} setBuilder={setBuilder} />
@@ -329,24 +329,24 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                     <FieldLabel text="Code">
                       <input value={ability.code} placeholder="e.g. boost_mode"
                         onChange={e => setUltimates(items => items.map((item, i) => i === index ? { ...item, code: e.target.value } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <FieldLabel text="Name shown">
                       <input value={ability.title ?? ''} placeholder="e.g. Loot Conversion"
                         onChange={e => setUltimates(items => items.map((item, i) => i === index ? { ...item, title: e.target.value } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <FieldLabel text="Effect">
                       <NumField value={ability.effect} onChange={v => setUltimates(items => items.map((item, i) => i === index ? { ...item, effect: v } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <FieldLabel text="Points / targets">
                       <NumField value={ability.targetCount} onChange={v => setUltimates(items => items.map((item, i) => i === index ? { ...item, targetCount: v } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <FieldLabel text="Charge needed">
                       <NumField value={ability.energy} onChange={v => setUltimates(items => items.map((item, i) => i === index ? { ...item, energy: v } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <button type="button" onClick={() => setUltimates(items => items.filter((_, i) => i !== index))}
                       aria-label="Remove ultimate ability" className="mb-1 p-1 text-slate-500 hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
@@ -378,10 +378,10 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                         next[e.target.value] = value
                         return next
                       })}
-                      className="h-8 rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                      className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <NumField ariaLabel="Passive ability value" value={value}
                       onChange={v => setExtras(current => ({ ...current, [code]: v }))}
-                      className="h-8 rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                      className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <button type="button" onClick={() => setExtras(current => { const next = { ...current }; delete next[code]; return next })}
                       aria-label="Remove passive ability" className="p-1 text-slate-500 hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
                   </div>
@@ -390,10 +390,10 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                   <div className="grid gap-2 sm:grid-cols-[minmax(150px,2fr)_1fr_auto_auto]">
                     <input aria-label="New passive ability code" value={extraDraft.code}
                       onChange={e => setExtraDraft(draft => draft ? { ...draft, code: e.target.value } : draft)}
-                      className="h-8 rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                      className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <input aria-label="New passive ability value" type="number" value={extraDraft.value}
                       onChange={e => setExtraDraft(draft => draft ? { ...draft, value: e.target.value } : draft)}
-                      className="h-8 rounded border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white" />
+                      className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <button type="button" onClick={saveExtraDraft}
                       disabled={!extraDraft.code.trim() || !extraDraft.value.trim() || !Number.isFinite(Number(extraDraft.value)) || Number(extraDraft.value) === 0 || Object.prototype.hasOwnProperty.call(extras, extraDraft.code.trim())}
                       aria-label="Add passive ability" className="p-1 text-purple-300 hover:text-purple-200 disabled:opacity-40"><Check className="h-4 w-4" /></button>
@@ -519,7 +519,7 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
   /** a typed value: its size, and buff/debuff (with the code) if the sign switched it */
   const setValue = (si: number, bi: number, ei: number, effect: BuilderEffect, patch: (size: number) => Partial<BuilderEffect>) =>
     (size: number, type?: 'buff' | 'debuff') => onEffect(si, bi, ei, { ...patch(size), ...(type ? { type, code: codeFor(abilityBase(effect.code), type) } : {}) })
-  const field = 'h-7 rounded border border-slate-700 bg-[#0f0b17] px-1.5 text-xs text-white focus:outline-none focus:border-purple-500'
+  const field = 'h-7 rounded border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white focus:outline-none focus:border-purple-500'
 
   /** the ability dropdown (by name; Other lets a code be typed) */
   const abilityPicker = (si: number, bi: number, ei: number, effect: BuilderEffect, onPicked?: (base: string) => void) => {
@@ -801,7 +801,7 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
     })
     setF(EMPTY_HAMSTER_FORM); setBgOk(null); resetAbilities(); setAbilitiesOpen(false)
   }
-  const inp = 'h-9 rounded-lg border border-slate-700 bg-[#0f0b17] px-2.5 text-sm text-white focus:border-purple-500 focus:outline-none placeholder:text-slate-600'
+  const inp = 'h-9 rounded-lg border border-slate-700 bg-tint-0f0b17 px-2.5 text-sm text-white focus:border-purple-500 focus:outline-none placeholder:text-slate-600'
   const lab = 'flex flex-col gap-1 text-[11px] text-slate-400'
   return (
     <Card>
@@ -867,7 +867,7 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
           {abilitiesOpen ? 'Hide abilities' : `Abilities ${abilityCount}`}
         </button>
         {abilitiesOpen && (
-          <div className="mt-2 space-y-4 rounded-lg bg-[#100d18] p-3">
+          <div className="mt-2 space-y-4 rounded-lg bg-tint-100d18 p-3">
             <AbilitiesEditor ultimates={ultimates} setUltimates={setUltimates} extras={extras} setExtras={setExtras} builder={builder} setBuilder={setBuilder} />
             <p className="text-[10px] text-slate-500">Saved with {existing ? 'Update hamster' : 'Add hamster'}. Gen is worked out from the abilities unless you pick one.</p>
           </div>

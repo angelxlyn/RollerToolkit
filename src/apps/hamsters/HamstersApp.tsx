@@ -288,16 +288,16 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
             <div className="relative w-72 max-w-full">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search hamsters" aria-label="Search hamsters"
-                className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
+                className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
               {search && <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
             </div>
             <label className="relative ml-auto flex items-center">
               <ArrowUpDown className="absolute left-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
               <select value={sortBy} onChange={e => setSortBy(e.target.value as typeof sortBy)} title="Sort"
-                className="h-10 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
-                <option value="chance" className="bg-[#1a1328]">Survive chance</option>
-                <option value="newest" className="bg-[#1a1328]">Newest</option>
-                <option value="oldest" className="bg-[#1a1328]">Oldest</option>
+                className="h-10 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
+                <option value="chance" className="bg-tint-1a1328">Survive chance</option>
+                <option value="newest" className="bg-tint-1a1328">Newest</option>
+                <option value="oldest" className="bg-tint-1a1328">Oldest</option>
               </select>
             </label>
           </div>
@@ -585,16 +585,16 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
           <div className="relative w-72 max-w-full">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search hamsters" aria-label="Search hamsters"
-              className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
+              className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
             {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
           </div>
           <label className="relative ml-auto flex items-center">
             <ArrowUpDown className="absolute left-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
             <select value={sort} onChange={e => setSort(e.target.value as typeof sort)} title="Sort"
-              className="h-10 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
-              <option value="oldest" className="bg-[#1a1328]">Oldest</option>
-              <option value="newest" className="bg-[#1a1328]">Newest</option>
-              <option value="name" className="bg-[#1a1328]">Name</option>
+              className="h-10 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
+              <option value="oldest" className="bg-tint-1a1328">Oldest</option>
+              <option value="newest" className="bg-tint-1a1328">Newest</option>
+              <option value="name" className="bg-tint-1a1328">Name</option>
             </select>
           </label>
           <div ref={filterRef} className="relative">
@@ -604,7 +604,7 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
               {anyFilter && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-purple-400" />}
             </button>
             {showFilters && (
-              <div className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-3rem))] rounded-xl border border-slate-700 bg-[#1a1328] p-4 shadow-2xl space-y-4">
+              <div className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-3rem))] rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl space-y-4">
                 <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
                   <div className="flex flex-col gap-1.5">
                     <span className={label}>Generation</span>
@@ -1634,7 +1634,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   return (
     <div>
       {/* the bar and the hamsters stay at the top while the rows scroll (the page's 16px padding is covered too) */}
-      <div className="sticky -top-4 z-20 -mx-1 -mt-4 bg-[#0f0b17] px-1 pt-4">
+      <div className="sticky -top-4 z-20 -mx-1 -mt-4 bg-tint-0f0b17 px-1 pt-4">
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* a quieter outlined button, so the hamsters stay the main thing on the page */}
           <button type="button" onClick={() => openPicker('add')} disabled={free === 0}
@@ -1725,7 +1725,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
       {/* the picker: the Hamsters list with its search, sort and filters (kept, so they stay as you left them) */}
       <div className={`fixed inset-0 z-50 items-start justify-center bg-black/60 p-4 sm:p-8 ${picking == null ? 'hidden' : 'flex'}`}
         onMouseDown={e => { if (e.target === e.currentTarget) setPicking(null) }}>
-        <div className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-[#120e1c] shadow-2xl">
+        <div className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-120e1c shadow-2xl">
           <div className="flex items-center gap-3 border-b border-slate-700 px-4 py-3">
             <h3 className="font-display text-base font-bold uppercase tracking-wide text-white">
               {typeof picking === 'number' ? `Change ${selected[picking]?.name ?? 'hamster'}` : 'Choose hamsters to compare'}
@@ -1930,11 +1930,11 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
   // the reward column is as wide as this card's widest reward, so it ends at the card's edge and its icons line up
   const rewardChars = Math.max(0, ...[...levels.flatMap(l => l.rewards ?? []), ...totalRewards].map(r => r.amount.toLocaleString().length))
   const rewardCol = rewardChars ? { width: `calc(${rewardChars}ch + 18px)` } : { display: 'none' }
-  const row = `flex items-center gap-2 rounded-md bg-[#14121f] px-2.5 ${current ? 'py-1' : 'py-1.5'} text-[11px]`
+  const row = `flex items-center gap-2 rounded-md bg-tint-14121f px-2.5 ${current ? 'py-1' : 'py-1.5'} text-[11px]`
   // the hamster being viewed takes the big spot in the middle
   const members = current && set.members.includes(current) ? [current, ...set.members.filter(m => m !== current)] : set.members
   return (
-    <div className={`rounded-xl border border-slate-700/70 bg-[#1e1b2e] p-3 ${current ? 'space-y-1' : 'space-y-2'}`}>
+    <div className={`rounded-xl border border-slate-700/70 bg-tint-1e1b2e p-3 ${current ? 'space-y-1' : 'space-y-2'}`}>
       <div className="flex items-center gap-2">
         <p className="font-display text-base font-bold text-white">{set.name}</p>
         {compact && (
@@ -1945,7 +1945,7 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
               if (!sp) return null
               return (
                 <button key={m} type="button" onClick={() => onOpen?.(sp.id)} title={sp.name} disabled={m === current}
-                  className={`h-9 w-9 rounded-lg border bg-[#14121f] p-0.5 ${m === current ? 'border-purple-400' : 'border-slate-700 hover:border-slate-500'}`}>
+                  className={`h-9 w-9 rounded-lg border bg-tint-14121f p-0.5 ${m === current ? 'border-purple-400' : 'border-slate-700 hover:border-slate-500'}`}>
                   {sp.image && <img src={rcImg(sp.image)} alt={sp.name} className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
                 </button>
               )
@@ -1956,7 +1956,7 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
 
       {/* the set's background with its hamsters on it, like RollerCoin: the first one big in the middle,
           the others small at the top corners. Click one to open it in the Hamsters tab. */}
-      {!compact && <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-[#2a2347]">
+      {!compact && <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-tint-2a2347">
         {set.image && <img src={rcImg(set.image)} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
         {members.map((m, i) => {
           const sp = db.hamsters[m]

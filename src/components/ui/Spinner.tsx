@@ -33,7 +33,7 @@ export function Spinner({ size = 'md', className, label }: SpinnerProps) {
 // Full-page loading screen
 export function PageLoader({ label = 'Loading...' }: { label?: string }) {
   return (
-    <div className="fixed inset-0 bg-[#0f0b17] flex items-center justify-center z-50">
+    <div className="fixed inset-0 bg-tint-0f0b17 flex items-center justify-center z-50">
       <div className="flex flex-col items-center gap-4">
         <div className="relative">
           <div className="h-16 w-16 rounded-full border-4 border-slate-800 border-t-purple-500 animate-spin" />

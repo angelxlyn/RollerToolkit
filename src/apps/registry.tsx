@@ -32,22 +32,22 @@ export interface AppDef {
 
 export const APPS: AppDef[] = [
   {
-    id: 'earnings', title: 'Earnings Calculator', icon: Calculator, tint: 'from-violet-500 to-fuchsia-600',
+    id: 'earnings', title: 'Earnings Calculator', icon: Calculator, tint: 'from-fixed-violet-500 to-fixed-fuchsia-600',
     component: lazy(() => import('./earnings/EarningsCalculator')),
     size: { w: 1180, h: 820 }, onDesktop: true, keywords: 'income profit block league power',
   },
   {
-    id: 'simulator', title: 'Room Simulator', icon: Monitor, tint: 'from-purple-500 to-indigo-600',
+    id: 'simulator', title: 'Room Simulator', icon: Monitor, tint: 'from-fixed-purple-500 to-indigo-600',
     component: lazy(() => import('./room-simulator/RoomSimulator')),
     size: { w: 1320, h: 860 }, onDesktop: true, keywords: 'room optimizer racks miners layout',
   },
   {
-    id: 'merge', title: 'Merges', icon: Merge, tint: 'from-fuchsia-500 to-pink-600',
+    id: 'merge', title: 'Merges', icon: Merge, tint: 'from-fixed-fuchsia-500 to-pink-600',
     component: lazy(() => import('./merge/Merge')),
     size: { w: 1180, h: 820 }, onDesktop: true, keywords: 'parts crafting forge merge',
   },
   {
-    id: 'miners', title: 'Miner Collection', label: 'Miner Collection', icon: Search, tint: 'from-indigo-500 to-violet-600',
+    id: 'miners', title: 'Miner Collection', label: 'Miner Collection', icon: Search, tint: 'from-indigo-500 to-fixed-violet-600',
     component: lazy(() => import('./miner-collection/MinerCollection')),
     size: { w: 1100, h: 800 }, onDesktop: true, keywords: 'miner collection search database find description rarity',
   },
@@ -57,7 +57,7 @@ export const APPS: AppDef[] = [
     size: { w: 1180, h: 800 }, onDesktop: true, keywords: 'hamster expedition pets sets survival',
   },
   {
-    id: 'events', title: 'Events', icon: CalendarDays, tint: 'from-sky-500 to-violet-600',
+    id: 'events', title: 'Events', icon: CalendarDays, tint: 'from-sky-500 to-fixed-violet-600',
     component: lazy(() => import('./events/EventsApp')),
     size: { w: 860, h: 760 }, onDesktop: true, keywords: 'event calendar',
   },
@@ -67,22 +67,22 @@ export const APPS: AppDef[] = [
     size: { w: 760, h: 600 }, onDesktop: true, keywords: 'achievement badges trophies',
   },
   {
-    id: 'season_pass', title: 'Season Pass', icon: Ticket, tint: 'from-fuchsia-500 to-violet-700',
+    id: 'season_pass', title: 'Season Pass', icon: Ticket, tint: 'from-fixed-fuchsia-500 to-fixed-violet-700',
     component: lazy(() => import('./season-pass/SeasonPassApp')),
     size: { w: 960, h: 740 }, onDesktop: true, keywords: 'season pass xp levels rewards',
   },
   {
-    id: 'support', title: 'Support', icon: Heart, tint: 'from-pink-500 to-fuchsia-600',
+    id: 'support', title: 'Support', icon: Heart, tint: 'from-pink-500 to-fixed-fuchsia-600',
     component: lazy(() => import('./support/SupportApp')),
     size: { w: 520, h: 680 }, onDesktop: true, keywords: 'donate help contact discord',
   },
   {
-    id: 'welcome', title: 'About', label: 'About', icon: Sparkles, tint: 'from-purple-400 to-fuchsia-500',
+    id: 'welcome', title: 'About', label: 'About', icon: Sparkles, tint: 'from-fixed-purple-400 to-fixed-fuchsia-500',
     component: lazy(() => import('./welcome/WelcomeApp')),
     size: { w: 1100, h: 780 }, onDesktop: true, keywords: 'about welcome guide videos',
   },
   {
-    id: 'personalize', title: 'Personalize', icon: Palette, tint: 'from-violet-500 to-purple-700',
+    id: 'personalize', title: 'Personalize', icon: Palette, tint: 'from-fixed-violet-500 to-fixed-purple-700',
     component: lazy(() => import('./personalize/PersonalizeApp')),
     size: { w: 760, h: 600 }, onDesktop: false, keywords: 'wallpaper background theme settings customize',
   },

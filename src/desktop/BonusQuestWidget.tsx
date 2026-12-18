@@ -4,7 +4,7 @@ import { Sparkles, X, Pin, PinOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { rewardText, rewardParts, questTitle, type BonusQuest, type QuestReward } from '../lib/rcQuests'
 import { LOCAL_ADMIN, localRows } from '../lib/localAdmin'
-import { useWidgetDrag, iconAbove } from './useWidgetDrag'
+import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
 import { useIconSize, useShowIcons } from './prefs'
 import { useWidgetOpen } from './widgets'
@@ -48,19 +48,17 @@ export function BonusQuestWidget() {
   // pinned by default, so the quest shows on the desktop the way it always has
   const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem(LS_PINNED) !== '0' } catch { return true } })
   const setPinned = (v: boolean) => {
-    // pin where it is now: the card takes the open popup's spot; unpinning puts the icon just above the card's right end (where it was)
-    if (v) {
-      const r = cardRef.current?.getBoundingClientRect()
-      card.moveTo(r ? { x: r.left, y: r.top } : { x: icon.pos.x + BTN_W - CARD_W, y: icon.pos.y })
-    } else icon.moveTo({ x: card.pos.x + CARD_W - BTN_W, y: iconAbove(card.pos.y, BTN_H) })
+    // the card takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
+    if (v) card.moveTo(cardAt(icon.pos, BTN_W, CARD_W))
+    else icon.moveTo(iconAt(card.pos, CARD_W, BTN_W))
     setPinnedState(v); setOpen(false)
     try { localStorage.setItem(LS_PINNED, v ? '1' : '0') } catch { /* ignore */ }
   }
-  const cardRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement | null>(null)
 
   // icon top right; the pinned card where the old fixed card was
-  const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o))
-  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }))
+  const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o), { id: 'bonus_quest:icon', active: !pinned })
+  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }), undefined, { id: 'bonus_quest:card', active: pinned })
   useWidgetOpen('bonus_quest', () => { if (pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, CARD_W, cardRef)
 
@@ -129,11 +127,11 @@ export function BonusQuestWidget() {
       </div>
     </>
   ) : <p className="text-sm text-slate-400">Today's bonus quest isn't posted yet. Check back later.</p>
-  const cardCls = 'rounded-2xl border border-fuchsia-400/40 bg-[#1b1033]/90 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
+  const cardCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/90 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
 
   if (pinned) {
     return (
-      <div ref={cardRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: CARD_W }}
+      <div ref={el => { cardRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: CARD_W }}
         className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {header}
         <div data-no-drag className="cursor-auto">{body}</div>
@@ -144,7 +142,7 @@ export function BonusQuestWidget() {
   return (
     <>
       <button
-        type="button" data-desktop-widget data-quest-icon {...icon.handlers}
+        type="button" ref={icon.measure} data-desktop-widget data-quest-icon {...icon.handlers}
         title="Bonus quest (drag to move)" aria-label="Bonus quest"
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
         style={{ left: icon.pos.x, top: icon.pos.y, width: BTN_W }}

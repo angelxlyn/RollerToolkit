@@ -105,7 +105,7 @@ function MinerCard({ miner, setName, firstRarity }: { miner: Miner; setName: str
   )
 
   return (
-    <div ref={cardRef} data-miner-card className={`relative bg-[#1a1328] border border-slate-700/50 rounded-xl hover:border-slate-600 transition flex flex-col ${expanded ? 'z-20' : ''}`}>
+    <div ref={cardRef} data-miner-card className={`relative bg-tint-1a1328 border border-slate-700/50 rounded-xl hover:border-slate-600 transition flex flex-col ${expanded ? 'z-20' : ''}`}>
       <div className="relative px-1 pt-5 pb-1 flex items-center justify-center bg-slate-800/30 rounded-t-xl border-b border-slate-700/50">
         {image}
         {/* one row, so the sellable icon, the set and the cells badge share a centre line */}
@@ -225,7 +225,7 @@ function Description({ text }: { text: string }) {
 /** "Rarities" opens just below its button, over whatever is underneath */
 function RarityOverlay({ miner, className }: { miner: Miner; className?: string }) {
   return (
-    <div className={`absolute top-full mt-1 z-30 rounded-xl border border-slate-600 bg-[#1a1328] shadow-2xl shadow-black/60 p-3 ${className ?? ''}`}>
+    <div className={`absolute top-full mt-1 z-30 rounded-xl border border-slate-600 bg-tint-1a1328 shadow-2xl shadow-black/60 p-3 ${className ?? ''}`}>
       <RarityTable miner={miner} />
     </div>
   )
@@ -353,14 +353,14 @@ function SetsDropdown({
         type="button"
         onClick={() => setOpen(o => !o)}
         title="Filter by set"
-        className="h-7 inline-flex items-center justify-between gap-1.5 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 min-w-[120px] max-w-[180px] hover:border-slate-600 transition"
+        className="h-7 inline-flex items-center justify-between gap-1.5 bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 min-w-[120px] max-w-[180px] hover:border-slate-600 transition"
       >
         <span className="truncate">{selectedLabel}</span>
         <ChevronDown className={`h-3 w-3 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className="absolute top-full left-0 mt-1 z-40 w-48 max-h-[160px] overflow-y-auto rounded-lg border border-slate-700 bg-[#1a1328] shadow-2xl shadow-black/80 py-1">
+        <div className="absolute top-full left-0 mt-1 z-40 w-48 max-h-[160px] overflow-y-auto rounded-lg border border-slate-700 bg-tint-1a1328 shadow-2xl shadow-black/80 py-1">
           <button
             type="button"
             onClick={() => { onChange(''); setOpen(false) }}
@@ -510,8 +510,8 @@ export default function MinerCollection() {
     setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('')
   }
   const clear = () => { setQuery(''); clearFilters() }
-  const inputCls = 'w-20 bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
-  const selectCls = 'bg-[#0f0b17] border border-slate-700 rounded-lg text-xs text-white px-1.5 py-1 focus:outline-none focus:border-purple-500'
+  const inputCls = 'w-20 bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
+  const selectCls = 'bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-1.5 py-1 focus:outline-none focus:border-purple-500'
   const label = 'text-[11px] font-bold uppercase tracking-wider text-slate-400'
   const searchPlaceholder = searchNames && !searchDesc ? 'Search miner names...' : searchDesc && !searchNames ? 'Search descriptions and sets...' : 'Search names, descriptions or sets...'
 
@@ -522,21 +522,21 @@ export default function MinerCollection() {
           <div className="relative flex-1 min-w-[220px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder={searchPlaceholder}
-              className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
+              className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
             {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0f0b17] text-[13px] text-slate-400 whitespace-nowrap" title="Common versions of the miners shown">
+            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Common versions of the miners shown">
               Basic <b className="text-white font-semibold">{basicCount.toLocaleString()}</b>
             </span>
-            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-[#0f0b17] text-[13px] text-slate-400 whitespace-nowrap" title="Merged versions of the miners shown (one per rarity)">
+            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Merged versions of the miners shown (one per rarity)">
               Merge <b className="text-white font-semibold">{mergeCount.toLocaleString()}</b>
             </span>
             <label className="relative flex items-center">
               <ArrowUpDown className="absolute left-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
               <select value={sort} onChange={e => setPref('sort', e.target.value as SortKey)} title="Sort"
-                className="h-10 bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
-                {SORTS.map(s => <option key={s.key} value={s.key} className="bg-[#1a1328]">{s.label}</option>)}
+                className="h-10 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
+                {SORTS.map(s => <option key={s.key} value={s.key} className="bg-tint-1a1328">{s.label}</option>)}
               </select>
             </label>
             <button type="button" onClick={() => setShowFilters(s => !s)} title="Filters" aria-label="Filters" aria-expanded={showFilters}
@@ -599,7 +599,7 @@ export default function MinerCollection() {
                 <span className="text-slate-500 text-xs -mx-1">to</span>
                 <input type="number" min={0} step="any" inputMode="decimal" value={powerMax} onChange={e => setPowerMax(e.target.value)} placeholder="Max" className={`${inputCls} !w-24`} />
                 <select value={powerUnit} onChange={e => setPref('powerUnit', Number(e.target.value))} className={selectCls}>
-                  {POWER_UNITS.map(u => <option key={u.label} value={u.mult} className="bg-[#1a1328]">{u.label}</option>)}
+                  {POWER_UNITS.map(u => <option key={u.label} value={u.mult} className="bg-tint-1a1328">{u.label}</option>)}
                 </select>
               </div>
             </div>

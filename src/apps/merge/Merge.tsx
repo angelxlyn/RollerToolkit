@@ -47,7 +47,7 @@ export default function Merge() {
                 className={cn(
                   'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
                   active
-                    ? 'bg-purple-500/20 text-white border border-purple-400/50 shadow-[0_0_12px_rgba(168,85,247,0.25)]'
+                    ? 'bg-purple-500/20 text-white border border-purple-400/50 shadow-[0_0_12px_rgb(var(--c-purple-500)/0.25)]'
                     : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 hover:border-slate-600',
                 )}
               >

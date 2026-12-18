@@ -22,7 +22,7 @@ function Group({ label, icon, tone, items }: { label: string; icon: ReactNode; t
       <p className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${tone}`}>{icon}{label} <span className="text-slate-500 font-normal">({items.length})</span></p>
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))' }}>
         {shown.map(it => (
-          <div key={it.key} className="flex gap-2.5 rounded-xl border border-slate-700/60 bg-[#0f0b17]/70 p-2">
+          <div key={it.key} className="flex gap-2.5 rounded-xl border border-slate-700/60 bg-tint-0f0b17/70 p-2">
             {it.image && (
               <img src={it.image} alt="" loading="lazy" className="h-12 w-12 shrink-0 object-contain"
                 style={it.pixel ? { imageRendering: 'pixelated' } : undefined}

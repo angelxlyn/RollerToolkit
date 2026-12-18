@@ -70,13 +70,13 @@ export function CoinSelect({ value, options, onChange, buttonClassName }: {
     <div ref={ref} className="relative flex-1 min-w-0">
       <button
         type="button" onClick={() => setOpen(o => !o)}
-        className={`w-full flex items-center gap-2 bg-[#0f0b17] border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 text-sm text-white ${buttonClassName ?? 'py-1.5'}`}
+        className={`w-full flex items-center gap-2 bg-tint-0f0b17 border border-slate-700 hover:border-slate-500 rounded-lg px-2.5 text-sm text-white ${buttonClassName ?? 'py-1.5'}`}
       >
         {cur ? <><CoinIcon src={cur.icon} /><span className="font-semibold">{cur.symbol}</span></> : <span className="text-slate-500">Coin</span>}
         <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-500" />
       </button>
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-[#140f20] py-1 shadow-2xl">
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-tint-140f20 py-1 shadow-2xl">
           {options.length === 0 && <p className="px-2.5 py-1.5 text-xs text-slate-500">No coins left</p>}
           {options.map(o => (
             <button
@@ -120,7 +120,7 @@ function CoinRows({ rows, options, onChange }: {
             <input
               type="number" min={0} max={100} step="any" value={r.pct || ''} placeholder="0"
               onChange={e => update(r.id, { pct: clean(parseFloat(e.target.value)) })}
-              className="w-14 bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500"
+              className="w-14 bg-tint-0f0b17 border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500"
             />
             <span className="text-xs text-slate-400">%</span>
           </div>
@@ -203,7 +203,7 @@ export function PowerSplitMenu({ options, split, onChange }: {
       </button>
 
       {open && (
-        <div className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-2 z-40 w-[320px] rounded-xl border border-slate-700 bg-[#1a1328] p-3 shadow-2xl`}>
+        <div className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-2 z-40 w-[320px] rounded-xl border border-slate-700 bg-tint-1a1328 p-3 shadow-2xl`}>
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-semibold text-white">Simulate a power split</span>
             {active && (

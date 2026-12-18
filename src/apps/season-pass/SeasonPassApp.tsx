@@ -328,7 +328,7 @@ export default function SeasonPassApp() {
           <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">{when}</div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-slate-800 bg-[#1d1730] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-slate-800 bg-tint-1d1730 px-4 py-3">
           <Ticket className="h-5 w-5 text-fuchsia-400" />
           <h2 className="font-display text-lg font-bold text-white">{season.name}</h2>
           {when}
@@ -336,7 +336,7 @@ export default function SeasonPassApp() {
       )}
 
       {/* Daily Bonus XP */}
-      <div className="rounded-xl border border-slate-800 bg-[#1d1730] p-4 space-y-3">
+      <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-4 space-y-3">
         <div className="text-center space-y-0.5">
           <h3 className="font-display text-base font-bold text-cyan-400">Daily Bonus</h3>
         </div>
@@ -359,7 +359,7 @@ export default function SeasonPassApp() {
               >
                 <span className={`text-xs font-semibold ${isDimmed ? 'text-slate-400' : 'text-white'}`}>Day {day}</span>
                 <div
-                  className={`w-full rounded-lg border px-1.5 py-2.5 flex flex-col items-center justify-center gap-1 bg-[#0f0b17] transition ${
+                  className={`w-full rounded-lg border px-1.5 py-2.5 flex flex-col items-center justify-center gap-1 bg-tint-0f0b17 transition ${
                     isCurrent ? 'border-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.35)]' : isPast ? 'border-slate-700' : 'border-slate-800 hover:border-slate-600'
                   }`}
                 >
@@ -397,7 +397,7 @@ export default function SeasonPassApp() {
                       <div className="grid place-items-center rounded-lg border border-slate-700 bg-[#24244a] px-1 py-1 text-center text-sm font-bold text-slate-200">
                         <span>{g.level}{g.isExtra && <span className="block mt-1 text-[8px] uppercase text-amber-300">Extra</span>}</span>
                       </div>
-                      <div className="min-h-[68px] rounded-lg border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-[#24203a] to-[#17243d] px-2 py-1">
+                      <div className="min-h-[68px] rounded-lg border border-amber-500/35 bg-gradient-to-br from-amber-500/10 via-tint-24203a to-[#17243d] px-2 py-1">
                         {g.pass.length ? <RewardCell rewards={g.pass} /> : <span className="grid h-full place-items-center text-slate-600">—</span>}
                       </div>
                       <div className="min-h-[68px] rounded-lg border border-sky-500/25 bg-gradient-to-br from-sky-500/8 via-[#20243b] to-[#17243d] px-2 py-1">

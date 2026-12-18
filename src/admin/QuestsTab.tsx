@@ -68,7 +68,7 @@ export function QuestsTab() {
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
           placeholder='{"success":true,"data":{"available":true,"tasks":[...],"end_date":"..."}}' spellCheck={false}
-          className="w-full h-28 bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
+          className="w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
         />
         {preview && (
           <div className="mt-3 rounded-xl border border-purple-500/30 bg-purple-500/5 p-3 text-sm">

@@ -169,9 +169,9 @@ export default function ProgressionDetail({ event }: DetailProps) {
       {/* right: the levels */}
       {/* as tall as the left column (scrolls inside); on narrow screens, below it with its own height */}
       <div className="relative min-h-[300px]">
-      <div className="max-h-[70vh] lg:max-h-none lg:absolute lg:inset-0 overflow-y-auto rounded-xl border border-slate-800 bg-[#1d1730]">
+      <div className="max-h-[70vh] lg:max-h-none lg:absolute lg:inset-0 overflow-y-auto rounded-xl border border-slate-800 bg-tint-1d1730">
         <table className="w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-[#241c38] text-[11px] uppercase tracking-wide text-slate-400">
+          <thead className="sticky top-0 z-10 bg-tint-241c38 text-[11px] uppercase tracking-wide text-slate-400">
             <tr>
               <th className="px-2 py-2 text-center w-12">Lvl</th>
               <th className="px-2 text-right">Total</th>
@@ -287,7 +287,7 @@ function AmountPicker({ value, max, step, multOf, onChange }: { value: string; m
         <ChevronDown className={`h-4 w-4 transition ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <ul ref={list} className="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-[#140f20] py-1 shadow-xl shadow-black/50">
+        <ul ref={list} className="absolute z-30 left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-tint-140f20 py-1 shadow-xl shadow-black/50">
           {amounts.map(v => {
             const on = v === cur
             return (
@@ -306,11 +306,11 @@ function AmountPicker({ value, max, step, multOf, onChange }: { value: string; m
   )
 }
 
-const inputCls = 'h-9 w-full bg-[#0f0b17] border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500 disabled:opacity-50'
+const inputCls = 'h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500 disabled:opacity-50'
 
 function Card({ icon, title, aside, children }: { icon: React.ReactNode; title: string; aside?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#1d1730] p-3 space-y-2.5">
+    <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-3 space-y-2.5">
       <h4 className="flex items-center gap-2 text-sm font-semibold text-white">{icon}{title}
         {aside && <span className="ml-auto text-[11px] font-semibold text-amber-200">{aside}</span>}
       </h4>

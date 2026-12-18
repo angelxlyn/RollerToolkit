@@ -33,7 +33,7 @@ export default function BurningDetail({ event }: DetailProps) {
       )}
 
       {data.groupLimits.length > 0 && (
-        <div className="rounded-xl border border-slate-700 bg-[#1d1730] p-4">
+        <div className="rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
           <h4 className="mb-3 font-semibold text-white">Item groups</h4>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {data.groupLimits.map(g => (

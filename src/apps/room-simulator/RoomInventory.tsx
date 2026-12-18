@@ -40,7 +40,7 @@ function PageJump({ page, pages, onGo }: { page: number; pages: number; onGo: (p
       <input value={text} inputMode="numeric" onChange={e => setText(e.target.value.replace(/[^\d]/g, ''))}
         onKeyDown={e => { if (e.key === 'Enter') { go(); (e.target as HTMLInputElement).blur() } }} onBlur={go} onFocus={e => e.target.select()}
         aria-label="Go to page"
-        className="h-6 rounded-md border border-slate-700 bg-[#0f0b17] px-1.5 text-center text-xs text-white focus:border-purple-500 focus:outline-none"
+        className="h-6 rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-center text-xs text-white focus:border-purple-500 focus:outline-none"
         style={{ width: `${Math.max(3, String(pages).length + 1.5)}ch` }} />
       of {pages}
     </label>
@@ -73,14 +73,14 @@ function Card({ pic, rarity, count, name, stats, onClick, active, children }: {
   const Tag = onClick && active ? 'button' : 'div'
   return (
     <Tag {...(Tag === 'button' ? { type: 'button' as const, onClick, title: 'Add to the room' } : {})}
-      className={cn('group relative flex flex-col rounded-lg border-2 border-slate-700/80 bg-[#1b1830] p-1 pt-2.5 text-center transition',
-        Tag === 'button' && 'hover:border-purple-400/80 hover:bg-[#241d3e]')}>
+      className={cn('group relative flex flex-col rounded-lg border-2 border-slate-700/80 bg-tint-1b1830 p-1 pt-2.5 text-center transition',
+        Tag === 'button' && 'hover:border-purple-400/80 hover:bg-tint-241d3e')}>
       {rarity && <span className="absolute left-2 top-2"><RarityIcon rarity={rarity} size={14} /></span>}
       {count != null && count > 0 && <span className="absolute right-0 top-0 min-w-[26px] rounded-bl-md rounded-tr-md bg-slate-600 px-1.5 py-0.5 text-sm font-bold text-white">{count}</span>}
       {Tag === 'button' && <span className="absolute right-1 bottom-1 hidden rounded bg-purple-500 p-0.5 text-white group-hover:block"><Plus className="h-3 w-3" /></span>}
       <div className="mx-auto flex h-16 w-full items-center justify-center">{pic}</div>
       {children}
-      <div className="mt-1 rounded-md bg-[#2a2742] px-1 py-1">
+      <div className="mt-1 rounded-md bg-tint-2a2742 px-1 py-1">
         <p className="truncate text-[12px] text-slate-200" title={name}>{name}</p>
         <p className="whitespace-nowrap text-[11px] font-bold leading-tight tabular-nums tracking-tight text-white">{stats}</p>
       </div>
@@ -171,19 +171,19 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const pg = Math.min(page, pages - 1)
   const from = pg * perPage, to = from + perPage
   const label = 'text-[11px] font-bold uppercase tracking-wider text-slate-400'
-  const inputCls = 'h-7 w-20 rounded-md border border-slate-700 bg-[#0f0b17] px-2 text-xs text-white focus:border-purple-500 focus:outline-none'
+  const inputCls = 'h-7 w-20 rounded-md border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white focus:border-purple-500 focus:outline-none'
   const iconBtn = (on: boolean) => cn('relative grid h-10 w-10 place-items-center rounded-xl border transition', on ? 'border-slate-500 bg-slate-700 text-white' : 'border-slate-700 text-slate-400 hover:text-white')
   const minerName = (m: OwnedMiner) => m.level != null ? LEVEL_NAMES[m.level]?.toLowerCase() : null
   const switchTab = (t: 'racks' | 'miners') => { setTab(t); setCells(new Set()); setPage(0) }
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#14111f] p-3">
+    <div className="space-y-3 rounded-2xl border border-slate-800 bg-tint-14111f p-3">
       {/* toolbar: search, filters, sort · Racks / Miners · My items / All items */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-56">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} placeholder={`Search ${tab}…`}
-            className="h-10 w-full rounded-xl border border-slate-700 bg-[#0f0b17] pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
+            className="h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
           {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </div>
         <button type="button" onClick={() => setShowFilters(s => !s)} className={iconBtn(showFilters || anyFilter)} title="Filters" aria-expanded={showFilters}>
@@ -192,11 +192,11 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
         <label className="relative flex items-center">
           <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
           <select value={sort} onChange={e => setSort(e.target.value as SortKey)} title="Sort"
-            className="h-10 rounded-xl border border-slate-700 bg-[#0f0b17] pl-8 pr-2 text-sm text-white focus:border-purple-500 focus:outline-none">
+            className="h-10 rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-2 text-sm text-white focus:border-purple-500 focus:outline-none">
             {SORTS.filter(s => tab === 'miners' || !s.key.startsWith('power')).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
-        <div className="mx-auto flex overflow-hidden rounded-xl border border-slate-700 bg-[#0f0b17] p-1 text-sm font-semibold">
+        <div className="mx-auto flex overflow-hidden rounded-xl border border-slate-700 bg-tint-0f0b17 p-1 text-sm font-semibold">
           {(['racks', 'miners'] as const).map(t => (
             <button key={t} type="button" onClick={() => switchTab(t)} aria-pressed={tab === t}
               className={cn('rounded-lg px-5 py-1.5 capitalize transition', tab === t ? 'bg-slate-600 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
@@ -238,7 +238,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
                 <input type="number" min={0} step="any" value={powerMin} onChange={e => setPowerMin(e.target.value)} placeholder="Min" className={inputCls} />
                 <span className="text-xs text-slate-500">to</span>
                 <input type="number" min={0} step="any" value={powerMax} onChange={e => setPowerMax(e.target.value)} placeholder="Max" className={inputCls} />
-                <select value={unit} onChange={e => setUnit(Number(e.target.value))} className="h-7 rounded-md border border-slate-700 bg-[#0f0b17] px-1.5 text-xs text-white">
+                <select value={unit} onChange={e => setUnit(Number(e.target.value))} className="h-7 rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white">
                   {POWER_UNITS.map(u => <option key={u.label} value={u.mult}>{u.label}</option>)}
                 </select>
               </div>
@@ -254,7 +254,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
           <div className="flex flex-col gap-1.5">
             <span className={label}>Set</span>
             <select value={setF} onChange={e => { setSetF(e.target.value); setPage(0) }}
-              className="h-7 max-w-[180px] rounded-md border border-slate-700 bg-[#0f0b17] px-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
+              className="h-7 max-w-[180px] rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
               <option value="">Any</option>
               <option value="in">Part of a set</option>
               <option value="out">Not in a set</option>

@@ -56,13 +56,13 @@ export default function AdminLogin() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0f0b17] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-tint-0f0b17 flex items-center justify-center p-4">
       {/* Background grid */}
       <div
         className="fixed inset-0 opacity-20 pointer-events-none"
         style={{
-          backgroundImage: `linear-gradient(rgba(168,85,247,0.08) 1px, transparent 1px),
-                            linear-gradient(90deg, rgba(168,85,247,0.08) 1px, transparent 1px)`,
+          backgroundImage: `linear-gradient(rgb(var(--c-purple-500)/0.08) 1px, transparent 1px),
+                            linear-gradient(90deg, rgb(var(--c-purple-500)/0.08) 1px, transparent 1px)`,
           backgroundSize: '40px 40px',
         }}
       />
@@ -85,7 +85,7 @@ export default function AdminLogin() {
         </div>
 
         {/* Card */}
-        <div className="bg-[#1a1328] border border-slate-700/50 rounded-2xl p-8 shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
+        <div className="bg-tint-1a1328 border border-slate-700/50 rounded-2xl p-8 shadow-[0_24px_64px_rgba(0,0,0,0.5)]">
           <div className="flex items-center gap-2 mb-6">
             <Lock className="h-4 w-4 text-slate-400" />
             <h2 className="font-display font-semibold text-white">Sign In</h2>
@@ -116,7 +116,7 @@ export default function AdminLogin() {
                 placeholder="your@email.com"
                 required
                 autoComplete="email"
-                className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
+                className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
               />
             </div>
 
@@ -132,7 +132,7 @@ export default function AdminLogin() {
                   placeholder="••••••••"
                   required
                   autoComplete="current-password"
-                  className="w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 pr-10 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
+                  className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 pr-10 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-600"
                 />
                 <button
                   type="button"

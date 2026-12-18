@@ -70,7 +70,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
 
   return (
     <div
-      className="fixed inset-0 overflow-hidden bg-[#140a2e] text-white font-body select-none"
+      className="fixed inset-0 overflow-hidden bg-tint-140a2e text-white font-body select-none"
       onContextMenu={e => {
         // custom menu on the bare desktop only; apps keep the normal browser menu
         if ((e.target as HTMLElement).closest('[data-window], [data-desktop-icon], [data-start-menu], [data-desktop-widget]')) return
@@ -105,7 +105,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         const top = Math.max(8, Math.min(menu.y, window.innerHeight - TASKBAR_H - 200))
         const subSide = left + W + SUB_W > window.innerWidth - 8 ? 'right-full mr-1' : 'left-full ml-1'
         const row = 'w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10'
-        const panel = 'rounded-xl border border-fuchsia-400/40 bg-[#1b1033]/95 backdrop-blur-xl p-1 shadow-2xl'
+        const panel = 'rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1 shadow-2xl'
         const close = () => { setMenu(null); setSub(null) }
         const parent = (id: 'view' | 'sort', label: string, Icon: typeof LayoutGrid, children: React.ReactNode) => (
           <div className="relative" onMouseEnter={() => setSub(id)}>

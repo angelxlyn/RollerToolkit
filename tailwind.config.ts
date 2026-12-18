@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss'
+import { PALETTES, TINTS, cssVar, varScale } from './src/theme/palette'
 
 export default {
   content: [
@@ -22,21 +23,14 @@ export default {
           800: '#6b21a8',
           900: '#581c87',
         },
-        // Neutral greys with a purple tint (overrides Tailwind's blue-ish slate
-        // so every existing slate-* class matches the purple theme)
-        slate: {
-          50:  '#f8f7fb',
-          100: '#f1eef6',
-          200: '#e3ddee',
-          300: '#cbc2dc',
-          400: '#a89cc0',
-          500: '#7f7299',
-          600: '#5d5177',
-          700: '#3f3558',
-          800: '#2a2240',
-          900: '#1a1429',
-          950: '#0e0a18',
-        },
+        // Themed colours (see src/theme/palette.ts): these follow the player's chosen theme
+        purple:  varScale('c-purple'),
+        fuchsia: varScale('c-fuchsia'),
+        violet:  varScale('c-violet'),
+        slate:   varScale('c-slate'),   // greys, tinted to the theme
+        tint:    Object.fromEntries(TINTS.map(h => [h, cssVar(`tint-${h}`)])),   // dark backgrounds: bg-tint-0f0b17 …
+        // Colours that never change with the theme (rarity, app and event icon colours): text-fixed-purple-400 …
+        fixed: { purple: PALETTES.purple, fuchsia: PALETTES.fuchsia, violet: PALETTES.violet },
         // Dark theme surfaces
         surface: {
           50:  '#f8fafc',
@@ -75,24 +69,24 @@ export default {
           to:   { opacity: '1', transform: 'translateX(0)' },
         },
         glow: {
-          from: { boxShadow: '0 0 10px rgba(168, 85, 247, 0.3)' },
-          to:   { boxShadow: '0 0 25px rgba(168, 85, 247, 0.6)' },
+          from: { boxShadow: '0 0 10px rgb(var(--c-purple-500) / 0.3)' },
+          to:   { boxShadow: '0 0 25px rgb(var(--c-purple-500) / 0.6)' },
         },
       },
       backgroundImage: {
         'grid-pattern': `
-          linear-gradient(rgba(168, 85, 247, 0.05) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(168, 85, 247, 0.05) 1px, transparent 1px)
+          linear-gradient(rgb(var(--c-purple-500) / 0.05) 1px, transparent 1px),
+          linear-gradient(90deg, rgb(var(--c-purple-500) / 0.05) 1px, transparent 1px)
         `,
-        'hero-gradient': 'linear-gradient(135deg, #0f0b17 0%, #1a1328 50%, #0f0b17 100%)',
+        'hero-gradient': 'linear-gradient(135deg, rgb(var(--tint-0f0b17)) 0%, rgb(var(--tint-1a1328)) 50%, rgb(var(--tint-0f0b17)) 100%)',
       },
       backgroundSize: {
         'grid': '40px 40px',
       },
       boxShadow: {
-        'brand':   '0 0 20px rgba(168, 85, 247, 0.25)',
+        'brand':   '0 0 20px rgb(var(--c-purple-500) / 0.25)',
         'card':    '0 4px 24px rgba(0, 0, 0, 0.4)',
-        'inner-brand': 'inset 0 1px 0 rgba(168, 85, 247, 0.1)',
+        'inner-brand': 'inset 0 1px 0 rgb(var(--c-purple-500) / 0.1)',
       },
       borderRadius: {
         'xl':  '12px',

@@ -29,7 +29,7 @@ interface EventKind {
  * (name, countdown, link) through the fallback until a detailed view is added here.
  */
 const KINDS: EventKind[] = [
-  { match: /progression/i, label: 'Progression', icon: TrendingUp, tint: 'from-violet-500 to-fuchsia-600', Detail: lazy(() => import('./details/ProgressionDetail')) },
+  { match: /progression/i, label: 'Progression', icon: TrendingUp, tint: 'from-fixed-violet-500 to-fixed-fuchsia-600', Detail: lazy(() => import('./details/ProgressionDetail')) },
   { match: /puzzle/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', Detail: lazy(() => import('./details/PuzzleDetail')) },
   { match: /burn/i, label: 'Burning', icon: Flame, tint: 'from-orange-500 to-red-600', Detail: lazy(() => import('./details/BurningDetail')) },
   { match: /resource_?well/i, label: 'Resource Well', icon: Droplets, tint: 'from-cyan-500 to-blue-600' },

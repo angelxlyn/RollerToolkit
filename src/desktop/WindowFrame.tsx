@@ -118,10 +118,10 @@ export const WindowFrame = memo(function WindowFrame({ win, active, compact }: {
       data-window={win.id}
       onPointerDownCapture={() => { if (!active) wm.focus(win.id) }}
       className={cn(
-        'absolute flex flex-col overflow-hidden bg-[#0f0b17] border',
+        'absolute flex flex-col overflow-hidden bg-tint-0f0b17 border',
         full ? 'rounded-none' : 'rounded-xl',
         active
-          ? 'border-fuchsia-400/50 shadow-[0_18px_50px_rgba(0,0,0,0.65),0_0_0_1px_rgba(232,121,249,0.15),0_0_28px_rgba(168,85,247,0.25)]'
+          ? 'border-fuchsia-400/50 shadow-[0_18px_50px_rgba(0,0,0,0.65),0_0_0_1px_rgb(var(--c-fuchsia-400)/0.15),0_0_28px_rgb(var(--c-purple-500)/0.25)]'
           : 'border-purple-900/70 shadow-[0_10px_30px_rgba(0,0,0,0.5)]',
         win.minimized && 'hidden',
       )}
@@ -138,8 +138,8 @@ export const WindowFrame = memo(function WindowFrame({ win, active, compact }: {
           'h-10 shrink-0 flex items-center gap-2 pl-3 pr-1 select-none border-b',
           full ? '' : 'cursor-grab active:cursor-grabbing',
           active
-            ? 'bg-gradient-to-r from-[#5b21b6] via-[#7c3aed] to-[#a21caf] border-fuchsia-300/30'
-            : 'bg-gradient-to-r from-[#2e2150] to-[#3a2560] border-purple-900/60',
+            ? 'bg-gradient-to-r from-violet-800 via-violet-600 to-fuchsia-700 border-fuchsia-300/30'
+            : 'bg-gradient-to-r from-tint-2e2150 to-tint-3a2560 border-purple-900/60',
         )}
       >
         <AppIcon id={win.id} size={20} />

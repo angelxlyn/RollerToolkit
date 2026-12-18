@@ -8,7 +8,7 @@ export default function WelcomeApp() {
   return (
     <div className="space-y-6 px-4">
       <Dashboard />
-      <div className="mx-6 space-y-2 rounded-2xl border border-slate-700/50 bg-[#1a1328] p-4 text-sm text-slate-300">
+      <div className="mx-6 space-y-2 rounded-2xl border border-slate-700/50 bg-tint-1a1328 p-4 text-sm text-slate-300">
         <p className="flex items-start gap-2">
           <MessageCircle className="h-4 w-4 mt-0.5 text-violet-300 shrink-0" />
           <span>

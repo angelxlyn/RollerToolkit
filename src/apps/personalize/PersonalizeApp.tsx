@@ -6,6 +6,38 @@ import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, usePref, type W
 import { PurpleNight } from '../../desktop/Wallpaper'
 import { addUserWallpapers, deleteUserWallpaper, useUserWallpapers, MAX_UPLOAD_MB } from '../../desktop/userWallpapers'
 import { TASKBAR_H } from '../../desktop/windowStore'
+import { THEMES, DEFAULT_THEME, PREF_THEME, applyTheme, themeById } from '../../theme/theme'
+
+/** Colour theme: a row of swatches; picking one recolours the whole site right away (kept in this browser). */
+function ThemePicker() {
+  const [theme, setTheme] = usePref<string>(PREF_THEME, DEFAULT_THEME)
+  const current = themeById(theme).id
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-baseline gap-2">
+        <h2 className="font-display font-bold text-lg text-white">Theme</h2>
+        <span className="text-[11px] text-slate-500">colours for the whole site, saved in this browser</span>
+      </div>
+      <div className="flex flex-wrap gap-2.5">
+        {THEMES.map(t => {
+          const on = current === t.id
+          return (
+            <button
+              key={t.id} type="button" aria-pressed={on} title={t.name}
+              onClick={() => { setTheme(t.id); applyTheme(t.id) }}
+              className={cn('flex items-center gap-2 rounded-xl border-2 px-2.5 py-2 text-sm transition-colors', on ? 'border-fuchsia-400 text-white' : 'border-slate-700 text-slate-300 hover:border-slate-500')}
+            >
+              <span className="relative grid h-7 w-7 place-items-center rounded-full" style={{ background: `linear-gradient(135deg, ${t.main[500]}, ${t.second[400]})` }}>
+                {on && <Check className="h-4 w-4 text-white drop-shadow" />}
+              </span>
+              {t.name}
+            </button>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
 
 function Tile({ name, selected, onPick, onDelete, children }: {
   name: string; selected: boolean; onPick: () => void; onDelete?: () => void; children: ReactNode
@@ -16,14 +48,14 @@ function Tile({ name, selected, onPick, onDelete, children }: {
         type="button" onClick={onPick} aria-pressed={selected} title={name}
         className={cn(
           'w-full text-left rounded-xl overflow-hidden border-2 transition-all',
-          selected ? 'border-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.35)]' : 'border-slate-700 hover:border-purple-400',
+          selected ? 'border-fuchsia-400 shadow-[0_0_18px_rgb(var(--c-fuchsia-400)/0.35)]' : 'border-slate-700 hover:border-purple-400',
         )}
       >
         <div className="relative aspect-video bg-slate-900">
           {children}
           {selected && <span className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-fuchsia-500 flex items-center justify-center"><Check className="h-4 w-4 text-white" /></span>}
         </div>
-        <p className="px-2.5 py-1.5 text-xs text-slate-200 truncate bg-[#1a1328]">{name}</p>
+        <p className="px-2.5 py-1.5 text-xs text-slate-200 truncate bg-tint-1a1328">{name}</p>
       </button>
       {onDelete && (
         <button
@@ -146,6 +178,7 @@ export default function PersonalizeApp() {
 
   return (
     <div className="space-y-6">
+      <ThemePicker />
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-slate-400">Picture size:</span>
         {([['fit', 'Fit (whole picture)'], ['fill', 'Fill screen (choose the part)']] as const).map(([v, label]) => (

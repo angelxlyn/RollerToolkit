@@ -506,7 +506,7 @@ function EmptyRackSlot({ onAdd, style }: { onAdd: (cells: number, bonus: number)
       <p className="text-[11px] font-semibold text-slate-300">New rack</p>
       <label className="flex items-center justify-between gap-2 text-slate-400">
         Cells
-        <select value={cells} onChange={e => setCells(+e.target.value)} className="bg-[#0f0b17] border border-slate-700 rounded-md px-1 py-0.5 text-white">
+        <select value={cells} onChange={e => setCells(+e.target.value)} className="bg-tint-0f0b17 border border-slate-700 rounded-md px-1 py-0.5 text-white">
           {CELL_CHOICES.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
@@ -514,7 +514,7 @@ function EmptyRackSlot({ onAdd, style }: { onAdd: (cells: number, bonus: number)
         Bonus %
         <input
           type="number" min={0} step="any" value={bonus} onChange={e => setBonus(e.target.value)}
-          className="w-14 bg-[#0f0b17] border border-slate-700 rounded-md px-1.5 py-0.5 text-white"
+          className="w-14 bg-tint-0f0b17 border border-slate-700 rounded-md px-1.5 py-0.5 text-white"
         />
       </label>
       <div className="flex gap-1.5">
@@ -1082,7 +1082,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
   // ── Render ──
   // single-line boxes (paste fills them); same height as the username box
-  const pasteCls = 'w-full h-[42px] min-h-[42px] bg-[#0f0b17] border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
+  const pasteCls = 'w-full h-[42px] min-h-[42px] bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
   const labelCls = 'flex items-center gap-1 text-sm font-semibold text-slate-300 mb-1.5'
   const pasteCard = (
     <Card padding="none">
@@ -1225,7 +1225,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const roomCard = (
     <Card padding="none" className="min-w-0 overflow-hidden">
       {/* Room numbers, background, edit */}
-      <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-[#151126]">
+      <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-tint-151126">
         <span className="font-display font-semibold text-slate-400 mr-1">Rooms:</span>
         <div role="tablist" aria-label="Rooms" className="flex gap-2">
           {ROOM_NUMBERS.map(n => {
@@ -1255,7 +1255,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           <label className="flex items-center gap-1.5 text-xs text-slate-400" title="Room background">
             <ImageIcon className="h-4 w-4" />
             <select value={bgId} onChange={e => { setBgPref(e.target.value === roomBg ? '' : e.target.value); setBgFor(roomBg) }}
-              className="max-w-[170px] rounded-lg border border-slate-700 bg-[#0f0b17] px-2 py-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
+              className="max-w-[170px] rounded-lg border border-slate-700 bg-tint-0f0b17 px-2 py-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
               {appearances.filter(a => a.folder).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
@@ -1286,7 +1286,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       {/* Done with changes: keep them (the new Reset point) or put the room back as it was */}
       {askSave && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Save your changes?">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-[#1a1528] p-5 shadow-2xl">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-tint-1a1528 p-5 shadow-2xl">
             <h3 className="font-display text-lg font-bold text-white">Save your changes?</h3>
             <p className="mt-1 text-sm text-slate-400">Saved changes stay in the room, and Reset will bring you back to this layout. Discarding puts the room back as it was when you started editing.</p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
@@ -1364,7 +1364,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     <>
       <input value={text} onChange={e => setText(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal"
         placeholder={(fromRc * 100).toLocaleString(undefined, { maximumFractionDigits: 2, useGrouping: false })} aria-label={`${label} %`}
-        className={cn('h-6 w-20 rounded border bg-[#0f0b17] px-1.5 text-right text-xs tabular-nums focus:border-purple-500 focus:outline-none', text ? 'border-purple-500/70 text-white' : 'border-slate-700 text-slate-300')} />
+        className={cn('h-6 w-20 rounded border bg-tint-0f0b17 px-1.5 text-right text-xs tabular-nums focus:border-purple-500 focus:outline-none', text ? 'border-purple-500/70 text-white' : 'border-slate-700 text-slate-300')} />
       <span className="text-slate-400">%</span>
       {text && <button type="button" onClick={() => setText('')} title="Use RollerCoin’s value" className="text-slate-500 hover:text-white"><RotateCcw className="h-3 w-3" /></button>}
     </>
@@ -1460,7 +1460,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                 <dt className="text-slate-400">Games</dt>
                 <div className="mt-0.5 flex items-center justify-between gap-2">
                   <input value={gamesText} onChange={e => setGamesText(e.target.value)} placeholder="e.g. 33.8 Ph/s" aria-label="Games power"
-                    className={cn('h-6 w-28 rounded border bg-[#0f0b17] px-1.5 text-right text-xs tabular-nums focus:border-purple-500 focus:outline-none',
+                    className={cn('h-6 w-28 rounded border bg-tint-0f0b17 px-1.5 text-right text-xs tabular-nums focus:border-purple-500 focus:outline-none',
                       gamesText && overrides.games == null ? 'border-red-500/70 text-red-200' : gamesText ? 'border-purple-500/70 text-white' : 'border-slate-700 text-slate-300')} />
                   <dd className={cn(valCls, 'text-white')}>{all.games ? formatHashrate(all.games) : '—'}</dd>
                 </div>
@@ -1512,7 +1512,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             value={league}
             onChange={e => setLeague(e.target.value)}
             disabled={leaguesLoading || !!leaguesError || leagues.length === 0}
-            className="mt-1 w-full bg-[#0f0b17] border border-slate-700 rounded-lg text-sm text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+            className="mt-1 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg text-sm text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
           >
             <option value="">Stay in my league{currentLeague ? ` (${currentLeague})` : ''}</option>
             {leagues.map(item => {
@@ -1534,7 +1534,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                   onClick={() => toggleRoom(n)}
                   className={cn(
                     'h-9 flex-1 rounded-lg border font-display font-bold transition-all',
-                    on ? 'bg-purple-500/25 border-purple-400/70 text-white shadow-[0_0_10px_rgba(168,85,247,0.3)]'
+                    on ? 'bg-purple-500/25 border-purple-400/70 text-white shadow-[0_0_10px_rgb(var(--c-purple-500)/0.3)]'
                        : 'bg-slate-900/50 border-slate-700 text-slate-500 hover:text-slate-300 hover:border-slate-500',
                   )}
                 >{n}</button>

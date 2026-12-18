@@ -149,7 +149,7 @@ export const RARITIES = [
     { key: 'common', label: 'Common', level: 1, color: 'text-slate-300', bg: 'bg-slate-700' },
     { key: 'uncommon', label: 'Uncommon', level: 2, color: 'text-green-400', bg: 'bg-green-900' },
     { key: 'rare', label: 'Rare', level: 3, color: 'text-blue-400', bg: 'bg-blue-900' },
-    { key: 'epic', label: 'Epic', level: 4, color: 'text-purple-400', bg: 'bg-purple-900' },
+    { key: 'epic', label: 'Epic', level: 4, color: 'text-fixed-purple-400', bg: 'bg-fixed-purple-900' },
     { key: 'legendary', label: 'Legendary', level: 5, color: 'text-amber-400', bg: 'bg-amber-900' },
     { key: 'unreal', label: 'Unreal', level: 6, color: 'text-red-400', bg: 'bg-red-900' },
     { key: 'legacy', label: 'Legacy', level: 0, color: 'text-rose-300', bg: 'bg-rose-950' },

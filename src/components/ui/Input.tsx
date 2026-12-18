@@ -37,7 +37,7 @@ export function Input({
         <input
           id={inputId}
           className={cn(
-            'w-full bg-[#0f0b17] border rounded-xl text-sm text-white placeholder:text-slate-500',
+            'w-full bg-tint-0f0b17 border rounded-xl text-sm text-white placeholder:text-slate-500',
             'transition-all duration-200 focus:outline-none focus:ring-2',
             'disabled:opacity-50 disabled:cursor-not-allowed',
             icon      ? 'pl-10' : 'pl-4',
@@ -81,7 +81,7 @@ export function Select({ label, error, options, className, id, ...props }: Selec
       <select
         id={selectId}
         className={cn(
-          'w-full bg-[#0f0b17] border border-slate-700 rounded-xl text-sm text-white',
+          'w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white',
           'px-4 py-2.5 transition-all duration-200 focus:outline-none focus:ring-2',
           'focus:border-purple-500 focus:ring-purple-500/20',
           'disabled:opacity-50 disabled:cursor-not-allowed',
@@ -91,7 +91,7 @@ export function Select({ label, error, options, className, id, ...props }: Selec
         {...props}
       >
         {options.map(opt => (
-          <option key={opt.value} value={opt.value} className="bg-[#1a1328]">
+          <option key={opt.value} value={opt.value} className="bg-tint-1a1328">
             {opt.label}
           </option>
         ))}
@@ -120,7 +120,7 @@ export function Textarea({ label, error, hint, className, id, ...props }: Textar
       <textarea
         id={textareaId}
         className={cn(
-          'w-full bg-[#0f0b17] border rounded-xl text-sm text-white placeholder:text-slate-500',
+          'w-full bg-tint-0f0b17 border rounded-xl text-sm text-white placeholder:text-slate-500',
           'px-4 py-2.5 transition-all duration-200 focus:outline-none focus:ring-2',
           'disabled:opacity-50 disabled:cursor-not-allowed resize-y min-h-[80px]',
           error
