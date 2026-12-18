@@ -1,6 +1,7 @@
 import { Clock, Trophy, Gift, ExternalLink } from 'lucide-react'
 import racePoints from '../../../assets/icons/race_points.png'
 import { formatHashrate } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
 import { RarityIcon } from '../../../components/RarityIcon'
 import { raceTaskTitle, raceTaskPoints, type RaceEvent, type RacePlace, type RaceReward, type RaceTask } from '../../../lib/rcRace'
 import type { DetailProps } from '../eventTypes'
@@ -25,7 +26,7 @@ const PLACE_TINT: Record<number, string> = { 1: 'from-yellow-300 to-amber-500 te
 
 function RewardTile({ r }: { r: RaceReward }) {
   const coin = r.type === 'money' ? REWARD_ICONS[(r.label.split(' ').pop() ?? '').toLowerCase()] : undefined
-  const src = r.image ?? coin
+  const src = (r.image ? rcImg(r.image) : null) ?? coin
   return (
     <div className="flex flex-col items-center justify-center gap-0.5 rounded-md border border-slate-600 bg-[#2a2140] px-2 py-1.5 text-center h-full min-h-[84px]">
       {src ? (

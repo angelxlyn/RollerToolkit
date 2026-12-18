@@ -1,4 +1,5 @@
 import { formatHashrate, RC } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
 import type { EventReward, BoardTile } from '../../../lib/rcEvents'
 
@@ -77,7 +78,7 @@ export function levelTotals(rewards: EventReward[], imageOf?: ImageOf, nameOf?: 
     const name = m ? (/^\d/.test(m[1]) ? m[2] : m[1]).trim() : shown
     const group = r.type === 'utility_item' ? 3 : r.type === 'mystery_box' ? 4 : r.type === 'rack' || r.rack ? 5
       : r.type === 'hat' || r.type === 'trophy' || r.type === 'appearance' ? 6 : r.type === 'pet' ? 7 : 8
-    add(name, r.amount > 1 ? r.amount : 1, imageOf?.(r) ?? r.image ?? null, undefined, false, group)
+    add(name, r.amount > 1 ? r.amount : 1, imageOf?.(r) ?? (r.image ? rcImg(r.image) : null), undefined, false, group)
   }
   const chips = chipsFrom(miners, coins, items)
   const power = [...powerByDays].map(([days, gh]): TotalChip => ({ key: `power-${days}`, value: formatHashrate(gh), label: `bonus power${days ? ` (${days}d)` : ''}`, icon: REWARD_ICONS.power }))
@@ -103,7 +104,7 @@ export function boardTotals(board: BoardTile[]): TotalChip[] {
     if (t.type === 'power') { power += n; continue }   // bonus power in Gh/s
     const part = t.type === 'mutation_component'
     const key = name                                     // "Fan x80" + "Fan x150" → "230 Fan"
-    const it = items.get(key) ?? { count: 0, icon: t.image, plain: part, label: part ? key : undefined, group: part ? 1 : 8 }
+    const it = items.get(key) ?? { count: 0, icon: t.image ? rcImg(t.image) : null, plain: part, label: part ? key : undefined, group: part ? 1 : 8 }
     it.count += n; items.set(key, it)
   }
   const chips = chipsFrom(miners, coins, items)

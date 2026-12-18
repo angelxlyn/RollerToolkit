@@ -13,9 +13,10 @@ import hamsterSetIcon from '../../assets/hamsters/hamster_set.svg'
 import expeditionIcon from '../../assets/hamsters/expedition.svg'
 import { loadHamsterDb, readMine, writeMine, HAMSTER_DB_EVENT, hamsterDbChannel } from '../../lib/hamsterStore'
 import { RC } from '../../lib/utils'
+import { rcImg } from '../../lib/rcImage'
 
 /**
- * Hamsters / Expedition.
+ * Expedition.
  *   Expeditions: every hamster (or only yours) with a level picker, base stats, total stats and survive toggles,
  *                and its survival chance on each expedition.
  *   Hamsters:    cards by generation; click one for its full details (in the window, not a pop-up).
@@ -147,7 +148,7 @@ export default function HamstersApp() {
           {([['expeditions', 'Expeditions', expeditionIcon], ['hamsters', 'Hamsters', hamsterIcon], ['sets', 'Sets', hamsterSetIcon]] as const).map(([id, label, icon]) => (
             <button key={id} type="button" onClick={() => { setTab(id); setDetail(null) }}
               className={`px-4 py-2 inline-flex items-center gap-1.5 ${tab === id ? 'bg-purple-500 text-white' : 'bg-slate-800/60 text-slate-300 hover:text-white'}`}>
-              <span aria-hidden className="h-3.5 w-3.5 bg-current" style={{ WebkitMask: `url(${icon}) center / contain no-repeat`, mask: `url(${icon}) center / contain no-repeat` }} />{label}
+              <span aria-hidden className="h-3.5 w-3.5 bg-current" style={{ WebkitMask: `url("${icon}") center / contain no-repeat`, mask: `url("${icon}") center / contain no-repeat` }} />{label}
             </button>
           ))}
           <button type="button" onClick={() => { setTab('compare'); setDetail(null) }}
@@ -312,7 +313,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                   {exps.map(e => (
                     <th key={e.id} className="sticky top-0 z-20 bg-[#16233a] h-px p-0 border-l border-slate-700/70 min-w-[112px] align-top">
                       <div className="block h-full w-full text-left relative px-2 py-2.5"
-                        style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.45), rgba(10,16,30,.75)), url(${e.image})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
+                        style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.45), rgba(10,16,30,.75)), url("${rcImg(e.image)}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
                         <span className="block font-display font-bold text-white uppercase tracking-wide text-[15px] drop-shadow">{e.name}</span>
                         <span className="block text-[11px] leading-tight text-slate-100 font-normal">Duration: {dur(e.seconds)}</span>
                         <span className="block text-[11px] leading-tight text-slate-100 font-normal">Difficulty: {e.difficulty}</span>
@@ -335,8 +336,8 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                         <span className="flex h-full items-center gap-2.5 pr-3">
                           <button type="button" onClick={() => openHamster(r.sp.id)} title="Hamster details"
                             className="h-full min-h-16 w-20 shrink-0 self-stretch bg-cover bg-center flex items-end justify-center pb-1"
-                            style={backgroundOf(r.sp) ? { backgroundImage: `url(${backgroundOf(r.sp)})`, imageRendering: 'pixelated' } : undefined}>
-                            {r.sp.image && <img src={r.sp.image} alt="" className="h-14 w-14 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                            style={backgroundOf(r.sp) ? { backgroundImage: `url("${rcImg(backgroundOf(r.sp)!)}")`, imageRendering: 'pixelated' } : undefined}>
+                            {r.sp.image && <img src={rcImg(r.sp.image)} alt="" className="h-14 w-14 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
                           </button>
                           <span className="min-w-0">
                             <span className="block font-display font-bold uppercase tracking-wide text-white text-[15px] leading-tight">{r.name}</span>
@@ -660,8 +661,8 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
                   </span>
                 )}
                 <div className="h-36 rounded-xl bg-cover bg-center flex items-end justify-center overflow-hidden"
-                  style={backgroundOf(s) ? { backgroundImage: `url(${backgroundOf(s)})`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
-                  {s.image && <img src={s.image} alt="" className="h-24 w-24 object-contain mb-1" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                  style={backgroundOf(s) ? { backgroundImage: `url("${rcImg(backgroundOf(s)!)}")`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
+                  {s.image && <img src={rcImg(s.image)} alt="" className="h-24 w-24 object-contain mb-1" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
                 </div>
                 <div className="mt-2.5 rounded-xl bg-[#16233a] px-2 py-2.5 space-y-2">
                   <p className="text-center font-display font-bold uppercase tracking-wide text-white text-[15px]">
@@ -694,7 +695,7 @@ const loadImage = (src: string) => new Promise<HTMLImageElement | null>(resolve 
   const img = new Image()
   img.onload = () => resolve(img)
   img.onerror = () => resolve(null)
-  img.src = src
+  img.src = rcImg(src)
 })
 
 /** the game's scene size: 992 × 320, the road drawn from 32 px tiles */
@@ -721,7 +722,7 @@ const FRAME_MS = 80
 const frameMsFor = (a: Action) => (a === 'jump' ? 50 : FRAME_MS)
 /** asleep: the last third of going to sleep (lying down) plays round and round, slowly */
 const SLEEP_LOOP_SHARE = 1 / 3, SLEEP_FRAME_MS = 180
-const CHEST_IMAGE = 'https://rollercoin.com/static/img/expedition/chest.png'
+const CHEST_IMAGE = rcImg('https://rollercoin.com/static/img/expedition/chest.png')
 
 /** a sprite strip, looping or played once (then it holds its last frame) */
 function SpriteStrip({ url, frames, loop, frameMs = FRAME_MS, from = 0 }: { url: string; frames: number; loop: boolean; frameMs?: number; from?: number }) {
@@ -731,7 +732,7 @@ function SpriteStrip({ url, frames, loop, frameMs = FRAME_MS, from = 0 }: { url:
   const name = `rt-sprite-${frames}-${from}`
   return (
     <div className="h-full w-full" style={{
-      backgroundImage: `url(${url})`, backgroundSize: `${frames * 100}% 100%`, backgroundRepeat: 'no-repeat', imageRendering: 'pixelated',
+      backgroundImage: `url("${url}")`, backgroundSize: `${frames * 100}% 100%`, backgroundRepeat: 'no-repeat', imageRendering: 'pixelated',
       animation: `${name} ${count * frameMs / 1000}s steps(${count}, jump-none) ${loop ? 'infinite' : '1'} forwards`,
     }}>
       <style>{`@keyframes ${name} { from { background-position-x: ${start}% } to { background-position-x: 100% } }`}</style>
@@ -946,7 +947,7 @@ function MapScene({ expedition, idle, pose, chance }: { expedition: Expedition |
       <canvas ref={canvas} width={SCENE_W} height={SCENE_H} className={`absolute inset-0 h-full w-full ${fallback ? 'hidden' : ''}`} style={{ imageRendering: 'pixelated' }} />
       {fallback && folder && (
         <div aria-hidden className="absolute inset-0"
-          style={{ backgroundImage: `url(${folder}background.png)`, backgroundSize: 'cover', backgroundPosition: 'center bottom', imageRendering: 'pixelated', filter: 'brightness(1.5) saturate(1.1)' }} />
+          style={{ backgroundImage: `url("${rcImg(`${folder}background.png`)}")`, backgroundSize: 'cover', backgroundPosition: 'center bottom', imageRendering: 'pixelated', filter: 'brightness(1.5) saturate(1.1)' }} />
       )}
       {/* the chest to pick up (Take Chest) */}
       <img ref={chestEl} src={CHEST_IMAGE} alt="" draggable={false} className="absolute -translate-x-1/2" style={{ display: 'none', height: `${64 / SCENE_H * 100}%`, imageRendering: 'pixelated' }} />
@@ -955,10 +956,10 @@ function MapScene({ expedition, idle, pose, chance }: { expedition: Expedition |
         <div ref={hamsterEl} className="absolute -translate-x-1/2" style={{ left: `${HAMSTER_X * 100}%`, bottom: `${(fallback ? 0.25 : sim.current.y) * 100}%`, height: `${HAMSTER_FRAME / SCENE_H * 100}%`, aspectRatio: '1 / 1' }}>
           {now === 'sleep' && frames.go_sleep
             // asleep: the end of going to sleep, lying down, round and round (not every skin has a separate sleep picture)
-            ? <SpriteStrip url={actionUrl(idle, 'go_sleep')} frames={frames.go_sleep} loop from={Math.max(0, Math.round(frames.go_sleep * (1 - SLEEP_LOOP_SHARE)))} frameMs={SLEEP_FRAME_MS} />
+            ? <SpriteStrip url={rcImg(actionUrl(idle, 'go_sleep'))} frames={frames.go_sleep} loop from={Math.max(0, Math.round(frames.go_sleep * (1 - SLEEP_LOOP_SHARE)))} frameMs={SLEEP_FRAME_MS} />
             : sprite
-              ? (frames[now] ? <SpriteStrip key={`${now}-${key}`} url={actionUrl(idle, now)} frames={frames[now]!} loop={!once} frameMs={frameMsFor(now)} /> : null)
-              : <img src={actionUrl(idle, now)} alt="" className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />}
+              ? (frames[now] ? <SpriteStrip key={`${now}-${key}`} url={rcImg(actionUrl(idle, now))} frames={frames[now]!} loop={!once} frameMs={frameMsFor(now)} /> : null)
+              : <img src={rcImg(actionUrl(idle, now))} alt="" className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />}
         </div>
       )}
       {expedition && (
@@ -1168,7 +1169,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     // the level's skin shows unless one is picked; click the picked one again to follow the level
                     <button key={k.level} type="button" onClick={() => setSkinLevel(skinLevel === k.level ? null : k.level)} title={`Skin from level ${k.level}`}
                       className={`rounded-lg bg-[#1d2d48] p-0.5 border ${shownSkin?.level === k.level ? 'border-purple-400' : 'border-transparent hover:border-slate-500'}`}>
-                      <img src={k.image} alt="" className="mx-auto h-8 w-8 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />
+                      <img src={rcImg(k.image)} alt="" className="mx-auto h-8 w-8 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />
                       <span className="block w-9 text-[9px] text-slate-400">lvl {k.level}</span>
                     </button>
                   ))}
@@ -1195,7 +1196,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
               return (
                 <button key={e.id} type="button" onClick={() => setMapId(e.id)}
                   className={`relative overflow-hidden rounded-lg border text-left transition ${map?.id === e.id ? 'border-purple-400 ring-1 ring-purple-400/60' : 'border-slate-700 hover:border-slate-500'}`}>
-                  <div className="h-11 bg-cover bg-center" style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.35), rgba(10,16,30,.75)), url(${e.image})`, imageRendering: 'pixelated' } : { background: '#1d2d48' }} />
+                  <div className="h-11 bg-cover bg-center" style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.35), rgba(10,16,30,.75)), url("${rcImg(e.image)}")`, imageRendering: 'pixelated' } : { background: '#1d2d48' }} />
                   <div className="absolute inset-0 flex items-end justify-between gap-1 px-2 pb-1">
                     <span className="min-w-0">
                       <span className="block truncate font-display text-[11px] font-bold uppercase text-white drop-shadow">{e.name}</span>
@@ -1660,8 +1661,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           ) : selected.map((s, i) => (
             <div key={s.id} className="min-w-0">
               <div className="relative flex h-28 items-end justify-center overflow-hidden rounded-lg bg-cover bg-center"
-                style={backgroundOf(s) ? { backgroundImage: `url(${backgroundOf(s)})`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
-                {s.image && <img src={s.image} alt="" className="mb-1 h-20 w-20 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                style={backgroundOf(s) ? { backgroundImage: `url("${rcImg(backgroundOf(s)!)}")`, imageRendering: 'pixelated' } : { background: '#22334f' }}>
+                {s.image && <img src={rcImg(s.image)} alt="" className="mb-1 h-20 w-20 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
                 <button type="button" onClick={() => remove(i)} title={`Remove ${s.name}`} aria-label={`Remove ${s.name}`}
                   className="absolute right-1.5 top-1.5 rounded bg-black/50 p-1 text-slate-300 hover:bg-black/70 hover:text-white"><X className="h-3.5 w-3.5" /></button>
               </div>
@@ -1945,7 +1946,7 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
               return (
                 <button key={m} type="button" onClick={() => onOpen?.(sp.id)} title={sp.name} disabled={m === current}
                   className={`h-9 w-9 rounded-lg border bg-[#14121f] p-0.5 ${m === current ? 'border-purple-400' : 'border-slate-700 hover:border-slate-500'}`}>
-                  {sp.image && <img src={sp.image} alt={sp.name} className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                  {sp.image && <img src={rcImg(sp.image)} alt={sp.name} className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
                 </button>
               )
             })}
@@ -1956,7 +1957,7 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
       {/* the set's background with its hamsters on it, like RollerCoin: the first one big in the middle,
           the others small at the top corners. Click one to open it in the Hamsters tab. */}
       {!compact && <div className="relative aspect-[4/3] overflow-hidden rounded-md bg-[#2a2347]">
-        {set.image && <img src={set.image} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+        {set.image && <img src={rcImg(set.image)} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
         {members.map((m, i) => {
           const sp = db.hamsters[m]
           if (!sp?.image) return null
@@ -1965,7 +1966,7 @@ function SetCard({ db, set, onOpen, compact, current }: { db: HamsterDb; set: Pe
           return (
             <button key={m} type="button" disabled={!onOpen} onClick={() => onOpen?.(sp.id)} aria-label={sp.name}
               className={`group absolute ${pos} ${onOpen ? 'cursor-pointer' : 'cursor-default'}`}>
-              <img src={sp.image} alt="" loading="lazy" style={{ imageRendering: 'pixelated' }}
+              <img src={rcImg(sp.image)} alt="" loading="lazy" style={{ imageRendering: 'pixelated' }}
                 className={`h-full w-auto object-contain drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)] transition ${onOpen ? 'group-hover:scale-110 group-hover:brightness-125' : ''}`} />
               {/* its name, shown on hover */}
               <span className="pointer-events-none absolute left-1/2 top-full z-10 mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white opacity-0 transition group-hover:opacity-100">

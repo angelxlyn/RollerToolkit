@@ -6,6 +6,7 @@ import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, non
 import { loadHamsterDb, saveHamsterDb } from '../lib/hamsterStore'
 import { EMPTY_DB } from '../lib/rcHamsters'
 import { guessSkins, needsSkins } from '../lib/hamsterSkins'
+import { rcImg } from '../lib/rcImage'
 
 /**
  * Admin: build the shared hamster database from pasted responses (pets/sets, gym/hamsters-list,
@@ -827,7 +828,7 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
           Background folder
           <input value={f.backgroundFolder} onChange={set('backgroundFolder')} placeholder={slug ?? 'same as hamster name'} className={inp} />
         </label>
-        {f.image && <img src={f.image} alt="" className="h-9 w-9 object-contain" onError={e => { e.currentTarget.style.visibility = 'hidden' }} onLoad={e => { e.currentTarget.style.visibility = 'visible' }} />}
+        {f.image && <img src={rcImg(f.image)} alt="" className="h-9 w-9 object-contain" onError={e => { e.currentTarget.style.visibility = 'hidden' }} onLoad={e => { e.currentTarget.style.visibility = 'visible' }} />}
         <label className={lab}>Set
           <select value={f.setId} onChange={set('setId')} className={`${inp} w-40`}>
             <option value="">No set</option>
@@ -850,7 +851,7 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
       )}
       {background && (
         <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-400">
-          <img key={background} src={background} alt="" className={`h-16 w-16 rounded-lg object-cover [image-rendering:pixelated] ${bgOk ? '' : 'hidden'}`}
+          <img key={background} src={rcImg(background)} alt="" className={`h-16 w-16 rounded-lg object-cover [image-rendering:pixelated] ${bgOk ? '' : 'hidden'}`}
             onLoad={() => setBgOk(true)} onError={() => setBgOk(false)} />
           <span>
             Background: <code className="text-slate-300">{backgroundFolder}/background.png</code>

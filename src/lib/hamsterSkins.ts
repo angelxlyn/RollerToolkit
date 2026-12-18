@@ -1,3 +1,5 @@
+import { rcImg } from './rcImage'
+
 /**
  * Guess a hamster's level skins from its level 1 picture.
  *
@@ -20,7 +22,7 @@ function loads(url: string, ms = 8000): Promise<boolean> {
     const timer = setTimeout(() => { img.src = ''; resolve(false) }, ms)
     img.onload = () => { clearTimeout(timer); resolve(img.naturalWidth > 0) }
     img.onerror = () => { clearTimeout(timer); resolve(false) }
-    img.src = url
+    img.src = rcImg(url)
   })
 }
 

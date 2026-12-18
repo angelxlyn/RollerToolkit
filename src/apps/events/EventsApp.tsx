@@ -6,6 +6,7 @@ import { kindOf, type EventItem } from './eventTypes'
 import FreonBanner from './details/FreonBanner'
 import type { FreonData } from '../../lib/rcFreon'
 import { noteServerTime, serverNow } from '../../lib/serverTime'
+import { rcImg } from '../../lib/rcImage'
 
 /**
  * Events: every RollerCoin event running now (automatic, from the public
@@ -20,7 +21,7 @@ interface SavedEvent { id: string; type: string; name: string; start_date: strin
 const RC = 'https://rollercoin.com'
 /** the pictures an admin saved with the event's details (RollerCoin's schedule has none):
  *  `cardBanner` for the event's card in Current events, `banner` for its details */
-const pic = (v: unknown): string | null => (typeof v === 'string' && /^https:\/\//.test(v) ? v : null)
+const pic = (v: unknown): string | null => (typeof v === 'string' && /^https:\/\//.test(v) ? rcImg(v) : null)
 const bannerOf = (e: EventItem): string | null => pic((e.data as { banner?: unknown } | null)?.banner)
 const cardBannerOf = (e: EventItem): string | null => pic((e.data as { cardBanner?: unknown } | null)?.cardBanner) ?? bannerOf(e)
 

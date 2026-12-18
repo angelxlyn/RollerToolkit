@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { RarityIcon } from '../../components/RarityIcon'
 import { cn, formatHashrate } from '../../lib/utils'
+import { rcImg } from '../../lib/rcImage'
 import { appearancePreview, roomTileUrl } from '../../lib/roomAppearances'
 import { LEVEL_NAMES, type OwnedMiner, type RackLayout } from './optimizer'
 
@@ -123,7 +124,7 @@ function RackSprite({ id, rows, style, title }: { id: string | null; rows: numbe
   return (
     <div className="absolute overflow-hidden" style={style} title={title}>
       {!bad ? (
-        <img src={`${GAME}/rack/${id}.png?v=1.0.0`} alt="" draggable={false} onError={() => setBad(true)}
+        <img src={rcImg(`${GAME}/rack/${id}.png?v=1.0.0`)} alt="" draggable={false} onError={() => setBad(true)}
           className="absolute left-0 top-0 h-full max-w-none select-none" style={{ width: '200%' }} />
       ) : (
         <div className="absolute inset-x-[6px] inset-y-[2px] rounded-sm border-2 border-slate-500/80 bg-slate-800/60">

@@ -44,6 +44,7 @@ import { useBlockSettings } from '../hooks/useBlockSettings'
 import { useLeagues } from '../hooks/useLeagues'
 import { leagueImageUrl } from '../lib/leagues'
 import { RC } from '../lib/utils'
+import { rcImg } from '../lib/rcImage'
 import { SetsTab } from './SetsTab'
 import { RacksTab } from './RacksTab'
 import { MinerImport } from './MinerImport'
@@ -855,7 +856,7 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               {minerForm.id ? (
                 <img
                   key={minerForm.id}
-                  src={`https://static.rollercoin.com/static/img/market/miners/${minerForm.id}.gif`}
+                  src={rcImg(`https://static.rollercoin.com/static/img/market/miners/${minerForm.id}.gif`)}
                   alt=""
                   className="max-h-full max-w-full object-contain"
                   referrerPolicy="no-referrer"
@@ -1300,7 +1301,7 @@ function MinersTab() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <img
-                            src={`https://static.rollercoin.com/static/img/market/miners/${miner.id}.gif`}
+                            src={rcImg(`https://static.rollercoin.com/static/img/market/miners/${miner.id}.gif`)}
                             alt=""
                             className="w-16 h-8 object-contain shrink-0 group-hover:scale-110 transition-transform duration-300"
                             referrerPolicy="no-referrer"

@@ -6,8 +6,8 @@ import { formatHashrate } from '../../lib/utils'
 // How RollerCoin counts it:
 //  - Raw power = sum of power of miners PLACED on racks (inventory adds none).
 //  - A rack's bonus % boosts only the miners on that rack.
-//  - Collection bonus % comes from every UNIQUE miner you own (placed or not),
-//    so it does not depend on placement and is reported separately.
+//  - Bonus % comes from the UNIQUE miners placed on racks (each model+rarity once);
+//    inventory miners add none until placed (see "Power rules" below).
 //  - Racks are 2 cells wide: a 2-cell miner fills a row, 1-cell miners pair up.
 // ============================================
 
@@ -52,7 +52,7 @@ export interface RoomRack {
 }
 
 /** A rack in the rack database: its RollerCoin id (also the picture), bonus % and cells. */
-export interface DbRack { id?: string; name: string; bonus: number; slots: number; set?: string | null }
+export interface DbRack { id?: string; name: string; bonus: number; slots: number; set?: string | null; sellable?: boolean | null }
 
 export interface ParseResult {
   miners: OwnedMiner[]
@@ -226,6 +226,31 @@ export function parseRoomJson(text: string, dbRacks: DbRack[] = []): ParseResult
 
   const appearanceId = data.appearance?.id ?? data.appearance?._id
   return { miners, racks, warnings, ownedRooms: ownedRooms.length ? ownedRooms : undefined, appearanceId: appearanceId ? String(appearanceId) : undefined }
+}
+
+/**
+ * The inventory page rounds power to 3 digits ("3.163 Ph/s" for 3,162,810 Gh/s), so a miner you have in the room
+ * and in the inventory could look like two different miners: its bonus would count twice and the optimizer
+ * would weigh the copies separately. An inventory miner whose name matches a room miner and whose power is
+ * within that rounding (and the same size) takes the room miner's identity, exact power and bonus.
+ * Rarities differ in power far more than the rounding, so they stay apart.
+ */
+export function matchToRoom(room: OwnedMiner[], inventory: OwnedMiner[]): OwnedMiner[] {
+  const byName = new Map<string, OwnedMiner[]>()
+  for (const m of room) {
+    const k = normName(m.name)
+    const list = byName.get(k) ?? []
+    if (!list.some(x => x.key === m.key)) list.push(m)
+    byName.set(k, list)
+  }
+  return inventory.map(m => {
+    const near = (byName.get(normName(m.name)) ?? [])
+      .filter(r => Math.min(2, r.cells) === Math.min(2, m.cells) && Math.abs(r.power - m.power) <= Math.max(r.power, m.power) * 0.0006)
+      .sort((a, b) => Math.abs(a.power - m.power) - Math.abs(b.power - m.power))[0]
+    return near && near.key !== m.key
+      ? { ...m, key: near.key, power: near.power, bonus: near.bonus, level: near.level ?? m.level, imageId: m.imageId ?? near.imageId }
+      : m
+  })
 }
 
 // ── Inventory text (copied from the inventory page) ──────────
@@ -436,10 +461,15 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
 // Only league power counts for leagues (the room's own math, Layout.totalPower). RollerCoin's profile
 // power (user-power-data, all Gh/s), checked against a player with freon and a running hamster:
 //   current_power is the player's TOTAL power
-//   bonus   = room bonus (miners + games) × bonus%  +  freon        — freon is inside RollerCoin's bonus
+//   bonus_percent = room bonus% + freon% + hamster%   (x100: 348215 = 522% + 2,450.15% + 510%)
+//   bonus   = (miners + games) × bonus_percent       — freon and the hamster are both inside it
 //   freon   = (miners + games) × freon%              (freon% isn't sent: freon ÷ (miners + games))
-//   temp    = temporary power: event boosts that last a few days, plus a running hamster's boost
-//   hamster = miners × hamster%                     (not sent at all: the player types it)
+//   hamster = (miners + games) × hamster%            (hamster_expedition_bonus_percent, x100: 51000 = 510%;
+//                                                     its power is hamster_expedition_bonus_power). That's a
+//                                                     hamster on Remote Bonus; one on Remote Power is counted in
+//                                                     temporary power instead, mixed with event boosts, so it
+//                                                     can't be told apart there (the player can type its %)
+//   temp    = temporary power: event boosts that last a few days
 //   current = miners + games + bonus + racks + temp − decrease
 // The player can type their freon % and hamster %; freon and the hamster then follow miner power.
 export interface RcPowerSnapshot {
@@ -447,6 +477,8 @@ export interface RcPowerSnapshot {
   bonus: number          // RollerCoin's bonus power, freon included
   temp: number; freon: number; decrease: number
   freonPct: number       // freon ÷ (miners + games), as a fraction (20.5 = 2,050%)
+  hamster?: number       // the hamster's boost power (inside bonus); missing in older saves
+  hamsterPct?: number    // as a fraction (5.1 = 510%)
   other: number          // anything left over in current power, kept as is
   current: number
   v?: 5                  // older saves read freon and the hamster differently
@@ -458,7 +490,7 @@ export interface ExtraPower {
   flat: number
 }
 /** what the player typed instead of RollerCoin's numbers (fractions: 20.5 = 2,050%) */
-export interface PowerOverrides { freonPct?: number | null; hamsterPct?: number | null }
+export interface PowerOverrides { freonPct?: number | null; hamsterPct?: number | null; games?: number | null }
 
 const num = (v: unknown) => Number(v) || 0
 
@@ -471,9 +503,11 @@ export function extraFromRcPower(p: Record<string, unknown>): ExtraPower {
   const bonus = p.bonus != null ? num(p.bonus) : (miners + games) * bpPercent / 100 + freon
   const rest = current - (miners + games + bonus + racks + temp - decrease)
   const base = miners + games
+  const hamsterPct = num(p.hamster_expedition_bonus_percent) / 10000
+  const hamster = p.hamster_expedition_bonus_power != null ? num(p.hamster_expedition_bonus_power) : base * hamsterPct
   return {
     rc: {
-      miners, games, bpPercent, racks, bonus, temp, freon, decrease, current,
+      miners, games, bpPercent, racks, bonus, temp, freon, decrease, current, hamster, hamsterPct,
       freonPct: base > 0 ? freon / base : 0,
       // RollerCoin's numbers are rounded: a leftover under 0.01% of current power is just that
       other: Math.abs(rest) < Math.max(1, current * 1e-4) ? 0 : rest,
@@ -515,24 +549,29 @@ export function powerBreakdown(
   const base = { raw: layout.rawPower + addRaw, bpPercent: layout.bpPercent, rackBonus: layout.rackBonusPower, league }
   const rc = extra?.rc
   if (!extra || !rc || !original || rc.v !== 5) {
+    // without a fetched room: what the player typed (games power, freon %, hamster %) on top of the room's own math
     const flat = extra ? extra.games * (1 + layout.bpPercent / 100) + extra.flat : 0
-    return { ...base, miners: layout.rawPower + addRaw, bonus: 0, games: 0, racks: 0, decrease: 0, other: 0,
-      freon: 0, freonPct: 0, hamster: 0, hamsterPct: 0, temp: 0, total: league + flat, rc: false }
+    const miners = layout.rawPower + addRaw
+    const games = overrides.games ?? 0
+    const freonPct = overrides.freonPct ?? 0, hamsterPct = overrides.hamsterPct ?? 0
+    const freon = (miners + games) * freonPct, hamster = (miners + games) * hamsterPct
+    return { ...base, miners, bonus: 0, games, racks: 0, decrease: 0, other: 0,
+      freon, freonPct, hamster, hamsterPct, temp: 0, total: league + flat + games + freon + hamster, rc: false }
   }
   const rcBase = rc.miners + rc.games
   const miners = Math.max(0, rc.miners + layout.rawPower - original.rawPower + addRaw)
   const nowBase = miners + rc.games
-  // room bonus: RollerCoin's exact multiplier (bonus without freon), plus what the room changes add
-  const exactBp = rcBase > 0 ? (rc.bonus - rc.freon) / rcBase : rc.bpPercent / 100
+  // room bonus: RollerCoin's exact multiplier (bonus without freon and the hamster), plus what the room changes add
+  const exactBp = rcBase > 0 ? (rc.bonus - rc.freon - (rc.hamster ?? 0)) / rcBase : rc.bpPercent / 100
   const bonus = nowBase * (exactBp + (layout.bpPercent - original.bpPercent) / 100)
   const rackDelta = layout.rackBonusPower - original.rackBonusPower + (layout.setPower ?? 0) - (original.setPower ?? 0)
   const freonPct = overrides.freonPct ?? rc.freonPct
   const freon = nowBase * freonPct
-  // the hamster multiplies miner power only, and RollerCoin counts it inside temporary power:
-  // with its % typed, that share is taken out of temporary and grows with miner power
-  const hamsterPct = overrides.hamsterPct ?? 0
-  const hamster = miners * hamsterPct
-  const temp = Math.max(0, rc.temp - rc.miners * hamsterPct)
+  // the hamster multiplies miners + games like freon (RollerCoin counts it inside its bonus); a typed % wins.
+  // Older saves didn't have it: there a typed hamster % is taken out of temporary power, as before
+  const hamsterPct = overrides.hamsterPct ?? rc.hamsterPct ?? 0
+  const hamster = nowBase * hamsterPct
+  const temp = rc.hamster != null ? rc.temp : Math.max(0, rc.temp - rc.miners * hamsterPct)
   const total = miners + rc.games + bonus + freon + rc.racks + rackDelta + temp + hamster - rc.decrease + rc.other
   return {
     ...base, miners, bonus, games: rc.games, racks: rc.racks + rackDelta, decrease: rc.decrease, other: rc.other,

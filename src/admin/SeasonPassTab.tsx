@@ -8,6 +8,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from '../lib/localAdmin'
 import { formatHashrate } from '../lib/utils'
+import { rcImg } from '../lib/rcImage'
 import {
   parseSeasonPass,
   mergeSeasonPass,
@@ -43,8 +44,7 @@ function RewardChip({ r }: { r: SeasonReward }) {
     <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/60 bg-[#0f0b17] px-2 py-1 text-xs text-slate-200">
       {r.image && (
         <img
-          src={r.image}
-          alt=""
+          src={rcImg(r.image)}
           className="h-5 w-5 object-contain shrink-0"
           loading="lazy"
           onError={e => { e.currentTarget.style.display = 'none' }}

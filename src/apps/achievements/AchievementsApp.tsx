@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import trophyRaw from '../../assets/icons/achievements/trophy.svg?raw'
 import { Search, Gift, ChevronRight, ChevronLeft, Check } from 'lucide-react'
 import { formatHashrate } from '../../lib/utils'
+import { rcImg, rcImgOpt } from '../../lib/rcImage'
 import { RarityIcon } from '../../components/RarityIcon'
 import { countText, type Achievement, type AchievementLevel, type AchievementReward } from '../../lib/rcAchievements'
 import { useAchievementCatalog } from '../../hooks/useAchievementCatalog'
@@ -29,7 +30,7 @@ type Progress = Record<string, number>
 const readProgress = (): Progress => { try { return JSON.parse(localStorage.getItem(LS_PROGRESS) || '{}') } catch { return {} } }
 const keyOf = (a: Achievement) => `${a.category}:${a.type}`
 
-const minerImage = (filename: string) => `https://static.rollercoin.com/static/img/market/miners/${filename}.gif`
+const minerImage = (filename: string) => rcImg(`https://static.rollercoin.com/static/img/market/miners/${filename}.gif`)
 
 type Totals = { RLT: number; RST: number; miners: number; batteries: number; power: number; bonus: number }
 /** everything some levels give, added up */
@@ -150,7 +151,7 @@ function AchievementCard({ a, done, setDone }: { a: Achievement; done: number; s
         <div className={face}>
           <ChevronRight className="absolute right-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden />
           <div className={`flex h-36 shrink-0 items-center justify-center ${complete ? 'opacity-60' : ''}`}>
-            {top?.image && <img key={top.image} src={top.image} alt="" loading="lazy" className="max-h-36 max-w-[90%] object-contain" style={{ imageRendering: 'pixelated' }} onError={e => { e.currentTarget.style.display = 'none' }} />}
+            {rcImgOpt(top?.image) && <img key={top.image} src={rcImgOpt(top?.image)!} alt="" loading="lazy" className="max-h-36 max-w-[90%] object-contain" style={{ imageRendering: 'pixelated' }} onError={e => { e.currentTarget.style.display = 'none' }} />}
           </div>
           <p className="mt-1 shrink-0 text-center text-base font-bold leading-snug text-white line-clamp-2">{a.name}</p>
           <div className="mt-1.5 shrink-0"><Trophies a={a} done={done} setDone={setDone} /></div>

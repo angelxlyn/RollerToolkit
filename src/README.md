@@ -10,11 +10,11 @@ src/
       parts/                 parts merge optimizer
       miners/                miner merging (coming soon)
     miner-collection/      Miner Collection
-    welcome/               About / Welcome (home page content)
+    welcome/               About (home page content)
     support/               Support (donations)
     personalize/           Personalize (wallpapers)
     events/                Events (running events, progression, race)
-    hamsters/              Hamsters / Expedition (survival chances, hamster list, sets)
+    hamsters/              Expedition (survival chances, hamster list, sets)
   desktop/               the "operating system": windows, taskbar, icons, wallpaper
   admin/                 admin login + dashboard (/admin)
   components/            shared building blocks (ui/, UsernameFetch, InfoTip)
