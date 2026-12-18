@@ -8,7 +8,7 @@ import rltIcon from '../../../assets/rewards/rlt.png'
 import { useMiners } from '../../../hooks/useMiners'
 import { Spinner } from '../../../components/ui/Spinner'
 import { ErrorState } from '../../../components/ui/ErrorState'
-import { RarityIcon, RARITY_LABEL } from '../../../components/RarityIcon'
+import { RarityIcon, RarityCorner, RARITY_LABEL } from '../../../components/RarityIcon'
 import { FORGE_DISCOUNTS, PART_IDS, PART_LABELS, RARITY_LABELS, RARITIES, PART_TYPES } from '../../../constants'
 import { RC, formatHashrate } from '../../../lib/utils'
 import type { Miner, MergeRecipe } from '../../../types'
@@ -163,7 +163,7 @@ function MinerR({ miner, rarity, size = 32 }: { miner: Miner; rarity: string; si
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }} title={`${RARITY_LABEL[rarity] ?? rarity} ${miner.name}`}>
       <MinerThumb miner={miner} size={size} />
-      <RarityIcon rarity={rarity} size={Math.max(11, Math.round(size * 0.38))} className="absolute -left-1 -top-1" />
+      <RarityCorner rarity={rarity} size={size >= 40 ? 14 : 12} />
     </span>
   )
 }

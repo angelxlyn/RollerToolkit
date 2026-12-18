@@ -3,7 +3,7 @@ import trophyRaw from '../../assets/icons/achievements/trophy.svg?raw'
 import { Search, Gift, ChevronRight, ChevronLeft, Check } from 'lucide-react'
 import { formatHashrate } from '../../lib/utils'
 import { rcImg, rcImgOpt } from '../../lib/rcImage'
-import { RarityIcon } from '../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import { countText, type Achievement, type AchievementLevel, type AchievementReward } from '../../lib/rcAchievements'
 import { useAchievementCatalog } from '../../hooks/useAchievementCatalog'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -51,7 +51,7 @@ function RewardIcon({ r, size = 28 }: { r: AchievementReward; size?: number }) {
     return (
       <span className="relative inline-block shrink-0">
         <img src={minerImage(r.miner.filename)} alt="" loading="lazy" style={{ height: size, maxWidth: size * 2.2, imageRendering: 'pixelated' }} className="object-contain" />
-        <span className="absolute -left-1 -top-1"><RarityIcon rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} size={9} /></span>
+        <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />
       </span>
     )
   }
@@ -84,15 +84,21 @@ function TotalChips({ t }: { t: Totals }) {
 
 /** total rewards as rows (front of a card): coins, batteries, then miners */
 function TotalRows({ t, levels, dim = false }: { t: Totals; levels: AchievementLevel[]; dim?: boolean }) {
-  const rows: { key: string; icon?: string | null; minerFile?: string | null; text: ReactNode }[] = []
+  const rows: { key: string; icon?: string | null; minerFile?: string | null; minerRarity?: string; text: ReactNode }[] = []
   if (t.RLT > 0) rows.push({ key: 'rlt', icon: REWARD_ICONS.rlt, text: <>{fmt(t.RLT)} RLT</> })
   if (t.RST > 0) rows.push({ key: 'rst', icon: REWARD_ICONS.rst, text: <>{fmt(t.RST)} RST</> })
   if (t.batteries > 0) rows.push({ key: 'bat', icon: REWARD_ICONS.battery, text: <>{fmt(t.batteries)} {t.batteries === 1 ? 'Battery' : 'Batteries'}</> })
   if (t.miners > 0) {
-    const first = levels.find(l => l.reward?.miner)?.reward?.miner
+    const firstReward = levels.find(l => l.reward?.miner)?.reward
+    const first = firstReward?.miner
+    // just one miner: name it (with its rarity on the picture); several: say how many
+    const one = t.miners === 1 && first
     rows.push({
       key: 'miners', minerFile: first?.filename ?? null,
-      text: <>{t.miners} miner{t.miners === 1 ? '' : 's'} <span className="font-semibold text-yellow-300">{formatHashrate(t.power)} | {fmt(t.bonus)}%</span></>,
+      minerRarity: one ? RARITY_BY_LEVEL[first.level] ?? 'common' : undefined,
+      text: one
+        ? <><span className="block truncate">{firstReward?.label}</span><span className="font-semibold text-yellow-300">{formatHashrate(t.power)} | {fmt(t.bonus)}%</span></>
+        : <>{t.miners} miners <span className="font-semibold text-yellow-300">{formatHashrate(t.power)} | {fmt(t.bonus)}%</span></>,
     })
   }
   return (
@@ -101,7 +107,12 @@ function TotalRows({ t, levels, dim = false }: { t: Totals; levels: AchievementL
         <li key={r.key} className={`flex items-center gap-2 text-sm font-bold ${dim ? 'text-slate-400' : 'text-white'}`}>
           <span className="flex h-8 w-14 shrink-0 items-center justify-center">
             {r.icon ? <img src={r.icon} alt="" className="h-5 w-5 object-contain" />
-              : r.minerFile ? <img src={minerImage(r.minerFile)} alt="" className="h-8 max-w-[56px] object-contain" style={{ imageRendering: 'pixelated' }} /> : <Gift className="h-4 w-4 text-amber-300" />}
+              : r.minerFile ? (
+                <span className="relative inline-block">
+                  <img src={minerImage(r.minerFile)} alt="" className="h-8 max-w-[56px] object-contain" style={{ imageRendering: 'pixelated' }} />
+                  {r.minerRarity && <RarityCorner rarity={r.minerRarity} />}
+                </span>
+              ) : <Gift className="h-4 w-4 text-amber-300" />}
           </span>
           <span className="min-w-0 leading-tight">{r.text}</span>
         </li>

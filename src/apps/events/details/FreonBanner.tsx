@@ -23,7 +23,8 @@ function Station({ url, height, delay }: { url: string; height: number; delay: n
   return (
     <span className="shrink-0" style={{
       ...box, backgroundImage: `url("${url}")`, backgroundSize: `${frames * 100}% 100%`, backgroundRepeat: 'no-repeat',
-      imageRendering: 'pixelated', animation: `freon-fill ${frames * 0.09}s steps(${frames}, jump-none) ${delay}s infinite`,
+      imageRendering: 'pixelated', // alternate: the tank fills up, then empties back down (no jump back to the first frame)
+      animation: `freon-fill ${frames * 0.09}s steps(${frames}, jump-none) ${delay}s infinite alternate`,
     }} />
   )
 }

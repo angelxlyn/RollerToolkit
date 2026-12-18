@@ -132,7 +132,9 @@ export default function EventsApp() {
                     </div>
                   </div>
                 )}
-                <p className="mt-2 font-mono text-lg font-bold text-sky-200 tabular-nums">
+                {/* the banner shows which event it is; say what kind it is above the timer */}
+                {(banner || /freon/i.test(e.type)) && <p className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{k.label} Event</p>}
+                <p className={`${banner || /freon/i.test(e.type) ? 'mt-0.5' : 'mt-2'} font-mono text-lg font-bold text-sky-200 tabular-nums`}>
                   {upcoming ? <><span className="text-xs font-sans font-normal text-slate-400">starts in </span>{countdown(start! - now)}</>
                     : end ? countdown(end - now) : '—'}
                 </p>
@@ -165,7 +167,9 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
     </span>
   )
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-tint-140f20/80 p-4">
+    <section className="overflow-hidden rounded-2xl border border-slate-700 bg-tint-140f20/80 p-4"
+      // Freon: its pattern behind the whole box, header included
+      style={k.background ? { backgroundImage: `url("${k.background}")`, backgroundSize: '192px', imageRendering: 'pixelated' } : undefined}>
       {banner ? (
         // the banner names the event: it links to the event on RollerCoin, with its dates on top
         <div className="relative -mx-4 -mt-4 mb-4">
@@ -175,23 +179,7 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
             : <img src={banner} alt={event.name} className="block aspect-[1254/120] w-full object-cover object-center" />}
           <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">{when}</div>
         </div>
-      ) : (
-      <div className="flex items-start gap-3 flex-wrap mb-3">
-        <span className={`h-10 w-10 shrink-0 rounded-xl bg-gradient-to-br ${k.tint} grid place-items-center`}><k.icon className="h-5 w-5 text-white" /></span>
-        <div className="min-w-0">
-          <h3 className="text-lg font-display font-bold text-white leading-tight">{event.name}</h3>
-          <p className="text-xs text-slate-400">
-            {k.label} event
-            {event.start && ` · ${dateText(event.start)}`}{event.end && ` → ${dateText(event.end)}`}
-          </p>
-        </div>
-        {link && (
-          <a href={link} target="_blank" rel="noreferrer" className="ml-auto text-xs text-sky-300 hover:text-sky-200 inline-flex items-center gap-1">
-            Open in RollerCoin <ExternalLink className="h-3 w-3" />
-          </a>
-        )}
-      </div>
-      )}
+      ) : null}
       {Detail
         ? <Suspense fallback={<p className="text-sm text-slate-500">Loading…</p>}><Detail event={event} now={now} /></Suspense>
         : <p className="text-sm text-slate-400">A detailed view for {k.label.toLowerCase()} events isn't ready yet. The countdown above stays up to date.</p>}

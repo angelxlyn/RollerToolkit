@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { Gamepad2, ShoppingCart, Package, Clock, Puzzle as PuzzleIcon, Gift, Repeat2 } from 'lucide-react'
 import { RC, formatHashrate } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
-import { RarityIcon } from '../../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../../components/RarityIcon'
 import type { ProgressionData, EventReward, EventTask, BoardTile } from '../../../lib/rcEvents'
 import type { DetailProps } from '../eventTypes'
-import { TotalsCard, levelTotals, boardTotals } from './RewardTotals'
+import { TotalsCard, levelTotals, boardTotals, RewardsBreakdown } from './RewardTotals'
 
 /**
  * Puzzle event (RollerCoin calls it spin_event), laid out like RollerCoin's page:
@@ -46,7 +46,7 @@ function LevelReward({ r }: { r: EventReward }) {
     return (
       <span className="relative inline-block">
         <RewardThumb r={r} size={40} />
-        <span className="absolute -left-1.5 -top-0.5"><RarityIcon rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} size={10} /></span>
+        <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />
       </span>
     )
   }
@@ -70,7 +70,7 @@ function Tile({ t }: { t: BoardTile }) {
             <img src={src} alt="" loading="lazy" className={`${t.miner ? 'h-14' : 'h-10'} max-w-full object-contain`} style={{ imageRendering: t.miner ? 'pixelated' : undefined }}
               onError={e => { e.currentTarget.style.display = 'none' }} />
             {/* the rarity on the miner's top-left corner */}
-            {t.miner && <span className="absolute -left-1 top-0"><RarityIcon rarity={RARITY_BY_LEVEL[t.miner.level] ?? 'common'} size={10} /></span>}
+            {t.miner && <RarityCorner rarity={RARITY_BY_LEVEL[t.miner.level] ?? 'common'} />}
           </span>
         )
         : <Gift className="h-8 w-8 text-amber-300" />}
@@ -84,85 +84,6 @@ function Tile({ t }: { t: BoardTile }) {
   )
 }
 
-/** the board added up: miners' total power and bonus, coins per currency, items per name; then each reward */
-function BoardTotals({ board }: { board: BoardTile[] }) {
-  const miners = board.filter(t => t.miner).sort((a, b) => b.miner!.power - a.miner!.power)   // strongest first
-  const power = miners.reduce((a, t) => a + t.miner!.power, 0)
-  const bonus = miners.reduce((a, t) => a + t.miner!.bonus, 0)
-  const coins = new Map<string, { amount: number; icon?: string }>()
-  const items = new Map<string, { count: number; image: string | null }>()
-  for (const t of board) {
-    if (t.miner) continue
-    if (t.type === 'money') {
-      const m = t.label.match(/^([\d.,]+)\s*(\w+)/)
-      if (!m) continue
-      const cur = m[2].toUpperCase(), c = coins.get(cur) ?? { amount: 0, icon: REWARD_ICONS[cur.toLowerCase()] }
-      c.amount += Number(m[1].replace(/,/g, '')); coins.set(cur, c)
-    } else {
-      const m = t.label.match(/^(.*?)\s*x([\d,]+)$/i)
-      const name = (m ? m[1] : t.label).trim(), n = m ? Number(m[2].replace(/,/g, '')) : 1
-      const it = items.get(name) ?? { count: 0, image: t.image }
-      it.count += n; items.set(name, it)
-    }
-  }
-  const pct = (x: number) => `${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
-  // miners by name (first seen = strongest, since they're sorted)
-  const kinds = [...miners.reduce((m, t) => m.set(t.label, [...(m.get(t.label) ?? []), t]), new Map<string, BoardTile[]>())]
-  return (
-    <div className="space-y-3 text-sm">
-      {/* all the totals in one row */}
-      <div className="flex flex-wrap gap-1.5">
-        {miners.length > 0 && (
-          // the same as the level totals: "12 miners · 13.390 Eh/s | 121.5%"
-          <div className="flex flex-1 min-w-fit items-center justify-center rounded-lg bg-black/30 px-3 py-2">
-            <p className="whitespace-nowrap text-sm tabular-nums">
-              <b className="text-white">{miners.length}</b> <span className="text-slate-300">miner{miners.length === 1 ? '' : 's'} ·</span>{' '}
-              <b className="text-white">{formatHashrate(power)}</b> <span className="text-slate-300">|</span> <b className="text-cyan-300">{pct(bonus)}</b>
-            </p>
-          </div>
-        )}
-        {[...coins].map(([cur, c]) => <Total key={cur} value={c.amount.toLocaleString()} label={cur} icon={c.icon} />)}
-        {[...items].map(([name, it]) => <Total key={name} value={`×${it.count.toLocaleString()}`} label={it.count > 1 && !/s$/i.test(name) ? `${name}s` : name} icon={it.image ?? undefined} />)}
-      </div>
-      {miners.length > 0 && (
-        // one column per miner, its rarities from strongest to weakest
-        <div className="grid items-start gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(kinds.length, 3)}, minmax(0, 1fr))` }}>
-          {kinds.map(([name, list]) => (
-            <ul key={name} className="divide-y divide-white/10 rounded-lg bg-black/30">
-              {list.map(t => (
-                <li key={t.id} className="flex items-center gap-3 px-3 py-2">
-                  {/* the rarity sits on the miner's own top-left corner */}
-                  <span className="relative inline-block shrink-0">
-                    {t.image && <img src={rcImg(t.image)} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />}
-                    <span className="absolute -left-1 -top-1"><RarityIcon rarity={RARITY_BY_LEVEL[t.miner!.level] ?? 'common'} size={11} /></span>
-                  </span>
-                  <span className="min-w-0 leading-tight">
-                    <span className={`block text-sm font-semibold truncate ${t.cells === 2 ? 'text-yellow-200' : 'text-white'}`}>{t.label}</span>
-                    <span className="block text-xs font-semibold tabular-nums text-slate-200 whitespace-nowrap">
-                      {formatHashrate(t.miner!.power)} | <span className="text-cyan-300">{pct(t.miner!.bonus)}</span>
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Total({ before, label, value, icon, cls = 'text-white' }: { before?: string; label: string; value: string; icon?: string; cls?: string }) {
-  return (
-    // one line: "600 RST", "×5 Repair Kits", "72.522 Eh/s power"
-    <div className="flex flex-1 min-w-fit items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2">
-      {icon && <img src={icon} alt="" className="h-9 w-9 object-contain shrink-0" loading="lazy" />}
-      <p className="whitespace-nowrap text-sm">
-        {before && <span className="text-slate-300">{before} </span>}<span className={`font-bold tabular-nums ${cls}`}>{value}</span> <span className="text-slate-300">{label}</span>
-      </p>
-    </div>
-  )
-}
 
 export default function PuzzleDetail({ event, now }: DetailProps) {
   const data = (event.data as (ProgressionData & { rewardIcon?: string | null; boardImage?: string | null }) | null) ?? null
@@ -258,7 +179,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
                 {boardImage && <img src={boardImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
                 <div className="relative h-full overflow-y-auto p-3">
                   <h4 className="font-display font-bold text-white mb-2">Total rewards on the board</h4>
-                  <BoardTotals board={board} />
+                  <RewardsBreakdown tiles={board} />
                 </div>
               </div>
             </div>

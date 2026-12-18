@@ -2,6 +2,7 @@ import { formatHashrate, RC } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
 import type { EventReward, BoardTile } from '../../../lib/rcEvents'
+import { RarityCorner } from '../../../components/RarityIcon'
 
 /**
  * "Total rewards" for an event: everything its levels give added up (miners' power and bonus, coins per
@@ -128,6 +129,26 @@ export function Chips({ chips, size = 'md' }: { chips: TotalChip[]; size?: 'md' 
   )
 }
 
+/** totals as a list, one reward per line (the back of the Progression levels panel) */
+export function TotalsList({ chips }: { chips: TotalChip[] }) {
+  if (!chips.length) return <p className="text-xs text-slate-500">No rewards.</p>
+  return (
+    <ul className="space-y-1">
+      {chips.map(c => (
+        <li key={c.key} className="flex items-center gap-3 rounded-lg bg-black/25 px-2.5 py-1.5 text-sm">
+          <span className="grid h-8 w-12 shrink-0 place-items-center">
+            {c.icon && <img src={c.icon} alt="" className="max-h-8 max-w-12 object-contain" loading="lazy" onError={e => { e.currentTarget.style.display = 'none' }} />}
+          </span>
+          <span className="min-w-0 leading-tight">
+            <b className={`tabular-nums ${c.cls ?? 'text-white'}`}>{c.value}</b> <span className="text-slate-300">{c.label}</span>
+            {c.extra && <span className="block text-xs tabular-nums font-semibold"><span className="text-yellow-300">{c.extra.power}</span> <span className="text-slate-500">|</span> <span className="text-cyan-300">{c.extra.bonus}</span></span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** the "Total rewards" card: one titled row of chips per section */
 export function TotalsCard({ sections }: { sections: { title: string; chips: TotalChip[] }[] }) {
   return (
@@ -139,6 +160,88 @@ export function TotalsCard({ sections }: { sections: { title: string; chips: Tot
           <Chips chips={s.chips} />
         </div>
       ))}
+    </div>
+  )
+}
+
+const RARITY_BY_LEVEL = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal']
+
+/**
+ * Rewards added up (the back of the Puzzle board and of the Progression levels): miners' total power and
+ * bonus, coins per currency, items per name in one row of chips; then each miner with its rarity.
+ */
+export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
+  const miners = board.filter(t => t.miner).sort((a, b) => b.miner!.power - a.miner!.power)   // strongest first
+  const power = miners.reduce((a, t) => a + t.miner!.power, 0)
+  const bonus = miners.reduce((a, t) => a + t.miner!.bonus, 0)
+  const coins = new Map<string, { amount: number; icon?: string }>()
+  const items = new Map<string, { count: number; image: string | null }>()
+  for (const t of board) {
+    if (t.miner) continue
+    if (t.type === 'money') {
+      const m = t.label.match(/^([\d.,]+)\s*(\w+)/)
+      if (!m) continue
+      const cur = m[2].toUpperCase(), c = coins.get(cur) ?? { amount: 0, icon: coinIcon(cur) ?? undefined }
+      c.amount += Number(m[1].replace(/,/g, '')); coins.set(cur, c)
+    } else {
+      const m = t.label.match(/^(.*?)\s*x([\d,]+)$/i)
+      const name = (m ? m[1] : t.label).trim(), n = m ? Number(m[2].replace(/,/g, '')) : 1
+      const it = items.get(name) ?? { count: 0, image: t.image }
+      it.count += n; items.set(name, it)
+    }
+  }
+  const pct = (x: number) => `${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
+  // miners by name (first seen = strongest, since they're sorted)
+  const kinds = [...miners.reduce((m, t) => m.set(t.label, [...(m.get(t.label) ?? []), t]), new Map<string, BoardTile[]>())]
+  return (
+    <div className="space-y-3 text-sm">
+      {/* all the totals in one row */}
+      <div className="flex flex-wrap gap-1.5">
+        {[...coins].map(([cur, c]) => <Total key={cur} value={c.amount.toLocaleString()} label={cur} icon={c.icon} />)}
+        {[...items].map(([name, it]) => <Total key={name} value={`×${it.count.toLocaleString()}`} label={it.count > 1 && !/s$/i.test(name) ? `${name}s` : name} icon={it.image ?? undefined} />)}
+      </div>
+      {miners.length > 0 && (
+        // the miners' total ("18 miners · 93.890 Eh/s | 312%"), then one column per miner, its rarities from strongest to weakest
+        <p className="pt-1 text-sm tabular-nums">
+          <b className="text-white">{miners.length}</b> <span className="text-slate-300">miner{miners.length === 1 ? '' : 's'} ·</span>{' '}
+          <b className="text-white">{formatHashrate(power)}</b> <span className="text-slate-300">|</span> <b className="text-cyan-300">{pct(bonus)}</b>
+        </p>
+      )}
+      {miners.length > 0 && (
+        <div className="grid items-start gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(kinds.length, 3)}, minmax(0, 1fr))` }}>
+          {kinds.map(([name, list]) => (
+            <ul key={name} className="divide-y divide-white/10 rounded-lg bg-black/30">
+              {list.map(t => (
+                <li key={t.id} className="flex items-center gap-3 px-3 py-2">
+                  {/* the rarity sits on the miner's own top-left corner */}
+                  <span className="relative inline-block shrink-0">
+                    {t.image && <img src={rcImg(t.image)} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />}
+                    <RarityCorner rarity={RARITY_BY_LEVEL[t.miner!.level] ?? 'common'} />
+                  </span>
+                  <span className="min-w-0 leading-tight">
+                    <span className={`block text-sm font-semibold truncate ${t.cells === 2 ? 'text-yellow-200' : 'text-white'}`}>{t.label}</span>
+                    <span className="block text-xs font-semibold tabular-nums text-slate-200 whitespace-nowrap">
+                      {formatHashrate(t.miner!.power)} | <span className="text-cyan-300">{pct(t.miner!.bonus)}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Total({ before, label, value, icon, cls = 'text-white' }: { before?: string; label: string; value: string; icon?: string; cls?: string }) {
+  return (
+    // one line: "600 RST", "×5 Repair Kits", "72.522 Eh/s power"
+    <div className="flex flex-1 min-w-fit items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2">
+      {icon && <img src={icon} alt="" className="h-9 w-9 object-contain shrink-0" loading="lazy" />}
+      <p className="whitespace-nowrap text-sm">
+        {before && <span className="text-slate-300">{before} </span>}<span className={`font-bold tabular-nums ${cls}`}>{value}</span> <span className="text-slate-300">{label}</span>
+      </p>
     </div>
   )
 }

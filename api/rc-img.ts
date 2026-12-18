@@ -23,6 +23,18 @@ function parseAllowedUrl(raw: unknown): URL | null {
   return parsed
 }
 
+/** What the picture really is, from its first bytes. RollerCoin serves some miner GIFs as
+ *  "application/octet-stream", so the header alone can't be trusted. */
+function sniffImageType(b: Buffer, path: string): string | null {
+  if (b.length >= 6 && b.toString('ascii', 0, 4) === 'GIF8') return 'image/gif'
+  if (b.length >= 8 && b[0] === 0x89 && b.toString('ascii', 1, 4) === 'PNG') return 'image/png'
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg'
+  if (b.length >= 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'image/webp'
+  if (b.length >= 12 && b.toString('ascii', 4, 8) === 'ftyp' && /^avi[fs]/.test(b.toString('ascii', 8, 12))) return 'image/avif'
+  if (/\.svg$/i.test(path) && /<svg[\s>]/i.test(b.toString('utf8', 0, Math.min(b.length, 1024)))) return 'image/svg+xml'
+  return null
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Cache-Control', 'no-store')
@@ -46,21 +58,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       signal: AbortSignal.timeout(10_000),
     })
 
-    const contentType = upstream.headers.get('content-type') ?? ''
-    if (!upstream.ok || !contentType.toLowerCase().startsWith('image/')) {
+    if (!upstream.ok) {
       res.setHeader('Cache-Control', 'no-store')
-      return res.status(upstream.ok ? 502 : upstream.status).json({ error: 'Upstream image fetch failed' })
+      return res.status(upstream.status).json({ error: 'Upstream image fetch failed' })
+    }
+    const headerType = (upstream.headers.get('content-type') ?? '').toLowerCase()
+
+    if (req.method === 'HEAD') {
+      // can't look at the bytes; trust an image header, or the file extension for an unlabeled file
+      if (!headerType.startsWith('image/') && !ASSET_EXT_RE.test(target.pathname)) {
+        res.setHeader('Cache-Control', 'no-store')
+        return res.status(502).json({ error: 'Upstream image fetch failed' })
+      }
+      res.setHeader('Content-Type', headerType.startsWith('image/') ? headerType : 'application/octet-stream')
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800')
+      return res.status(200).send('')
+    }
+
+    // only pass on real pictures, labelled by what they actually are (never upstream HTML/JSON)
+    const body = Buffer.from(await upstream.arrayBuffer())
+    const contentType = sniffImageType(body, target.pathname)
+    if (!contentType) {
+      res.setHeader('Cache-Control', 'no-store')
+      return res.status(502).json({ error: 'Upstream image fetch failed' })
     }
 
     res.setHeader('Content-Type', contentType)
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800')
     res.setHeader('X-Content-Type-Options', 'nosniff')
-
-    if (req.method === 'HEAD') {
-      return res.status(200).send('')
-    }
-
-    const body = Buffer.from(await upstream.arrayBuffer())
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
     return res.status(200).send(body)
   } catch {
     res.setHeader('Cache-Control', 'no-store')
