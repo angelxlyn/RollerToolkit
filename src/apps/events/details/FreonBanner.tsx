@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FreonData } from '../../../lib/rcFreon'
+import { rcImg } from '../../../lib/rcImage'
 
 /** RollerCoin's freon pictures saved in src/assets/freon/ (background.png: the dark pattern behind the event) */
 const FREON_FILES = Object.fromEntries(Object.entries(import.meta.glob('../../../assets/freon/*.{png,webp,svg,gif}', { eager: true, import: 'default' }) as Record<string, string>)
@@ -34,7 +35,8 @@ function Station({ url, height, delay }: { url: string; height: number; delay: n
  * on the freon pattern, like RollerCoin's freon banner without its case.
  */
 export default function FreonBanner({ data, height = 96 }: { data: FreonData; height?: number }) {
-  const stations = (data.levels ?? []).map(l => l.station).filter((s): s is string => !!s)
+  // through our own image proxy: Brave's shields block pictures from RollerCoin's host
+  const stations = (data.levels ?? []).map(l => l.station).filter((s): s is string => !!s).map(rcImg)
   return (
     <div className="flex items-end justify-center gap-[1%] overflow-hidden bg-[#1c1b2e] pb-1"
       style={{ height, ...(FREON_BACKGROUND ? { backgroundImage: `url("${FREON_BACKGROUND}")`, backgroundSize: '96px', imageRendering: 'pixelated' } : {}) }}>

@@ -1,3 +1,4 @@
+import { rcImg } from './rcImage'
 import { jsonChunks } from './rcRacks'
 
 /**
@@ -58,7 +59,7 @@ export function parseFreon(textIn: string): FreonData {
       level: n(l.level) ?? 0,
       xp: n(l.xp_required) ?? 0,
       freonLimit: (n(l.freon_limit) ?? 0) / 1e6,   // freon comes in millionths, like RLT
-      station: typeof l.media?.station_url === 'string' ? l.media.station_url : null,
+      station: typeof l.media?.station_url === 'string' ? rcImg(l.media.station_url) : null,   // through our proxy: Brave's shields block RollerCoin's own host
     })).sort((a: FreonSystemLevel, b: FreonSystemLevel) => a.level - b.level),
     modules: rawModules.map(m => ({
       id: String(m._id ?? m.type),
