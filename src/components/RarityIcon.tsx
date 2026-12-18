@@ -33,26 +33,31 @@ export function RarityIcon({ rarity, size = 16, className }: { rarity: string; s
 }
 
 /** where a picture's art starts (its first non-transparent column and row), per picture; only for pictures
- *  from this site (our image proxy), since others can't be read */
+ *  from this site (our image proxy), since others can't be read. Returns undefined while the picture is still
+ *  loading (a GIF knows its size before its pixels arrive), so it's measured again once it has loaded. */
 const ART = new Map<string, { x: number; y: number } | null>()
-function artBox(img: HTMLImageElement): { x: number; y: number } | null {
+function artBox(img: HTMLImageElement): { x: number; y: number } | null | undefined {
   const src = img.currentSrc || img.src
   if (ART.has(src)) return ART.get(src)!
+  if (!img.complete || !img.naturalWidth) return undefined
   let box: { x: number; y: number } | null = null
   try {
-    if (new URL(src, location.href).origin === location.origin) {
-      const w = img.naturalWidth, h = img.naturalHeight
-      const c = document.createElement('canvas'); c.width = w; c.height = h
-      const g = c.getContext('2d', { willReadFrequently: true })
-      if (g) {
-        g.drawImage(img, 0, 0)
-        const d = g.getImageData(0, 0, w, h).data
-        let minX = w, minY = h
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 16) { if (x < minX) minX = x; if (y < minY) minY = y }
-        if (minX < w) box = { x: minX, y: minY }
-      }
-    }
-  } catch { /* a picture we can't read: use its box */ }
+    if (new URL(src, location.href).origin !== location.origin) { ART.set(src, null); return null }
+    const w = img.naturalWidth, h = img.naturalHeight
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const g = c.getContext('2d', { willReadFrequently: true })
+    if (!g) return undefined
+    g.drawImage(img, 0, 0)
+    const d = g.getImageData(0, 0, w, h).data
+    // count clearly solid pixels per column and row; a column or row only counts as art with a few of them,
+    // so stray pixels (Brave adds faint noise to canvas reads against fingerprinting) don't move the corner
+    const cols = new Uint32Array(w), rows = new Uint32Array(h)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 96) { cols[x]++; rows[y]++ }
+    const needX = Math.max(2, Math.round(h * 0.02)), needY = Math.max(2, Math.round(w * 0.02))
+    const minX = cols.findIndex(n => n >= needX), minY = rows.findIndex(n => n >= needY)
+    if (minX < 0 || minY < 0) return undefined   // nothing drawn yet: try again later, don't keep it
+    box = { x: minX, y: minY }
+  } catch { box = null /* a picture we can't read: use its box */ }
   ART.set(src, box)
   return box
 }
@@ -70,6 +75,7 @@ export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: num
     const badge = ref.current
     const img = badge?.previousElementSibling
     if (!(img instanceof HTMLImageElement)) return
+    let retry = 0, tries = 0
     const place = () => {
       const cw = img.clientWidth, ch = img.clientHeight, nw = img.naturalWidth, nh = img.naturalHeight
       if (!cw || !ch) return
@@ -77,6 +83,8 @@ export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: num
       if (nw && nh && getComputedStyle(img).objectFit === 'contain') { const k = Math.min(cw / nw, ch / nh); w = nw * k; h = nh * k }
       // where the miner itself starts: pictures often have empty space around the art
       const art = nw && nh ? artBox(img) : null
+      // still loading: wait for the load event (or a later frame) before placing it on the art
+      if (art === undefined) { if (!retry && ++tries <= 40) retry = window.setTimeout(() => { retry = 0; place() }, 300); }
       const kx = nw ? w / nw : 1, ky = nh ? h / nh : 1
       // on the art's top-left corner, mostly outside it: only the badge's bottom-right overlaps the miner
       // (as on RollerCoin)
@@ -89,7 +97,7 @@ export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: num
     place()
     img.addEventListener('load', place)
     const ro = new ResizeObserver(place); ro.observe(img)
-    return () => { img.removeEventListener('load', place); ro.disconnect() }
+    return () => { img.removeEventListener('load', place); ro.disconnect(); clearTimeout(retry) }
   }, [])
   return (
     <span ref={ref} className={cn('pointer-events-none absolute z-10 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]', !at && 'left-0 top-0')}
