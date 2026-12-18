@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown } from 'lucide-react'
+import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown, Repeat2 } from 'lucide-react'
 import { formatHashrate, RC } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
-import { RarityIcon } from '../../../components/RarityIcon'
-import { multiplierFor, levelAt, type ProgressionData, type EventReward } from '../../../lib/rcEvents'
+import { RarityIcon, RarityCorner } from '../../../components/RarityIcon'
+import { multiplierFor, levelAt, type ProgressionData, type EventReward, type BoardTile } from '../../../lib/rcEvents'
 import type { DetailProps } from '../eventTypes'
-import { TotalsCard, levelTotals } from './RewardTotals'
+import { RewardsBreakdown } from './RewardTotals'
 
 /**
  * Progression event on one page: on the left your progress (level, points, target), the multiplier
@@ -52,6 +52,7 @@ export default function ProgressionDetail({ event }: DetailProps) {
   const key = event.id
   const data = (event.data as ProgressionData | null) ?? null
   const [plans, setPlans] = useState<Record<string, Plan>>(() => readJson(LS_PLAN, {}))
+  const [showTotals, setShowTotals] = useState(false)   // the levels panel flips to the total rewards
   const plan = { ...EMPTY_PLAN, ...(plans[key] ?? {}) }
   const set = (k: keyof Plan, v: string) =>
     setPlans(prev => { const next = { ...prev, [key]: { ...EMPTY_PLAN, ...(prev[key] ?? {}), [k]: v } }; writeJson(LS_PLAN, next); return next })
@@ -166,54 +167,76 @@ export default function ProgressionDetail({ event }: DetailProps) {
         )}
       </div>
 
-      {/* right: the levels */}
+      {/* right: the levels; flips over (the button at the top right) to everything they give, added up, like the Puzzle board */}
       {/* as tall as the left column (scrolls inside); on narrow screens, below it with its own height */}
-      <div className="relative min-h-[300px]">
-      <div className="max-h-[70vh] lg:max-h-none lg:absolute lg:inset-0 overflow-y-auto rounded-xl border border-slate-800 bg-tint-1d1730">
-        <table className="w-full text-xs">
-          <thead className="sticky top-0 z-10 bg-tint-241c38 text-[11px] uppercase tracking-wide text-slate-400">
-            <tr>
-              <th className="px-2 py-2 text-center w-12">Lvl</th>
-              <th className="px-2 text-right">Total</th>
-              <th className="px-2 text-right">Points</th>
-              <th className="pl-8 pr-2 text-left" colSpan={2}>Reward</th>
-              {perBox > 0 && <><th className="px-2 text-right whitespace-nowrap" title={`${price} RLT cases to open from where you are now`}>Cases</th><th className="px-2 text-right" title="RLT for those cases">RLT</th></>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(r => {
-              const done = total >= r.xp
-              // cases (and their RLT) to open from where you are now to reach this level
-              const cum = casesTo(r.xp) ?? 0
-              const on = r.level === target.level
-              return (
-                <tr key={r.level} onClick={() => !done && set('target', String(r.level))}
-                  className={`border-t border-slate-800 ${done ? 'opacity-45' : 'cursor-pointer hover:bg-white/5'} ${on ? 'bg-purple-500/15' : ''}`}>
-                  <td className="px-2 py-2 text-center font-semibold text-white whitespace-nowrap">{done ? <Check className="inline h-3.5 w-3.5 text-green-400" /> : r.level}</td>
-                  <td className="px-2 text-right tabular-nums text-slate-300">{fmt(r.xp)}</td>
-                  <td className="px-2 text-right tabular-nums text-slate-300">{fmt(r.levelXp)}</td>
-                  <td className="pl-8 pr-1 py-1 w-24">{r.rewards.map((w, i) => <RewardPic key={i} r={w} />)}</td>
-                  <td className="px-2 py-1.5 text-left min-w-[130px]">{r.rewards.length ? r.rewards.map((w, i) => <RewardText key={i} r={w} />) : '—'}</td>
-                  {perBox > 0 && (done
-                    ? <td colSpan={2} className="px-2 text-right text-slate-500">—</td>
-                    : <>
-                        <td className="px-2 text-right tabular-nums text-slate-200 whitespace-nowrap">{fmt(cum)}</td>
-                        <td className="px-2 text-right tabular-nums font-semibold text-sky-200 whitespace-nowrap">{rltOf(cum)}</td>
-                      </>)}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-      </div>
-
-      {/* everything the levels give, added up */}
-      <div className="lg:col-span-2">
-        <TotalsCard sections={[{ title: 'Level rewards', chips: levelTotals(rows.flatMap(r => r.rewards), imageOf, labelOf) }]} />
+      <div className="relative h-[70vh] min-h-[300px] lg:h-auto [perspective:1600px]">
+        <button type="button" onClick={() => setShowTotals(f => !f)} title={showTotals ? 'Show the levels' : 'Show the totals'} aria-pressed={showTotals}
+          className="absolute -top-2 -right-2 z-20 grid h-8 w-8 place-items-center rounded-full border border-yellow-300/70 bg-tint-1d1730 text-yellow-200 shadow-lg hover:bg-tint-2a2140">
+          <Repeat2 className="h-4 w-4" />
+        </button>
+        <div className={`absolute inset-0 transition-transform duration-500 [transform-style:preserve-3d] ${showTotals ? '[transform:rotateY(180deg)]' : ''}`}>
+          {/* front: every level */}
+          <div className={`absolute inset-0 overflow-y-auto rounded-xl border border-slate-800 bg-tint-1d1730 [backface-visibility:hidden] ${showTotals ? 'pointer-events-none' : ''}`} aria-hidden={showTotals}>
+              <table className="w-full text-xs [&_tr>*:last-child]:pr-9">
+                <thead className="sticky top-0 z-10 bg-tint-241c38 text-[11px] uppercase tracking-wide text-slate-400">
+                  <tr>
+                    <th className="px-2 py-2 text-center w-12">Lvl</th>
+                    <th className="px-2 text-right">Total</th>
+                    <th className="px-2 text-right">Points</th>
+                    <th className="pl-8 pr-2 text-left" colSpan={2}>Reward</th>
+                    {perBox > 0 && <><th className="px-2 text-right whitespace-nowrap" title={`${price} RLT cases to open from where you are now`}>Cases</th><th className="px-2 text-right" title="RLT for those cases">RLT</th></>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(r => {
+                    const done = total >= r.xp
+                    // cases (and their RLT) to open from where you are now to reach this level
+                    const cum = casesTo(r.xp) ?? 0
+                    const on = r.level === target.level
+                    return (
+                      <tr key={r.level} onClick={() => !done && set('target', String(r.level))}
+                        className={`border-t border-slate-800 ${done ? 'opacity-45' : 'cursor-pointer hover:bg-white/5'} ${on ? 'bg-purple-500/15' : ''}`}>
+                        <td className="px-2 py-2 text-center font-semibold text-white whitespace-nowrap">{done ? <Check className="inline h-3.5 w-3.5 text-green-400" /> : r.level}</td>
+                        <td className="px-2 text-right tabular-nums text-slate-300">{fmt(r.xp)}</td>
+                        <td className="px-2 text-right tabular-nums text-slate-300">{fmt(r.levelXp)}</td>
+                        <td className="pl-8 pr-1 py-1 w-24">{r.rewards.map((w, i) => <RewardPic key={i} r={w} />)}</td>
+                        <td className="px-2 py-1.5 text-left min-w-[130px]">{r.rewards.length ? r.rewards.map((w, i) => <RewardText key={i} r={w} />) : '—'}</td>
+                        {perBox > 0 && (done
+                          ? <td colSpan={2} className="px-2 text-right text-slate-500">—</td>
+                          : <>
+                              <td className="px-2 text-right tabular-nums text-slate-200 whitespace-nowrap">{fmt(cum)}</td>
+                              <td className="px-2 text-right tabular-nums font-semibold text-sky-200 whitespace-nowrap">{rltOf(cum)}</td>
+                            </>)}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+          </div>
+          {/* back: the total rewards */}
+          <div className={`absolute inset-0 overflow-y-auto rounded-xl border border-yellow-300/40 bg-tint-1d1730 p-3 [backface-visibility:hidden] [transform:rotateY(180deg)] ${showTotals ? '' : 'pointer-events-none'}`} aria-hidden={!showTotals}>
+            <h4 className="font-display font-bold text-white mb-2">Total rewards</h4>
+            <RewardsBreakdown tiles={toTiles(rows.flatMap(r => r.rewards))} />
+          </div>
+        </div>
       </div>
     </div>
   )
+}
+
+/** level rewards in the Puzzle board's shape, so the totals look the same: "200 RST", "Repair Kit x3", miners */
+function toTiles(rewards: EventReward[]): BoardTile[] {
+  return rewards.map((r, i) => {
+    const part = r.type === 'mutation_component' && r.itemId ? PART_IDS[r.itemId] : null
+    const label = r.miner ? r.miner.name || r.label
+      : r.type === 'money' ? r.label
+      : part ? `${RARITY_LABELS[part.rarity]} ${PART_LABELS[part.part]} x${r.amount}`
+      : `${labelOf(r).replace(/\s*x[\d,]+$/i, '')} x${Math.max(1, r.amount || 1)}`
+    return {
+      id: `${i}`, sort: i, cells: r.rack?.cells ?? 1, type: r.miner ? 'miner' : r.type, label, image: imageOf(r),
+      miner: r.miner ? { power: r.miner.power, bonus: r.miner.bonus, level: r.miner.level, filename: r.miner.filename ?? '' } : undefined,
+    }
+  })
 }
 
 /** the reward's name, without repeats: "Battery", "Speed Up Item", "Bonus power", "1,000 Common Wires" */
@@ -256,7 +279,7 @@ function RewardPic({ r }: { r: EventReward }) {
         ? <img src={src} alt="" loading="lazy" className="max-h-10 max-w-[72px] object-contain" style={{ imageRendering: pixel ? 'pixelated' : undefined }}
             onError={e => { e.currentTarget.style.display = 'none' }} />
         : r.box ? <Package className="h-7 w-7 text-amber-300" /> : <Gift className="h-7 w-7 text-amber-300" />}
-      {r.miner && <span className="absolute left-0 top-0"><RarityIcon rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} size={11} /></span>}
+      {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
     </span>
   )
 }

@@ -605,7 +605,7 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
             </button>
             {showFilters && (
               <div className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-3rem))] rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl space-y-4">
-                <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
+                <div className="flex flex-wrap items-start gap-x-10 gap-y-4 pr-6">
                   <div className="flex flex-col gap-1.5">
                     <span className={label}>Generation</span>
                     <div className="flex h-7 items-center gap-3.5 whitespace-nowrap">
@@ -631,7 +631,13 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
                     ))}
                   </div>
                 </div>
-                {anyFilter && <button type="button" onClick={clearFilters} className="text-xs text-purple-300 hover:text-purple-200">Clear filters</button>}
+                {/* clear all: an eraser in the top-right corner, only while some filter is on */}
+                {anyFilter && (
+                  <button type="button" onClick={clearFilters} title="Clear all filters" aria-label="Clear all filters"
+                    className="absolute right-2 top-2 p-1.5 text-slate-400 transition hover:text-red-300">
+                    <Eraser className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1687,7 +1693,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
               <section key={section.id} className="border-t border-slate-700/70 first:border-t-0">
                 <button type="button" onClick={() => setFolded(v => toggled(v, section.id))} aria-expanded={open}
                   className="flex w-full items-center justify-between px-3 py-2.5 text-left hover:bg-white/[0.03]">
-                  <span className="font-display text-sm font-bold uppercase tracking-wider text-purple-200">{section.title}</span>
+                  <span className="font-display text-base font-bold uppercase tracking-wider text-purple-200">{section.title}</span>
                   <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
                 </button>
                 {open && (
@@ -1697,8 +1703,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                       return (
                         <div key={ri} className="px-3 py-1.5">
                           {/* a map's name, above the first of its rows that's shown */}
-                          {row.group && row.group !== rows[ri - 1]?.group && <p className="mb-1 mt-2 font-display text-[13px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
-                          <p className="mb-1 text-[11px] font-semibold text-slate-400">{row.label}</p>
+                          {row.group && row.group !== rows[ri - 1]?.group && <p className="mb-1 mt-2 font-display text-[15px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
+                          <p className="mb-1 text-[13px] font-semibold text-slate-300">{row.label}</p>
                           <div className="grid gap-3 text-sm text-slate-100" style={cols}>
                             {data.map((d, i) => {
                               const isBest = best != null && row.key(d) === best
@@ -1715,11 +1721,6 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             )
           })}
         </div>
-      )}
-      {selected.length > 1 && (
-        <p className="mt-3 text-[11px] text-slate-500">
-          Green marks the best value in a row. The setup picks are shared with each hamster's page and Expeditions.
-        </p>
       )}
 
       {/* the picker: the Hamsters list with its search, sort and filters (kept, so they stay as you left them) */}

@@ -31,3 +31,15 @@ export function RarityIcon({ rarity, size = 16, className }: { rarity: string; s
       style={{ height: size, width: Math.round(size * 33 / 24), imageRendering: 'pixelated' }} />
   )
 }
+
+/**
+ * The rarity badge on a miner picture: always on the miner's top-left corner, the same way everywhere on the
+ * site. Put it inside the picture's wrapper (which needs `relative`).
+ */
+export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: number }) {
+  return (
+    <span className="pointer-events-none absolute -left-1 -top-1 z-10 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]">
+      <RarityIcon rarity={rarity} size={size} />
+    </span>
+  )
+}

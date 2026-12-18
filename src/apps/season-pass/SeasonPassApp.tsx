@@ -6,7 +6,7 @@ import { serverNow } from '../../lib/serverTime'
 import { formatHashrate, RC } from '../../lib/utils'
 import { rcImg, rcImgOpt } from '../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../constants'
-import { RarityIcon } from '../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import { levelTotals } from '../events/details/RewardTotals'
 import type { EventReward } from '../../lib/rcEvents'
 import {
@@ -18,6 +18,9 @@ import {
 import { APP_ICON_URL } from '../../desktop/assets'
 import sellableIcon from '../../assets/icons/sellable.svg'
 import unsellableIcon from '../../assets/icons/unsellable.svg'
+
+/** the banner opens the Season Pass page on RollerCoin */
+const SEASON_PASS_URL = 'https://rollercoin.com/game/season/season-pass'
 
 function SellIcon({ sellable, size = 15 }: { sellable: boolean; size?: number }) {
   const label = sellable ? 'Sellable' : 'Not sellable'
@@ -175,7 +178,7 @@ function RewardPic({ r }: { r: SeasonReward }) {
         <img src={src} alt="" loading="lazy" className="max-h-12 max-w-14 object-contain" style={{ imageRendering: pixel ? 'pixelated' : undefined }}
           onError={e => { e.currentTarget.style.display = 'none' }} />
       ) : r.box ? <Package className="h-6 w-6 text-amber-300" /> : <Gift className="h-6 w-6 text-amber-300" />}
-      {r.miner && <span className="absolute -left-1 -top-1"><RarityIcon rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} size={11} /></span>}
+      {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
     </span>
   )
 }
@@ -322,17 +325,19 @@ export default function SeasonPassApp() {
     <div className="h-full overflow-y-auto p-4 space-y-4 text-slate-200">
       {/* banner with the dates and time left on top (like the events); no description */}
       {banner ? (
-        <div className="relative overflow-hidden rounded-xl border border-slate-800">
+        <a href={SEASON_PASS_URL} target="_blank" rel="noopener noreferrer" title="Open the Season Pass on RollerCoin"
+          className="relative block overflow-hidden rounded-xl border border-slate-800 transition hover:border-slate-600 hover:brightness-110">
           {/* at least 120px tall: in a narrow window the picture is cropped from its middle instead of shrinking */}
           <img src={banner} alt={season.name} className="block h-auto min-h-[120px] w-full max-h-56 object-cover object-center" />
           <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">{when}</div>
-        </div>
+        </a>
       ) : (
-        <div className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-slate-800 bg-tint-1d1730 px-4 py-3">
+        <a href={SEASON_PASS_URL} target="_blank" rel="noopener noreferrer" title="Open the Season Pass on RollerCoin"
+          className="flex flex-wrap items-center justify-center gap-3 rounded-xl border border-slate-800 bg-tint-1d1730 px-4 py-3 transition hover:border-slate-600">
           <Ticket className="h-5 w-5 text-fuchsia-400" />
           <h2 className="font-display text-lg font-bold text-white">{season.name}</h2>
           {when}
-        </div>
+        </a>
       )}
 
       {/* Daily Bonus XP */}

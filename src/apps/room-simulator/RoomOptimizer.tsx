@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { InfoTip } from '../../components/InfoTip'
-import { RarityIcon } from '../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
   Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, Package, MousePointerClick, Zap, User, Eraser, Pencil, Check, Search, Image as ImageIcon,
@@ -166,7 +166,7 @@ function RoomMiner({ m, isNew, bpCounted, imageUrls, selected, onClick }: {
       )}
     >
       <MinerPicture urls={imageUrls} name={m.name} />
-      {rarity && <RarityIcon rarity={rarity} size={12} className="absolute top-0 left-0 drop-shadow" />}
+      {rarity && <RarityCorner rarity={rarity} />}
       {isNew && <span className="absolute top-0 right-0 px-1 rounded-[3px] bg-purple-500 text-[7px] font-bold uppercase leading-[11px] text-white">new</span>}
     </button>
   )

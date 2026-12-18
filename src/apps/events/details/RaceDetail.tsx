@@ -2,7 +2,7 @@ import { Clock, Trophy, Gift, ExternalLink } from 'lucide-react'
 import racePoints from '../../../assets/icons/race_points.png'
 import { formatHashrate } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
-import { RarityIcon } from '../../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../../components/RarityIcon'
 import { raceTaskTitle, raceTaskPoints, type RaceEvent, type RacePlace, type RaceReward, type RaceTask } from '../../../lib/rcRace'
 import type { DetailProps } from '../eventTypes'
 
@@ -33,7 +33,7 @@ function RewardTile({ r }: { r: RaceReward }) {
         <span className="relative inline-block">
           <img src={src} alt="" loading="lazy" className={`${r.miner ? 'h-10' : 'h-8'} max-w-[110px] object-contain`} style={{ imageRendering: r.miner ? 'pixelated' : undefined }}
             onError={e => { e.currentTarget.style.display = 'none' }} />
-          {r.miner && <span className="absolute -left-1 top-0"><RarityIcon rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} size={10} /></span>}
+          {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
         </span>
       ) : <Gift className="h-7 w-7 text-amber-300" />}
       <p className="text-[11px] font-semibold text-white leading-tight">{r.label}</p>
