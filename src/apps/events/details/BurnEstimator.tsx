@@ -1,0 +1,301 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpDown, ChevronDown, ClipboardPaste, Flame, Search, X } from 'lucide-react'
+import { useElementWidth } from '../../../hooks/useElementWidth'
+import { RC, formatHashrate } from '../../../lib/utils'
+import { rcImg } from '../../../lib/rcImage'
+import { NumberStepper } from '../../../components/NumberStepper'
+import { RarityCorner } from '../../../components/RarityIcon'
+import { useMiners } from '../../../hooks/useMiners'
+import { parseInventoryText, parseHashrate, parseRoomJson, matchToRoom, type OwnedMiner } from '../../room-simulator/optimizer'
+import { UsernameFetch } from '../../../components/UsernameFetch'
+import { InfoTip } from '../../../components/InfoTip'
+import { Pager } from '../../../components/Pager'
+import { objectIdTime } from '../../../lib/addedOrder'
+
+/**
+ * Burning event points: 500 per 1 Ph/s of the miner's power (its bonus doesn't count).
+ * Checked against RollerCoin's burn page: 13.5 Eh/s → 6,750,000, 1.65 Eh/s → 825,000.
+ */
+export const POINTS_PER_PH = 500
+export const burnPoints = (powerGh: number) => Math.round(powerGh / 1e6 * POINTS_PER_PH)
+
+const LS_PASTE = 'rollertoolkit_burn_paste'
+const LS_BURN = 'rollertoolkit_burn_counts'
+const LS_SORT = 'rollertoolkit_burn_sort'
+const LS_ROOM = 'rollertoolkit_burn_room'
+const LS_USE_ROOM = 'rollertoolkit_burn_use_room'
+/** the inventory pasted in the Room Simulator (reused when there's no paste here) */
+const LS_ROOM_INV = 'rollertoolkit_optimizer_inventory'
+const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
+const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
+
+const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal'] as const
+const normName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+type SortId = 'points-desc' | 'points-asc' | 'power-desc' | 'power-asc' | 'bonus-desc' | 'bonus-asc'
+const SORTS: { id: SortId; label: string }[] = [
+  { id: 'points-desc', label: 'Points: High – Low' }, { id: 'points-asc', label: 'Points: Low – High' },
+  { id: 'power-desc', label: 'Power: High – Low' }, { id: 'power-asc', label: 'Power: Low – High' },
+  { id: 'bonus-desc', label: 'Bonus: High – Low' }, { id: 'bonus-asc', label: 'Bonus: Low – High' },
+]
+/** the cards: at least this wide, this far apart, and three full rows a page */
+const CARD_MIN = 170, CARD_GAP = 10, ROWS = 3
+
+interface Group { key: string; name: string; power: number; bonus: number; count: number; inRoom: number; imageId?: string; rarity?: string; isNew: boolean }
+
+/**
+ * The burn page itself, copied as text: each miner is "points / name / power+bonus" ("6750000", "Welcome Can",
+ * "13.500 Eh/s+52%"), one block per copy. Anything else goes to the inventory reader (page text or JSON).
+ */
+function parseBurnPage(text: string): OwnedMiner[] | null {
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const miners: OwnedMiner[] = []
+  for (let i = 1; i < lines.length; i++) {
+    const m = lines[i].match(/^([\d.,]+\s*[gtpez]h\/s)\s*\|?\s*\+?\s*([\d.]+)%?$/i)
+    if (!m) continue
+    const name = lines[i - 1]
+    if (!/[a-z]/i.test(name) || /^\d[\d,.]*$/.test(name)) continue
+    const power = parseHashrate(m[1])
+    if (!power) continue
+    miners.push({ uid: `b${i}`, key: `${name.toLowerCase()}:${Math.round(power)}`, name, cells: 2, power, bonus: Number(m[2]) || 0, level: null, source: 'inventory' })
+  }
+  return miners.length ? miners : null
+}
+
+function readMiners(text: string): { miners: OwnedMiner[]; error: string | null } {
+  if (!text.trim()) return { miners: [], error: null }
+  const fromBurn = /^\s*[[{]/.test(text) ? null : parseBurnPage(text)
+  if (fromBurn) return { miners: fromBurn, error: null }
+  try {
+    const r = parseInventoryText(text, [], [], 'miners')
+    return { miners: r.miners, error: r.miners.length ? null : 'No miners found in this paste.' }
+  } catch (e) {
+    return { miners: [], error: e instanceof Error ? e.message : 'Could not read this paste.' }
+  }
+}
+
+/** points as RollerCoin writes them: 6,750,000 */
+const num = (x: number) => Math.round(x).toLocaleString('en-US')
+
+/** the event's coin (ECOIN): what the burn page shows each miner's points in */
+const ecoin = RC.currencyIcon('ecoin')
+export const CoinIcon = ({ cls }: { cls: string }) => <img src={ecoin} alt="" className={`${cls} object-contain`} />
+
+export default function BurnEstimator({ start, icon, onPoints }: {
+  /** the event's own burning icon (its reward icon), shown by the title */
+  icon?: string | null
+  /** when the event started: miners released after it give no points */
+  start: string | null
+  /** the points of the miners picked to burn (the levels track shows what they reach) */
+  onPoints?: (points: number) => void
+}) {
+  const [paste, setPaste] = useState(() => load(LS_PASTE))
+  const roomInv = load(LS_ROOM_INV)
+  const source = paste.trim() ? paste : roomInv
+  const { miners: invMiners, error } = useMemo(() => readMiners(source), [source])
+  const { miners: db } = useMiners()
+
+  // the room, fetched by username (its miners can be burned too, once taken out)
+  const [roomText, setRoomText] = useState(() => load(LS_ROOM))
+  const [useRoom, setUseRoom] = useState(() => load(LS_USE_ROOM) !== '0')
+  const roomMiners = useMemo(() => { try { return roomText ? parseRoomJson(roomText).miners : [] } catch { return [] } }, [roomText])
+  const miners = useMemo(() => useRoom && roomMiners.length ? [...roomMiners, ...matchToRoom(roomMiners, invMiners)] : invMiners, [useRoom, roomMiners, invMiners])
+  const startTime = start ? Date.parse(start) : NaN
+
+  // one card per miner model and power, the most points first; picture and rarity from the miner database
+  const groups = useMemo(() => {
+    const byName = new Map(db.map(m => [normName(m.name), m]))
+    const map = new Map<string, Group>()
+    for (const m of miners) {
+      const key = `${m.name.toLowerCase()}:${Math.round(m.power)}`
+      const g = map.get(key)
+      if (g) { g.count++; if (m.source === 'room') g.inRoom++; continue }
+      const found = byName.get(normName(m.name))
+      // the rarity whose power is nearest (the pages round power to 3 digits)
+      const rarity = found ? RARITIES.map(r => ({ r, p: found[r]?.power })).filter(x => x.p)
+        .sort((a, b) => Math.abs(a.p! - m.power) - Math.abs(b.p! - m.power))[0] : undefined
+      const close = rarity && Math.abs(rarity.p! - m.power) <= m.power * 0.01
+      // released during the event (its market listing was made after the start): no points
+      const firstListed = found ? Math.min(...RARITIES.map(r => objectIdTime(found[r]?.market_id ?? '') ?? Infinity)) : Infinity
+      const isNew = Number.isFinite(startTime) && Number.isFinite(firstListed) && firstListed >= startTime
+      map.set(key, { key, name: m.name, power: m.power, bonus: m.bonus, count: 1, inRoom: m.source === 'room' ? 1 : 0, imageId: m.imageId ?? found?.id, rarity: close ? rarity.r : undefined, isNew })
+    }
+    return [...map.values()].sort((a, b) => b.power - a.power || a.name.localeCompare(b.name))
+  }, [miners, db, startTime])
+  const pointsOf = (g: Group) => g.isNew ? 0 : burnPoints(g.power)
+
+  // how many of each to burn (all of them unless changed), kept for next time
+  const [burn, setBurn] = useState<Record<string, number>>(() => { try { return JSON.parse(load(LS_BURN) || '{}') } catch { return {} } })
+  useEffect(() => save(LS_BURN, JSON.stringify(burn)), [burn])
+  const burning = (g: Group) => Math.min(g.count, burn[g.key] ?? g.count)
+
+  const all = groups.reduce((sum, g) => sum + pointsOf(g) * g.count, 0)
+  const picked = groups.reduce((sum, g) => sum + pointsOf(g) * burning(g), 0)
+  const pickedCount = groups.reduce((sum, g) => sum + burning(g), 0)
+  useEffect(() => { onPoints?.(picked) }, [picked]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setPasteSaved = (v: string) => { setPaste(v); save(LS_PASTE, v) }
+
+  // where the miners come from: a dropdown over the page (room by username or pasted, and the inventory)
+  const [sourceOpen, setSourceOpen] = useState(() => !load(LS_PASTE) && !load(LS_ROOM) && !load(LS_ROOM_INV))
+  const sourceRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!sourceOpen) return
+    const close = (e: MouseEvent) => { if (!sourceRef.current?.contains(e.target as Node)) setSourceOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSourceOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [sourceOpen])
+  const setRoom = (t: string) => { setRoomText(t); save(LS_ROOM, t); if (t) { setUseRoom(true); save(LS_USE_ROOM, '1') } }
+  const labelCls = 'mb-1.5 flex items-center gap-1 text-sm font-semibold text-slate-300'
+  const pasteCls = 'w-full h-[42px] min-h-[42px] bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
+
+  // the list: sorted, searched, and only the first rows until "Show all"
+  const [sort, setSortRaw] = useState<SortId>(() => (SORTS.some(x => x.id === load(LS_SORT)) ? load(LS_SORT) : 'points-desc') as SortId)
+  const setSort = (v: SortId) => { setSortRaw(v); save(LS_SORT, v) }
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const listed = useMemo(() => {
+    const [by, dir] = sort.split('-') as ['points' | 'power' | 'bonus', 'asc' | 'desc']
+    const k = dir === 'asc' ? 1 : -1
+    const q = query.trim().toLowerCase()
+    return groups.filter(g => !q || g.name.toLowerCase().includes(q))
+      .sort((a, b) => (by === 'bonus' ? (a.bonus - b.bonus) || (a.power - b.power) : a.power - b.power) * k || a.name.localeCompare(b.name))
+  }, [groups, sort, query])
+  // as many cards a row as fit, three rows a page (so the last row of a full page is never half empty)
+  const [gridRef, gridW] = useElementWidth<HTMLDivElement>()
+  const cols = Math.max(1, Math.floor((gridW + CARD_GAP) / (CARD_MIN + CARD_GAP)))
+  const PER_PAGE = cols * ROWS
+  const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
+  const pg = Math.min(page, pages)
+  const shown = listed.slice((pg - 1) * PER_PAGE, pg * PER_PAGE)
+
+  return (
+    <div className="space-y-4 rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
+      {/* the title, and the total: the number that matters most */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
+            {icon ? <img src={rcImg(icon)} alt="" className="h-6 w-6 object-contain" style={{ imageRendering: 'pixelated' }} /> : <Flame className="h-5 w-5 text-orange-300" />}Estimate your points
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-400">{POINTS_PER_PH} points per 1 Ph/s of miner power (the bonus doesn't count). Miners released during the event give none.</p>
+        </div>
+        <div className="text-right">
+          <p className="flex items-center justify-end gap-2 font-display text-3xl font-bold leading-none tabular-nums text-white"><CoinIcon cls="h-7 w-7" />{num(picked)}</p>
+          <p className="mt-1 text-xs tabular-nums text-slate-400">
+            {groups.length ? <>Burning {pickedCount} of {miners.length} miners{picked !== all ? <> · all: {num(all)}</> : null}</> : 'Add your miners'}
+          </p>
+        </div>
+      </div>
+
+      {/* the miners: where they come from (a dropdown), search, sort, burn all / none, on one line */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[110px] flex-1 basis-[110px] max-w-[16rem]">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input value={query} onChange={e => { setQuery(e.target.value); setPage(1) }} placeholder="Search miners…"
+            className="h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
+          {query && <button type="button" onClick={() => { setQuery(''); setPage(1) }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Clear search"><X className="h-4 w-4" /></button>}
+        </div>
+        <label className="relative flex items-center">
+          <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
+          <select value={sort} onChange={e => { setSort(e.target.value as SortId); setPage(1) }} title="Sort"
+            className="h-10 w-[180px] rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none">
+            {SORTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+          </select>
+        </label>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div ref={sourceRef} className="relative">
+          <button type="button" onClick={() => setSourceOpen(o => !o)} aria-expanded={sourceOpen}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm transition ${sourceOpen ? 'border-purple-500 bg-purple-500/15 text-white' : 'border-slate-700 bg-tint-0f0b17 text-slate-300 hover:text-white'}`}>
+            <ClipboardPaste className="h-4 w-4" />Room &amp; inventory<ChevronDown className={`h-4 w-4 transition ${sourceOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {sourceOpen && (
+            <div className="absolute right-0 top-full z-30 mt-2 w-[min(400px,calc(100vw-2rem))] space-y-3 rounded-xl border border-slate-700 bg-tint-1d1730 p-3 shadow-2xl shadow-black/60">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-bold text-white">Room &amp; inventory</p>
+                <button type="button" onClick={() => setSourceOpen(false)} aria-label="Close" className="rounded-md p-1 text-slate-400 hover:bg-white/5 hover:text-white"><X className="h-4 w-4" /></button>
+              </div>
+              <div>
+                <p className={labelCls}>Room <span className="font-normal text-slate-500">(username)</span></p>
+                <UsernameFetch onLoaded={d => setRoom(JSON.stringify(d.room))} />
+              </div>
+              {roomMiners.length > 0 && (
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input type="checkbox" checked={useRoom} onChange={e => { setUseRoom(e.target.checked); save(LS_USE_ROOM, e.target.checked ? '1' : '0') }} className="accent-purple-500" />
+                  Include the {roomMiners.length} miners in my room
+                </label>
+              )}
+              <div>
+                <p className={labelCls}>
+                  Inventory
+                  <InfoTip title="How to copy your inventory" align="right">
+                    <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b> (or the burn page), select all the cards (Ctrl+A) and paste them.</li>
+                    <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
+                  </InfoTip>
+                </p>
+                <textarea value={paste} onChange={e => setPasteSaved(e.target.value)} placeholder="Paste your inventory miners" spellCheck={false} rows={1} className={pasteCls} />
+                {!paste.trim() && roomInv && <p className="mt-1 text-[11px] text-slate-500">Using the inventory you pasted in the Room Simulator.</p>}
+              </div>
+              {error && <p className="text-xs text-red-300">{error}</p>}
+            </div>
+          )}
+        </div>
+        {/* lit up when every miner (or none) is set to burn */}
+        <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+          <button type="button" onClick={() => setBurn({})} aria-pressed={groups.length > 0 && pickedCount === miners.length}
+            className={`whitespace-nowrap px-2.5 py-2.5 transition ${groups.length > 0 && pickedCount === miners.length ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>Burn all</button>
+          <button type="button" onClick={() => setBurn(Object.fromEntries(groups.map(g => [g.key, 0])))} aria-pressed={groups.length > 0 && pickedCount === 0}
+            className={`whitespace-nowrap px-2.5 py-2.5 transition ${groups.length > 0 && pickedCount === 0 ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>Burn none</button>
+        </div>
+        </div>
+      </div>
+
+      <div ref={gridRef}>
+      {groups.length > 0 ? (
+        <div className="space-y-3">
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: CARD_GAP }}>
+            {shown.map(g => {
+              const each = pointsOf(g)
+              const n = burning(g)
+              return (
+                <div key={g.key} className={`flex flex-col items-center overflow-hidden rounded-lg border bg-tint-2b2541 pb-2.5 text-center transition ${n ? 'border-purple-400/50' : 'border-slate-700 opacity-50'}`}>
+                  {/* its points in the top-left corner, how many you have in the top-right one (flush with the edges) */}
+                  <span className="mb-1.5 flex w-full items-start justify-between gap-1">
+                    <span className={`inline-flex items-center gap-1 rounded-br-lg px-2 py-1 text-[13px] font-bold tabular-nums ${g.isNew ? 'bg-red-500/25 text-red-200' : 'bg-slate-700/80 text-amber-200'}`} title={g.isNew ? 'Released during this event: no points' : 'Points each'}>
+                      <CoinIcon cls="h-4 w-4" />{g.isNew ? 'New · 0' : num(each)}
+                    </span>
+                    {g.count > 1 && <span className="rounded-bl-lg bg-black/35 px-2 py-1 text-[13px] font-bold tabular-nums text-slate-100" title={`You have ${g.count}`}>×{g.count}</span>}
+                  </span>
+                  <span className="grid h-14 w-full place-items-center px-2">
+                    {g.imageId
+                      ? <span className="relative inline-block">
+                          <img src={RC.minerImage(g.imageId)} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />
+                          {g.rarity && <RarityCorner rarity={g.rarity} />}
+                        </span>
+                      : <Flame className="h-7 w-7 text-slate-600" />}
+                  </span>
+                  <p className="mt-1.5 w-full truncate px-2 text-sm font-semibold text-white" title={g.name}>{g.name}</p>
+                  <p className="text-xs tabular-nums text-slate-400">{formatHashrate(g.power)}{g.bonus ? <> | <span className="text-cyan-300">+{g.bonus}%</span></> : null}</p>
+                  {g.inRoom > 0 && <p className="text-[11px] text-sky-300">{g.inRoom} in room</p>}
+                  <span className="mt-2"><NumberStepper value={n} min={0} max={g.count} size="md" label="Burn" onChange={v => setBurn(b => ({ ...b, [g.key]: v }))} /></span>
+                </div>
+              )
+            })}
+          </div>
+          {!listed.length && <p className="text-xs text-slate-400">No miner matches "{query}".</p>}
+          {pages > 1 && (
+            <div className="space-y-1">
+              <Pager first={pg} last={pg} pages={pages} onPage={setPage} />
+              <p className="text-center text-[11px] tabular-nums text-slate-500">{(pg - 1) * PER_PAGE + 1}–{Math.min(pg * PER_PAGE, listed.length)} of {listed.length}</p>
+            </div>
+          )}
+        </div>
+      ) : (
+        <button type="button" onClick={() => setSourceOpen(true)} className="w-full rounded-lg border border-dashed border-slate-700 py-8 text-sm text-slate-400 hover:border-purple-400/60 hover:text-white">
+          Add your room and inventory to see what your miners are worth
+        </button>
+      )}
+      </div>
+    </div>
+  )
+}

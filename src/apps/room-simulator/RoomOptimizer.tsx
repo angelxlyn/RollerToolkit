@@ -1237,10 +1237,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             <p className={labelCls}>
               Inventory miners
               <InfoTip title="How to copy your inventory">
-                <li>Inventories aren't public, so paste yours here.</li>
                 <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b>, select all the cards (Ctrl+A) and paste them.</li>
                 <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-                <li>Only copy the <b>Response</b>. Never share the request headers: they contain your login token.</li>
               </InfoTip>
             </p>
             <textarea

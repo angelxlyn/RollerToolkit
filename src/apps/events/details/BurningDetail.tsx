@@ -5,6 +5,7 @@ import { RarityCorner } from '../../../components/RarityIcon'
 import type { EventReward } from '../../../lib/rcEvents'
 import type { BurningData } from '../../../lib/rcBurning'
 import type { DetailProps } from '../eventTypes'
+import BurnEstimator from './BurnEstimator'
 
 const duration = (ms: number) => ms >= 3600000 ? `${ms / 3600000}h` : ms >= 60000 ? `${Math.round(ms / 60000)}m` : `${Math.round(ms / 1000)}s`
 /** RLT comes in millionths (1,000,000 = 1 RLT); other currencies as they are */
@@ -76,6 +77,7 @@ export default function BurningDetail({ event }: DetailProps) {
         </div>
       )}
 
+      <BurnEstimator start={data.start} icon={icon} />
     </div>
   )
 }
