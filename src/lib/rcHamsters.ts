@@ -496,7 +496,8 @@ export function surviveChance(statSum: number, difficulty: number, extras: Recor
   const sure = ult?.code === 'sure_win'
   const boosted = ult && /boost/i.test(ult.code) ? Math.max(statSum, STAT_MAX * 3) : statSum   // Boost Mode: every stat at its max (150)
   const basic = basicChance(boosted)
-  const diff = difficultyInfluence(difficulty)
+  // Local Expert: any difficulty above 5 counts as 5 (keeps the bonus of easy maps, no penalty on hard ones)
+  const diff = difficultyInfluence(extras.local_expert ? Math.min(difficulty, 5) : difficulty)
   const ability = (extras.survive_percent ?? 0) - (extras.negative_survive_percent ?? 0)
   const total = sure ? 100 : Math.max(0, Math.min(100, basic + diff + ability + setBonus))
   return { basic, difficulty: diff, ability, set: setBonus, total, sure }
@@ -516,6 +517,8 @@ export function setStatus(set: PetSet, ownedHamsters: Set<string>) {
   return { have, level: lvl?.level ?? 0, bonuses: lvl?.bonuses ?? [] }
 }
 
+/** what Local Expert does (RollerCoin's blog) */
+export const LOCAL_EXPERT_DOES = 'Difficulty above 5 counts as 5 (no survive penalty on hard maps)'
 /** Readable names for bonus codes */
 export const BONUS_LABEL: Record<string, string> = {
   survive_percent: 'Survive chance', negative_survive_percent: 'Survive chance', speed_percent: 'Expedition time', negative_speed_percent: 'Expedition time',
@@ -523,18 +526,18 @@ export const BONUS_LABEL: Record<string, string> = {
   cooldown_percent: 'Relax time', negative_cooldown_percent: 'Relax time', games_boost_percent: 'Games boost', negative_games_boost_percent: 'Games boost',
   buyback_discount: 'Buyback discount', negative_buyback_discount: 'Buyback discount', base_xp_share_percent: 'XP share', rapid_lvl_up: 'Rapid level up',
   overtime_duty_percent: 'Overtime duty', remote_bonus: 'Remote bonus', remote_power: 'Remote power', rlt_chest: 'RLT chest',
-  season_xp_chest: 'Season XP chest', keep_it_going: 'Keep it going', rest_speed_up_chest: 'Rest speed-up chest', rest_relay: 'Rest relay', set_influencer: 'Set influencer',
-  lucky_haul: 'Lucky Haul', charge_relay: 'Charge relay', rlt_walk: 'RLT walk', speed_up_walk: 'Speed-up walk', local_expert: 'Local expert',
+  season_xp_chest: 'Season XP chest', keep_it_going: 'Keep it going', rest_speed_up_chest: 'Rest speed up chest', rest_relay: 'Rest relay', set_influencer: 'Set influencer',
+  lucky_haul: 'Lucky Haul', charge_relay: 'Charge relay', rlt_walk: 'RLT walk', speed_up_walk: 'Speed up walk', local_expert: 'Local expert',
 }
 /**
  * Abilities that give an amount per hour (RollerCoin's "5 mins/hour", "0.15 RLT/h", "0.5 Speed Up/h"):
  * the relays are saved in seconds (300 = 5 min), the walks as the amount itself
  */
 export const PER_HOUR: Record<string, (v: number) => string> = {
-  rest_relay: v => `${+(v / 60).toFixed(1)} min/hour`,
-  charge_relay: v => `${+(v / 60).toFixed(1)} min/hour`,
+  rest_relay: v => `${+(v / 60).toFixed(1)} min/h`,
+  charge_relay: v => `${+(v / 60).toFixed(1)} min/h`,
   rlt_walk: v => `${+v.toFixed(4)} RLT/h`,
-  speed_up_walk: v => `${+v.toFixed(2)} speed-up/h`,
+  speed_up_walk: v => `${+v.toFixed(2)} Speed Up/h`,
 }
 /** Lucky Haul: its value is the extra loot in % (400 = loot ×5), with a % chance */
 export const luckyMultiplier = (value: number) => +(1 + Math.abs(value) / 100).toFixed(2)
@@ -550,8 +553,9 @@ export function bonusSign(code: string): 1 | -1 {
 /** how a bonus reads: "+10%", "−25%" (time/relax bonuses shorten), flat ones without % */
 export function bonusText(code: string, value: number, probability?: number): string {
   const base = code.replace(/^negative_/, '')
-  if (base === 'lucky_haul') return `Lucky Haul ${probability ?? 100}% chance: loot ×${luckyMultiplier(value)}`
+  if (base === 'lucky_haul') return `Lucky Haul ${probability ?? 100}% Chance: Loot ×${luckyMultiplier(value)}`
   if (PER_HOUR[base]) return `${BONUS_LABEL[base] ?? base} ${PER_HOUR[base](Math.abs(value))}`
+  if (base === 'local_expert') return `Local Expert: ${LOCAL_EXPERT_DOES}`
   const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
   // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
   return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ')} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
@@ -582,12 +586,12 @@ export function fixedExtras(s: Hamster): Record<string, number> {
   return Object.fromEntries(Object.entries(s.extras).filter(([code]) => !fromBuilds.has(code)))
 }
 
-export function surviveMods(s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}): { fixed: number } {
+export function surviveMods(s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}): { fixed: number; localExpert: boolean } {
   const selected = builderEffectsAtLevel(s, level, choices)
   const extras = fixedExtras(s)
   const fixed = (extras.survive_percent ?? 0) + (selected.survive_percent ?? 0)
     - (extras.negative_survive_percent ?? 0) - (selected.negative_survive_percent ?? 0)
-  return { fixed }
+  return { fixed, localExpert: !!(extras.local_expert || selected.local_expert) }
 }
 /** expedition time % that's always on (builder hamsters' time comes from their chosen build) */
 export const speedOf = (s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}) => {

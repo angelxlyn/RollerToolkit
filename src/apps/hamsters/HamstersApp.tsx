@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { NumberStepper } from '../../components/NumberStepper'
 import { hamsterIconUrl } from '../../lib/hamsterIcons'
@@ -165,7 +165,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
       choices: value.choices ?? {}, ult: value.ult ?? false, ...(value.setHave != null ? { setHave: value.setHave } : {}),
     }]))
   })
-  // survive chance ranks hamsters the same on every expedition (difficulty shifts everyone equally)
+  // survive chance ranks hamsters almost the same on every expedition (difficulty shifts everyone equally, except Local Expert)
   const [sortBy, setSortBy] = useState<'chance' | 'newest' | 'oldest'>('chance')
   const [search, setSearch] = useState('')
   // a sideways scrollbar only when the table is really wider than the window (not for a pixel or two of borders)
@@ -228,7 +228,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
     const t = toggles[r.key] ?? { choices: {}, ult: false }
     const mods = surviveMods(r.sp, r.level, t.choices)
     const ult = t.ult ? survivalUltimate(r.sp) : null
-    return surviveChance(r.sum, e.difficulty, { survive_percent: mods.fixed }, setBonus(r, 'survive_percent'), ult)
+    return surviveChance(r.sum, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setBonus(r, 'survive_percent'), ult)
   }
   const avg = (r: Row) => { const xs = exps.map(e => chanceFor(r, e)?.total ?? -1); return xs.reduce((a, b) => a + b, 0) / (xs.length || 1) }
   const query = search.trim().toLowerCase()
@@ -482,9 +482,58 @@ function abilityCodes(s: Hamster): string[] {
 }
 /** what an ultimate does, in a few words */
 const ULT_DOES: Record<string, string> = {
-  boost_mode: 'all stats become 150 for the trip',
-  sure_win: 'the expedition always succeeds',
-  ultimate_rest_skipper: 'skips the rest time of other hamsters (effect = how many)',
+  boost_mode: 'All stats become 150',
+  sure_win: 'The expedition always succeeds',
+  rest_relay: 'Cuts the rest time of all hamsters',
+}
+/** Title Case, leaving small words like "of" and "the" lowercase (but not the first word): "Skips the Rest of 3 Hamsters" */
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with'])
+const titleCase = (text: string) => text.replace(/[A-Za-z][\w']*/g, (word, at: number) =>
+  at > 0 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word[0].toUpperCase() + word.slice(1))
+/** what an ultimate's effect number means, in RollerCoin's own words where there are some */
+function ultEffect(u: { code: string; effect?: number; targetCount?: number }): string | null {
+  // Rest Relay (Overcharged Ultimate): saved in seconds like the passive one (600 = 10 min/h)
+  if (u.code === 'rest_relay') return u.effect ? PER_HOUR.rest_relay(u.effect) : null
+  const text = ultEffectText(u)
+  return text ? titleCase(text) : null
+}
+function ultEffectText(u: { code: string; effect?: number; targetCount?: number }): string | null {
+  const e = u.effect ?? 0
+  switch (u.code) {
+    case 'ultimate_remote_bonus': return `(Stats Sum) × ${e}%`
+    case 'ultimate_remote_power': return `Miners Power × ${e}`
+    case 'ultimate_rest_skipper': return `Skips the rest of ${e} hamster${e === 1 ? '' : 's'}`
+    // RollerCoin's blog: "3 rewards ×3" (the next 3 chests give 3 times their reward)
+    case 'chests_multiplier': return u.targetCount ? `${u.targetCount} Rewards ×${e}` : `Rewards ×${e}`
+    // the blog: doubles the next expedition's rewards (XP too), makes it 1.5x as long, and skips the rest after it
+    case 'high_risk_high_reward': return `Rewards ×${e}${u.targetCount ? ` · Expedition Time ×${u.targetCount}` : ''} · Skips Rest`
+    case 'loot_percent': return `+${e}%`   // its name already says Extra Loot
+    case 'sure_win': case 'boost_mode': case 'loot_conversion': return null
+    default: return e > 1 ? `×${e}` : null
+  }
+}
+/** the charge an ultimate needs: the charging points icon and the number */
+function Charge({ energy, size = 14 }: { energy: number; size?: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 tabular-nums" title={`${energy} charging points`}>
+      <HamIcon name="charging_points" size={size} />{energy}
+    </span>
+  )
+}
+const TIER = ['I', 'II', 'III', 'IV', 'V']
+/** a hamster's ultimates, one entry per ability with its tiers (RollerCoin's Tier I / II / III) */
+function groupUltimates<T extends { code: string }>(ultimates: T[]): { code: string; tiers: T[] }[] {
+  const groups: { code: string; tiers: T[] }[] = []
+  for (const u of ultimates) {
+    const group = groups.find(g => g.code === u.code)
+    if (group) group.tiers.push(u); else groups.push({ code: u.code, tiers: [u] })
+  }
+  return groups
+}
+const ultName = (code: string) => (ULT_LABEL[code] ?? abilityName(code)).replace(/\s*\(.*\)$/, '')
+const ultDoes = (code: string) => {
+  const text = ULT_DOES[code] ?? (ULT_LABEL[code] ?? '').match(/\((.*)\)$/)?.[1]
+  return text ? titleCase(text) : null
 }
 /** an ability's name with each word capitalised ("Remote Power", "Rest Speed-Up Chest", "Extra XP") */
 const abilityName = (code: string) => {
@@ -1076,7 +1125,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
     return (l?.bonuses ?? []).filter(x => x.type === 'survive_percent').reduce((sum, x) => sum + x.value, 0)
   }
   const setPicker = !!set && set.levels.some(l => l.bonuses.some(x => x.type === 'survive_percent'))
-  const chanceOn = (e: Expedition) => (total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed }, setSurvive, ult).total)
+  const chanceOn = (e: Expedition) => (total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setSurvive, ult).total)
 
   // skins below its starting level can't be had: the one it starts with counts as its starting level's
   const skins = (() => {
@@ -1310,7 +1359,8 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
               <div className="space-y-1.5">
                 <p className={title}>Passive</p>
                 {passives.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  // one passive per line, easier to read than side by side
+                  <div className="flex flex-col items-start gap-1 text-sm">
                     {passives.map(([k, v]) => <BonusValue key={k} code={k} value={v} named />)}
                   </div>
                 )}
@@ -1334,15 +1384,30 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
             {s.ultimates.length > 0 && (
               <div className="space-y-1">
                 <p className={title}>Ultimate</p>
-                {s.ultimates.map((u, i) => {
-                  const label = ULT_LABEL[u.code] ?? abilityName(u.code)
-                  const does = ULT_DOES[u.code] ?? label.match(/\((.*)\)$/)?.[1]
+                {/* each ultimate: its name, what it does, then its tiers (effect and charging points) */}
+                {groupUltimates(s.ultimates).map(g => {
+                  const does = ultDoes(g.code)
+                  const single = g.tiers.length === 1
                   return (
-                    <p key={i} className="flex flex-wrap items-center gap-x-1.5 text-sm">
-                      <HamIcon name={u.code} size={16} /><b className="text-purple-200">{label.replace(/\s*\(.*\)$/, '')}</b>
-                      {does && <span className="text-slate-300">— {does}</span>}
-                      <span className="text-xs text-slate-500">· needs {u.energy} charge{u.targetCount ? ` · ${u.targetCount} points` : ''}{u.effect ? ` · effect ${u.effect}` : ''}</span>
-                    </p>
+                    <div key={g.code} className="space-y-1 text-sm">
+                      {/* name — what it does, then (one tier) its effect and charge on the same line */}
+                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><HamIcon name={g.code} size={16} /><b className="text-purple-200">{ultName(g.code)}</b>
+                        {does && <span className="text-slate-300">— {does}</span>}
+                        {single && ultEffect(g.tiers[0]) && <><span className="text-slate-500">·</span><b className="text-slate-100">{ultEffect(g.tiers[0])}</b></>}
+                        {single && <><span className="text-slate-500">·</span><span className="text-slate-300"><Charge energy={g.tiers[0].energy} /></span></>}
+                      </p>
+                      {!single && (
+                        <div className="inline-grid grid-cols-[auto_auto_auto] items-center gap-x-4 gap-y-0.5 rounded-lg bg-black/20 px-3 py-1.5">
+                          {g.tiers.map((u, i) => (
+                            <Fragment key={i}>
+                              <span className="text-xs font-semibold text-slate-400">Tier {TIER[i] ?? i + 1}</span>
+                              <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>
+                              <span className="text-slate-300"><Charge energy={u.energy} /></span>
+                            </Fragment>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   )
                 })}
               </div>
@@ -1462,7 +1527,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     const mods = surviveMods(s, level, choices)
     const boost = survivalUltimate(s)
     const ult = t.ult ? boost : null
-    const chances = db.expeditions.map(e => total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed }, setBonus('survive_percent'), ult).total)
+    const chances = db.expeditions.map(e => total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setBonus('survive_percent'), ult).total)
     const times = db.expeditions.map(e => tripSeconds(e.seconds, { speed_percent: speedOf(s, level, choices) }, setBonus('speed_percent'), ult))
     // resting after the trip: the same on every map (24 h after a win, 48 h after a loss, less its Relax time)
     const relax = relaxOf(s, level, choices) + setBonus('cooldown_percent') - setBonus('negative_cooldown_percent')
@@ -1576,10 +1641,16 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           label: 'Ultimate',
           cell: d => (d.s.ultimates.length ? (
             <span className="block space-y-0.5">
-              {d.s.ultimates.map((u, i) => (
-                <span key={i} className="flex flex-wrap items-center gap-x-1.5">
-                  <HamIcon name={u.code} size={14} /><b className="text-purple-200">{(ULT_LABEL[u.code] ?? abilityName(u.code)).replace(/\s*\(.*\)$/, '')}</b>
-                  <span className="text-xs text-slate-400">· {u.energy} charge</span>
+              {groupUltimates(d.s.ultimates).map(g => (
+                <span key={g.code} className="block">
+                  <span className="flex items-center gap-1.5"><HamIcon name={g.code} size={14} /><b className="text-purple-200">{ultName(g.code)}</b></span>
+                  {g.tiers.map((u, i) => (
+                    <span key={i} className="flex flex-wrap items-center gap-x-2 pl-5 text-xs text-slate-300">
+                      {g.tiers.length > 1 && <span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span>}
+                      {ultEffect(u) && <b className="text-slate-100">{ultEffect(u)}</b>}
+                      <Charge energy={u.energy} size={12} />
+                    </span>
+                  ))}
                 </span>
               ))}
             </span>
@@ -1803,15 +1874,16 @@ const BONUS_ICON: Record<string, typeof Zap> = {
 function bonusShown(code: string, value: number, short = false, probability?: number) {
   const base = code.replace(/^negative_/, '')
   // Lucky Haul: "10% · ×5" (a chance of multiplying the loot)
-  if (base === 'lucky_haul') return short ? `${probability ?? 100}% · ×${luckyMultiplier(value)}` : `${probability ?? 100}% chance · loot ×${luckyMultiplier(value)}`
+  if (base === 'lucky_haul') return short ? `${probability ?? 100}% · ×${luckyMultiplier(value)}` : `${probability ?? 100}% Chance · Loot ×${luckyMultiplier(value)}`
   const label = bonusText(code, value)
+  if (base === 'local_expert') return short ? 'Difficulty max 5' : 'Difficulty above 5 counts as 5'
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
-  if (PER_HOUR[base]) return PER_HOUR[base](Math.abs(value))   // "5 min/hour", "0.15 RLT/h"
+  if (PER_HOUR[base]) return PER_HOUR[base](Math.abs(value))   // "5 min/h", "0.15 RLT/h"
   return base === 'rest_relay' ? `${+(value / 60).toFixed(1)} min`
-    : base === 'remote_bonus' ? (short ? `×${v}%` : `stats sum × ${v}%`)
-      : base === 'remote_power' ? (short ? `×${v}` : `miners power × ${v}`)
+    : base === 'remote_bonus' ? (short ? `×${v}%` : `(Stats Sum) × ${v}%`)
+      : base === 'remote_power' ? (short ? `×${v}` : `Miners Power × ${v}`)
         : label.slice(label.search(/[+−]\d/))   // "−10%"
 }
 
@@ -1819,7 +1891,7 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
  * An Ability Builder slot where you pick one ability that grows with level: each ability's value at every
  * level step, like RollerCoin's table, with the step the hamster is at now marked.
  */
-/** a column width (rem) that fits the longest value in any of these slots' level tables, e.g. "10 min/hour" */
+/** a column width (rem) that fits the longest value in any of these slots' level tables, e.g. "10 min/h" */
 function abilityColRem(slots: BuilderSlot[]): number {
   const longest = Math.max(0, ...slots.filter(sl => sl.kind === 'abilities').flatMap(sl => sl.options
     .map(option => builderEffects(option)[0]).filter((e): e is BuilderEffect => !!e?.code)
@@ -1867,7 +1939,7 @@ function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; lev
         </tbody>
       </table>
       {rows.some(e => /remote_(bonus|power)$/.test(e.code)) && (
-        <p className="mt-1 text-[10px] text-slate-500">Remote Bonus: × % of the stats sum · Remote Power: × the miners power</p>
+        <p className="mt-1 text-[10px] text-slate-500">Remote Bonus: (Stats Sum) × % · Remote Power: Miners Power ×</p>
       )}
     </div>
   )
