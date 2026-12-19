@@ -59,11 +59,15 @@ function RewardIcon({ r, size = 28 }: { r: AchievementReward; size?: number }) {
   return src ? <img src={src} alt="" style={{ height: size, width: size }} className="object-contain shrink-0" /> : <Gift className="text-amber-300 shrink-0" style={{ height: size * 0.8, width: size * 0.8 }} />
 }
 
-function TotalChip({ icon, value, label }: { icon?: string; value: string; label: string }) {
+/** one total; `sub` (the miners' power and bonus) goes on the same line, or under it when the panel is narrow */
+function TotalChip({ icon, value, label, sub }: { icon?: string; value: string; label: string; sub?: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg bg-black/30 px-2.5 py-1.5 text-sm whitespace-nowrap">
-      {icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}
-      <b className="text-white tabular-nums">{value}</b><span className="text-slate-400">{label}</span>
+    <span className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg bg-black/30 px-2.5 py-1.5 text-sm">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        {icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}
+        <b className="text-white tabular-nums">{value}</b><span className="text-slate-400">{label}</span>
+      </span>
+      {sub && <span className="whitespace-nowrap tabular-nums text-slate-400">{sub}</span>}
     </span>
   )
 }
@@ -77,7 +81,7 @@ function TotalChips({ t }: { t: Totals }) {
       {t.RST > 0 && <TotalChip icon={REWARD_ICONS.rst} value={fmt(t.RST)} label="RST" />}
       {t.batteries > 0 && <TotalChip icon={REWARD_ICONS.battery} value={fmt(t.batteries)} label={t.batteries === 1 ? 'battery' : 'batteries'} />}
       {/* miners last: how many, their power and their bonus */}
-      {t.miners > 0 && <TotalChip value={`${t.miners}`} label={`miner${t.miners === 1 ? '' : 's'} · ${formatHashrate(t.power)} | ${fmt(t.bonus)}% bonus`} />}
+      {t.miners > 0 && <TotalChip value={`${t.miners}`} label={`miner${t.miners === 1 ? '' : 's'}`} sub={`${formatHashrate(t.power)} | ${fmt(t.bonus)}% bonus`} />}
     </div>
   )
 }
@@ -287,7 +291,7 @@ export default function AchievementsApp() {
 
       {/* what everything shown here gives, all levels */}
       <div className="flex flex-col items-center gap-2 rounded-xl border border-amber-400/30 bg-amber-500/5 px-3 py-2.5">
-        <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Total rewards</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Total Rewards</span>
         {hasAny(claimedAll) ? <>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <span className="w-20 text-right text-[11px] font-semibold uppercase tracking-wide text-amber-200">Total</span>

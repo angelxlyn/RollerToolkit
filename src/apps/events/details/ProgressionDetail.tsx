@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NumberStepper } from '../../../components/NumberStepper'
+import { useElementWidth } from '../../../hooks/useElementWidth'
 import { Target, Zap, ListChecks, Check, Package, Gift, ChevronDown, Repeat2, Minus, Plus } from 'lucide-react'
 import { formatHashrate, RC } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
@@ -54,6 +55,9 @@ export default function ProgressionDetail({ event }: DetailProps) {
   const data = (event.data as ProgressionData | null) ?? null
   const [plans, setPlans] = useState<Record<string, Plan>>(() => readJson(LS_PLAN, {}))
   const [showTotals, setShowTotals] = useState(false)   // the levels panel flips to the total rewards
+  // you and the levels side by side only when the window has room (by its width, not the screen's)
+  const [rootRef, rootW] = useElementWidth<HTMLDivElement>()
+  const sideBySide = rootW >= 760
   const plan = { ...EMPTY_PLAN, ...(plans[key] ?? {}) }
   const set = (k: keyof Plan, v: string) =>
     setPlans(prev => { const next = { ...prev, [key]: { ...EMPTY_PLAN, ...(prev[key] ?? {}), [k]: v } }; writeJson(LS_PLAN, next); return next })
@@ -93,7 +97,7 @@ export default function ProgressionDetail({ event }: DetailProps) {
   const gamesToTarget = perGame ? Math.ceil(need / perGame) : null
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] items-stretch">
+    <div ref={rootRef} className="grid items-stretch gap-4" style={{ gridTemplateColumns: sideBySide ? 'minmax(0,340px) minmax(0,1fr)' : 'minmax(0,1fr)' }}>
       {/* left: you */}
       <div className="space-y-3">
         <Card icon={<Target className="h-4 w-4 text-sky-300" />} title="Your progress">
@@ -166,7 +170,7 @@ export default function ProgressionDetail({ event }: DetailProps) {
 
       {/* right: the levels; flips over (the button at the top right) to everything they give, added up, like the Puzzle board */}
       {/* as tall as the left column (scrolls inside); on narrow screens, below it with its own height */}
-      <div className="relative h-[70vh] min-h-[300px] lg:h-auto [perspective:1600px]">
+      <div className={`relative [perspective:1600px] ${sideBySide ? '' : 'h-[70vh] min-h-[300px]'}`}>
         <button type="button" onClick={() => setShowTotals(f => !f)} title={showTotals ? 'Show the levels' : 'Show the totals'} aria-pressed={showTotals}
           className="absolute -top-2 -right-2 z-20 grid h-8 w-8 place-items-center rounded-full border border-yellow-300/70 bg-tint-1d1730 text-yellow-200 shadow-lg hover:bg-tint-2a2140">
           <Repeat2 className="h-4 w-4" />
@@ -212,7 +216,7 @@ export default function ProgressionDetail({ event }: DetailProps) {
           </div>
           {/* back: the total rewards */}
           <div className={`absolute inset-0 overflow-y-auto rounded-xl border border-yellow-300/40 bg-tint-1d1730 p-3 [backface-visibility:hidden] [transform:rotateY(180deg)] ${showTotals ? '' : 'pointer-events-none'}`} aria-hidden={!showTotals}>
-            <h4 className="font-display font-bold text-white mb-2">Total rewards</h4>
+            <h4 className="font-display font-bold text-white mb-2">Total Rewards</h4>
             <RewardsBreakdown tiles={toTiles(rows.flatMap(r => r.rewards))} />
           </div>
         </div>

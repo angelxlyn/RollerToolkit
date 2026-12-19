@@ -177,10 +177,11 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
       {banner ? (
         // the banner names the event: it links to the event on RollerCoin, with its dates on top
         <div className="relative -mx-4 -mt-4 mb-4">
-          {/* every banner gets the shape of RollerCoin's event banners (1254 × 120); taller ones (PE) show their middle */}
+          {/* every banner gets the shape of RollerCoin's event banners (1254 × 120); taller ones (PE) show their middle.
+              In a narrow window it keeps enough height for the dates on top (cropping the sides instead) */}
           {link
-            ? <a href={link} target="_blank" rel="noreferrer" title={`Open ${event.name} on RollerCoin`}><img src={banner} alt={event.name} className="block aspect-[1254/120] w-full object-cover object-center hover:brightness-110 transition" /></a>
-            : <img src={banner} alt={event.name} className="block aspect-[1254/120] w-full object-cover object-center" />}
+            ? <a href={link} target="_blank" rel="noreferrer" title={`Open ${event.name} on RollerCoin`}><img src={banner} alt={event.name} className="block aspect-[1254/120] min-h-[84px] w-full object-cover object-center hover:brightness-110 transition" /></a>
+            : <img src={banner} alt={event.name} className="block aspect-[1254/120] min-h-[84px] w-full object-cover object-center" />}
           <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">{when}</div>
         </div>
       ) : null}

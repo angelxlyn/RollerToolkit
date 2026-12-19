@@ -37,13 +37,13 @@ interface EventKind {
  * (name, countdown, link) through the fallback until a detailed view is added here.
  */
 const KINDS: EventKind[] = [
-  { match: /progression/i, label: 'Progression', icon: TrendingUp, tint: 'from-fixed-violet-500 to-fixed-fuchsia-600', minWidth: 820, Detail: lazy(() => import('./details/ProgressionDetail')) },
-  { match: /puzzle/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', minWidth: 820, Detail: lazy(() => import('./details/PuzzleDetail')) },
-  { match: /burn|system_?sales/i, label: 'Burning', /* RollerCoin's type for it is "system_sales" */ icon: Flame, tint: 'from-orange-500 to-red-600', minWidth: 820, Detail: lazy(() => import('./details/BurningDetail')) },
+  { match: /progression/i, label: 'Progression', icon: TrendingUp, tint: 'from-fixed-violet-500 to-fixed-fuchsia-600', Detail: lazy(() => import('./details/ProgressionDetail')) },
+  { match: /puzzle/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', Detail: lazy(() => import('./details/PuzzleDetail')) },
+  { match: /burn|system_?sales/i, label: 'Burning', /* RollerCoin's type for it is "system_sales" */ icon: Flame, tint: 'from-orange-500 to-red-600', Detail: lazy(() => import('./details/BurningDetail')) },
   { match: /resource_?well/i, label: 'Resource Well', icon: Droplets, tint: 'from-cyan-500 to-blue-600' },
   { match: /race/i, label: 'Race', icon: Flag, tint: 'from-sky-500 to-indigo-600', Detail: lazy(() => import('./details/RaceDetail')) },
   // RollerCoin's API calls the puzzle event "spin_event"
-  { match: /spin/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', minWidth: 820, Detail: lazy(() => import('./details/PuzzleDetail')) },
+  { match: /spin/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', Detail: lazy(() => import('./details/PuzzleDetail')) },
   { match: /voting/i, label: 'Voting', icon: Vote, tint: 'from-amber-500 to-orange-600' },
   { match: /season/i, label: 'Season', icon: Trophy, tint: 'from-yellow-500 to-amber-600' },
   { match: /expedition/i, label: 'Expedition', icon: PawPrint, tint: 'from-amber-500 to-orange-600' },

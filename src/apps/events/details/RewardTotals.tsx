@@ -153,7 +153,7 @@ export function TotalsList({ chips }: { chips: TotalChip[] }) {
 export function TotalsCard({ sections }: { sections: { title: string; chips: TotalChip[] }[] }) {
   return (
     <div className="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 space-y-2.5">
-      <h4 className="font-display font-bold text-amber-200">Total rewards</h4>
+      <h4 className="font-display font-bold text-amber-200">Total Rewards</h4>
       {sections.map(s => (
         <div key={s.title} className="space-y-1.5">
           {sections.length > 1 && <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{s.title}</p>}
@@ -220,13 +220,14 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
       </div>
       {miners.length > 0 && (
         // the miners' total ("18 miners · 93.890 Eh/s | 312%"), then one column per miner, its rarities from strongest to weakest
-        <p className="pt-1 text-sm tabular-nums">
+        <p className="pt-1 text-sm tabular-nums [&>b]:whitespace-nowrap">
           <b className="text-white">{miners.length}</b> <span className="text-slate-300">miner{miners.length === 1 ? '' : 's'} ·</span>{' '}
           <b className="text-white">{formatHashrate(power)}</b> <span className="text-slate-300">|</span> <b className="text-cyan-300">{pct(bonus)}</b>
         </p>
       )}
       {miners.length > 0 && (
-        <div className="grid items-start gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(kinds.length, 3)}, minmax(0, 1fr))` }}>
+        // up to 3 columns, fewer when the panel is narrow (each wide enough for the picture, name and stats)
+        <div className="grid items-start gap-1.5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(max(210px, calc((100% - ${(Math.min(kinds.length, 3) - 1) * 6}px) / ${Math.min(kinds.length, 3)})), 1fr))` }}>
           {kinds.map(([name, list]) => (
             <ul key={name} className="divide-y divide-white/10 rounded-lg bg-black/30">
               {list.map(t => (
@@ -255,9 +256,10 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
 function Total({ before, label, value, icon, cls = 'text-white' }: { before?: string; label: string; value: string; icon?: string; cls?: string }) {
   return (
     // one line: "600 RST", "×5 Repair Kits", "72.522 Eh/s power"
-    <div className="flex flex-1 min-w-fit items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2">
+    // grows to share the row, but never wider than the panel: a long name wraps instead of running out of it
+    <div className="flex min-w-0 max-w-full flex-auto items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2">
       {icon && <img src={icon} alt="" className="h-9 w-9 object-contain shrink-0" loading="lazy" />}
-      <p className="whitespace-nowrap text-sm">
+      <p className="min-w-0 text-sm">
         {before && <span className="text-slate-300">{before} </span>}<span className={`font-bold tabular-nums ${cls}`}>{value}</span> <span className="text-slate-300">{label}</span>
       </p>
     </div>

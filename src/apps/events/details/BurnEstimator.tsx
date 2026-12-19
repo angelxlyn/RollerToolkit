@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpDown, ChevronDown, ClipboardPaste, Clock, Eraser, Flame, Search, X } from 'lucide-react'
+import { ChevronDown, ClipboardPaste, Clock, Eraser, Flame, Search, X } from 'lucide-react'
 import { useElementWidth } from '../../../hooks/useElementWidth'
 import { RC, formatHashrate } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
@@ -223,6 +223,8 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
   const narrow = rootW > 0 && rootW < 720
   // very narrow: search and sort each get their own full row
   const tiny = rootW > 0 && rootW < 480
+  // the total sits on the right of the title down to this width; below it, under the title
+  const stackHead = rootW > 0 && rootW < 560
   const cols = Math.max(1, Math.floor((gridW + CARD_GAP) / (CARD_MIN + CARD_GAP)))
   const PER_PAGE = cols * ROWS
   const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
@@ -232,15 +234,15 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
   return (
     <div ref={rootRef} className="space-y-4 rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
       {/* the title, and the total: the number that matters most (top right, or under the title when narrow) */}
-      <div className={narrow ? 'space-y-3' : 'flex items-start justify-between gap-3'}>
+      <div className={stackHead ? 'space-y-3' : 'flex items-start justify-between gap-4'}>
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
             {icon ? <img src={rcImg(icon)} alt="" className="h-6 w-6 object-contain" style={{ imageRendering: 'pixelated' }} /> : <Flame className="h-5 w-5 text-orange-300" />}Estimate your points
           </h3>
           <p className="mt-0.5 text-xs text-slate-400">{POINTS_PER_PH} points per 1 Ph/s of miner power (the bonus doesn't count). Miners released during the event give none.</p>
         </div>
-        <div className={narrow ? 'rounded-xl border border-slate-700/70 bg-black/20 px-3 py-2.5' : 'shrink-0 text-right'}>
-          <p className={`flex items-center gap-2 font-display text-3xl font-bold leading-none tabular-nums text-white ${narrow ? '' : 'justify-end'}`}><CoinIcon cls="h-7 w-7" />{num(picked)}</p>
+        <div className={stackHead ? 'rounded-xl border border-slate-700/70 bg-black/20 px-3 py-2.5' : 'shrink-0 text-right'}>
+          <p className={`flex items-center gap-2 font-display font-bold leading-none tabular-nums text-white ${tiny ? 'text-2xl' : 'text-3xl'} ${stackHead ? '' : 'justify-end'}`}><CoinIcon cls={`${tiny ? 'h-5 w-5' : narrow ? 'h-6 w-6' : 'h-7 w-7'} shrink-0`} /><span className="whitespace-nowrap">{num(picked)}</span></p>
           <p className="mt-1 text-xs tabular-nums text-slate-400">
             {groups.length ? <>Burning {pickedCount} of {miners.length} miners{picked !== all ? <> · all: {num(all)}</> : null}</> : 'Add your miners'}
           </p>
@@ -269,18 +271,18 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
           {query && <button type="button" onClick={() => { setQuery(''); setPage(1) }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </div>
         <label className={`relative flex items-center ${tiny ? 'w-full' : narrow ? 'shrink-0' : ''}`}>
-          <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
           <select value={sort} onChange={e => { setSort(e.target.value as SortId); setPage(1) }} title="Sort"
-            className={`h-10 ${tiny ? 'w-full' : narrow ? 'w-[170px]' : 'w-[180px]'} rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none`}>
+            className={`h-10 ${tiny ? 'w-full' : narrow ? 'w-[170px]' : 'w-[180px]'} rounded-xl border border-slate-700 bg-tint-0f0b17 pl-3 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none`}>
             {SORTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select>
         </label>
         <div className={narrow ? 'flex w-full flex-wrap items-center gap-2' : 'ml-auto flex shrink-0 items-center gap-2'}>
         {/* never narrower than its own label: when the row runs out of room, Burn all / none drops below instead */}
-        <div ref={sourceRef} className={`relative shrink-0 ${narrow ? 'min-w-fit flex-1' : ''}`}>
+        <div ref={sourceRef} className={`relative ${narrow ? 'min-w-fit flex-1 shrink-0' : 'shrink-0'}`}>
           <button type="button" onClick={() => setSourceOpen(o => !o)} aria-expanded={sourceOpen}
-            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-sm transition ${narrow ? 'w-full justify-center' : ''} ${sourceOpen ? 'border-purple-500 bg-purple-500/15 text-white' : 'border-slate-700 bg-tint-0f0b17 text-slate-300 hover:text-white'}`}>
-            <ClipboardPaste className="h-4 w-4" />Room &amp; inventory<ChevronDown className={`h-4 w-4 transition ${sourceOpen ? 'rotate-180' : ''}`} />
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-sm transition ${narrow ? 'w-full' : ''} ${sourceOpen ? 'border-purple-500 bg-purple-500/15 text-white' : 'border-slate-700 bg-tint-0f0b17 text-slate-300 hover:text-white'}`}>
+            {/* when stretched, it reads like the sort box beside it: label on the left, arrow on the right */}
+            <ClipboardPaste className="h-4 w-4 shrink-0 text-slate-400" />Room &amp; inventory<ChevronDown className={`h-4 w-4 shrink-0 transition ${narrow ? 'ml-auto' : ''} ${sourceOpen ? 'rotate-180' : ''}`} />
           </button>
           {sourceOpen && createPortal(
             <div ref={panelRef} style={panelAt ? { top: panelAt.top, bottom: panelAt.bottom, right: panelAt.right, maxHeight: panelAt.maxH } : { top: -9999, right: 0 }}
@@ -321,7 +323,7 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
           )}
         </div>
         {/* lit up when every miner (or none) is set to burn */}
-        <div className="flex shrink-0 overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+        <div className={`flex shrink-0 overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold `}>
           <button type="button" onClick={() => setBurn({})} aria-pressed={groups.length > 0 && pickedCount === miners.length}
             className={`whitespace-nowrap px-2.5 py-2.5 transition ${groups.length > 0 && pickedCount === miners.length ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>Burn all</button>
           <button type="button" onClick={() => setBurn(Object.fromEntries(groups.map(g => [g.key, 0])))} aria-pressed={groups.length > 0 && pickedCount === 0}

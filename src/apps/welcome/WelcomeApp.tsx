@@ -81,11 +81,12 @@ export default function WelcomeApp() {
           {SOCIALS.length > 0 && (
             <div className="w-full max-w-[340px]">
               <p className="mb-2.5 font-display text-xs font-bold uppercase tracking-widest text-slate-300">Follow me</p>
-              <div className="grid grid-cols-2 gap-2.5">
+              {/* two a row when they fit, one a row in a narrow window */}
+              <div className="grid gap-2.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))' }}>
                 {SOCIALS.map(sc => (
                   <a key={sc.url} href={sc.url} target="_blank" rel="noopener noreferrer" title={sc.site}
-                    className="flex items-center gap-2.5 rounded-lg border border-black/60 bg-slate-800/80 px-3.5 py-2.5 text-sm font-semibold text-slate-100 shadow-[0_3px_0_rgba(0,0,0,0.55)] transition hover:-translate-y-0.5 hover:bg-slate-700/80 hover:text-white active:translate-y-0.5 active:shadow-none">
-                    <span style={{ color: sc.color }}>{sc.icon}</span>{sc.label}
+                    className="flex min-w-0 items-center gap-2.5 rounded-lg border border-black/60 bg-slate-800/80 px-3.5 py-2.5 text-sm font-semibold text-slate-100 shadow-[0_3px_0_rgba(0,0,0,0.55)] transition hover:-translate-y-0.5 hover:bg-slate-700/80 hover:text-white active:translate-y-0.5 active:shadow-none">
+                    <span className="shrink-0" style={{ color: sc.color }}>{sc.icon}</span><span className="truncate">{sc.label}</span>
                   </a>
                 ))}
               </div>

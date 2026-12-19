@@ -502,7 +502,8 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
             <span className="text-slate-500">·</span>
             <span className="tabular-nums text-slate-300"><b className="text-cyan-300">{formatHashrate(power)}</b> total power | <b className="text-cyan-300">{fmt(bonus)}%</b> total bonus</span>
           </p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* as many columns as fit the panel (it can be narrow in a small window), each wide enough for name and stats */}
+          <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {minerRows.map(miner => (
               <div key={`${miner.name}:${miner.level}`} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
                 <span className="relative flex h-10 w-12 shrink-0 items-center justify-center">
@@ -518,7 +519,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
                     <span className="truncate" title={miner.name}>{miner.name}</span>
                     <span className="ml-auto shrink-0 text-slate-300">×{miner.count}</span>
                   </p>
-                  <p className="mt-0.5 text-sm font-bold tabular-nums text-cyan-300">
+                  <p className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-cyan-300">
                     {formatHashrate(miner.power)} | {fmt(miner.bonus)}%
                   </p>
                 </div>

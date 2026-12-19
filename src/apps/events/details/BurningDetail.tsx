@@ -24,7 +24,7 @@ function LevelReward({ r }: { r: EventReward }) {
   if (!file) return <Gift className="h-6 w-6 text-orange-300" />
   return (
     <span className="relative inline-block">
-      <img src={RC.minerImage(file)} alt="" loading="lazy" className="h-10 max-w-[96px] object-contain" style={{ imageRendering: 'pixelated' }} />
+      <img src={RC.minerImage(file)} alt="" loading="lazy" className="h-10 max-w-[72px] object-contain" style={{ imageRendering: 'pixelated' }} />
       {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
     </span>
   )
@@ -48,7 +48,8 @@ export default function BurningDetail({ event }: DetailProps) {
       {/* the progress levels, as a track like the Puzzle event's: points to reach each level, its reward under it */}
       {levels.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-slate-700 bg-tint-1d1730 p-3">
-          <div className="relative grid min-w-[760px] gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))` }}>
+          {/* every level keeps room for its reward picture (like the Puzzle track); a small window scrolls sideways */}
+          <div className="relative grid gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))`, minWidth: 36 + levels.length * 86 }}>
             {/* the line from the start icon to the last reward, through the boxes */}
             <div className="absolute left-4 right-4 top-[58px] h-1.5 rounded-full bg-slate-600/70" />
             <div className="relative flex flex-col items-center pt-[46px]"><PointsIcon cls="h-7 w-7" /></div>

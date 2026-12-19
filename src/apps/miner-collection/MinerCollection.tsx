@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Search, X, ExternalLink, ChevronDown, ChevronUp, Filter, ArrowUpDown, Check, Eraser } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -406,6 +406,23 @@ export default function MinerCollection() {
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [showFilters])
+  // the filters panel stays inside the window: no wider than it, under the button's right edge where it fits,
+  // otherwise moved over so it starts at the window's left edge
+  const [filterBox, setFilterBox] = useState<{ left: number; width: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!showFilters) { setFilterBox(null); return }
+    const place = () => {
+      const root = top.current?.getBoundingClientRect(), btn = filterRef.current?.getBoundingClientRect()
+      if (!root || !btn) return
+      const width = Math.min(620, root.width)
+      const left = Math.max(root.left, Math.min(btn.right - width, root.right - width))
+      setFilterBox({ left: left - btn.left, width })
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    if (top.current) ro.observe(top.current)
+    return () => ro.disconnect()
+  }, [showFilters])
   const [range, setRange] = useState({ start: 0, end: PAGE })   // which miners are on screen
   // "more" after Load more is clicked, "pages" after a page number; until then both are offered
   const [paging, setPaging] = useState<'' | 'more' | 'pages'>('')
@@ -488,7 +505,7 @@ export default function MinerCollection() {
     setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('')
   }
   const clear = () => { setQuery(''); clearFilters() }
-  const inputCls = 'w-20 bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
+  const inputCls = 'w-[4.5rem] bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-2 py-1 focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
   const selectCls = 'bg-tint-0f0b17 border border-slate-700 rounded-lg text-xs text-white px-1.5 py-1 focus:outline-none focus:border-purple-500'
   const label = 'text-[11px] font-bold uppercase tracking-wider text-slate-400'
   const searchPlaceholder = searchNames && !searchDesc ? 'Search names...' : searchDesc && !searchNames ? 'Search descriptions...' : 'Search miners...'
@@ -525,7 +542,8 @@ export default function MinerCollection() {
                 {anyFilter && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-purple-400" />}
               </button>
               {showFilters && (
-                <div className="absolute right-0 top-full z-30 mt-2 w-[min(620px,calc(100vw-3rem))] rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl shadow-black/60">
+                <div style={filterBox ? { left: filterBox.left, width: filterBox.width } : { right: 0, width: 'min(620px, calc(100vw - 3rem))' }}
+                  className="absolute top-full z-30 mt-2 rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl shadow-black/60">
                   <div className="flex flex-wrap items-start gap-x-8 gap-y-4 pr-6">
                   <div className="flex flex-col gap-1.5 shrink-0">
                     <span className={label}>Search in</span>
@@ -560,9 +578,10 @@ export default function MinerCollection() {
                       <SetsDropdown options={setOptions} value={filterSet} onChange={setFilterSet} />
                     </div>
                   </div>
-                  <div className="flex flex-col gap-1.5 shrink-0">
+                  <div className="flex min-w-0 max-w-full flex-col gap-1.5">
                     <span className={label}>Rarity</span>
-                    <div className="flex items-center gap-3.5 h-7 whitespace-nowrap">
+                    {/* wraps onto a second line in a narrow window */}
+                    <div className="flex min-h-7 flex-wrap items-center gap-x-3.5 gap-y-1.5">
                       {RARITY_KEYS.map(r => (
                         <CheckPill key={r} on={rarities.has(r)} onClick={() => setRarities(s => toggled(s, r))} title={RARITY_LABEL[r]}>
                           <RarityIcon rarity={r} size={14} />
@@ -572,10 +591,11 @@ export default function MinerCollection() {
                   </div>
                   <div className="flex flex-col gap-1.5 shrink-0">
                     <span className={label}>Power</span>
-                    <div className="flex items-center gap-3.5 h-7 whitespace-nowrap">
-                      <input type="number" min={0} step="any" inputMode="decimal" value={powerMin} onChange={e => setPowerMin(e.target.value)} placeholder="Min" className={`${inputCls} !w-24`} />
-                      <span className="text-slate-500 text-xs -mx-1">to</span>
-                      <input type="number" min={0} step="any" inputMode="decimal" value={powerMax} onChange={e => setPowerMax(e.target.value)} placeholder="Max" className={`${inputCls} !w-24`} />
+                    {/* the same width as the Bonus boxes, so the unit fits beside them in a narrow window */}
+                    <div className="flex items-center gap-1.5 h-7 whitespace-nowrap">
+                      <input type="number" min={0} step="any" inputMode="decimal" value={powerMin} onChange={e => setPowerMin(e.target.value)} placeholder="Min" className={inputCls} />
+                      <span className="text-slate-500 text-xs">to</span>
+                      <input type="number" min={0} step="any" inputMode="decimal" value={powerMax} onChange={e => setPowerMax(e.target.value)} placeholder="Max" className={inputCls} />
                       <select value={powerUnit} onChange={e => setPref('powerUnit', Number(e.target.value))} className={selectCls}>
                         {POWER_UNITS.map(u => <option key={u.label} value={u.mult} className="bg-tint-1a1328">{u.label}</option>)}
                       </select>
@@ -583,9 +603,9 @@ export default function MinerCollection() {
                   </div>
                   <div className="flex flex-col gap-1.5 shrink-0">
                     <span className={label}>Bonus (%)</span>
-                    <div className="flex items-center gap-3.5 h-7 whitespace-nowrap">
+                    <div className="flex items-center gap-1.5 h-7 whitespace-nowrap">
                       <input type="number" min={0} step="any" inputMode="decimal" max={topBonus} value={bonusMin} onChange={e => setBonusMin(clampBonus(e.target.value))} placeholder="Min" className={inputCls} title={`Up to ${topBonus}%`} />
-                      <span className="text-slate-500 text-xs -mx-1">to</span>
+                      <span className="text-slate-500 text-xs">to</span>
                       <input type="number" min={0} step="any" inputMode="decimal" max={topBonus} value={bonusMax} onChange={e => setBonusMax(clampBonus(e.target.value))} placeholder="Max" className={inputCls} title={`Up to ${topBonus}%`} />
                     </div>
                   </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useElementWidth } from '../../../hooks/useElementWidth'
 import { Gamepad2, ShoppingCart, Package, Clock, Puzzle as PuzzleIcon, Gift, Repeat2 } from 'lucide-react'
 import { RC, formatHashrate } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
@@ -93,6 +94,9 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
   const tasks = [...(data?.tasks ?? [])].sort((a, b) => taskGroup(a) - taskGroup(b) || (a.count ?? taskNum(a)) - (b.count ?? taskNum(b)))
   const board = data?.board ?? []
   const [flipped, setFlipped] = useState(false)
+  // tasks and board side by side only when the window has room for both (by its width, not the screen's)
+  const [rootRef, rootW] = useElementWidth<HTMLDivElement>()
+  const sideBySide = rootW >= 760
   const [totalsOf, setTotalsOf] = useState<'board' | 'levels' | 'all'>('board')   // the back of the board: whose totals
   const pic = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) ? rcImg(v) : null)
   const icon = pic(data?.rewardIcon)
@@ -104,7 +108,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       {event.end && !(typeof (data as any)?.banner === 'string' && /^https:\/\//.test((data as any).banner)) && (
         <div className="flex justify-center">
           <span className="inline-flex items-center gap-2 rounded-lg bg-tint-2a2140 border border-slate-700 px-3 py-1 text-xs font-bold text-white">
@@ -115,8 +119,9 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
 
       {/* level track: across the whole box; each level's XP, its reward and what it is */}
       {levels.length > 0 && (
-        <div className="rounded-xl border border-slate-700 bg-tint-1d1730 px-3 pt-3 pb-3">
-          <div className="relative grid gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))` }}>
+        // a small window scrolls the track sideways instead of squeezing the rewards together
+        <div className="thin-scroll overflow-x-auto rounded-xl border border-slate-700 bg-tint-1d1730 px-3 pt-3 pb-3">
+          <div className="relative grid gap-2" style={{ gridTemplateColumns: `36px repeat(${levels.length}, minmax(0, 1fr))`, minWidth: 36 + levels.length * 78 }}>
             {/* the line from the start icon to the last reward (which sits at the right end), through the boxes */}
             <div className="absolute left-4 right-4 top-[58px] h-1.5 rounded-full bg-slate-600/70" />
             <div className="relative flex flex-col items-center pt-[46px]"><IconImg cls="h-7 w-7" /></div>
@@ -146,7 +151,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={`grid gap-4 ${sideBySide ? 'grid-cols-2' : 'grid-cols-1'}`}>
         {tasks.length > 0 && (
           <div className="rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
             <h4 className="font-display font-bold text-white text-lg mb-3 pb-3 border-b border-slate-700">Tasks</h4>
@@ -184,10 +189,10 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
                   <div className="mb-3 flex flex-wrap items-center gap-2 pr-5">
                     <h4 className="font-display font-bold text-white">Rewards</h4>
                     {levels.length > 0 && (
-                      <div role="radiogroup" aria-label="Rewards of" className="ml-auto inline-flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+                      <div role="radiogroup" aria-label="Rewards of" className="ml-auto inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
                         {([['board', 'Board'], ['levels', 'Levels'], ['all', 'Total']] as const).map(([id, label]) => (
                           <button key={id} type="button" role="radio" aria-checked={totalsOf === id} onClick={() => setTotalsOf(id)}
-                            className={`px-3 py-1.5 transition ${totalsOf === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                            className={`whitespace-nowrap px-2.5 py-1.5 transition ${totalsOf === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
                         ))}
                       </div>
                     )}
