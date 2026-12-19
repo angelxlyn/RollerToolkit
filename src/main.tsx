@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import { applySavedTheme } from './theme/theme'
 
@@ -19,5 +20,7 @@ applySavedTheme() // colours before the first paint
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <App />
+    {/* Vercel Web Analytics: counts visits and page views, no cookies (only sends anything on the live site) */}
+    <Analytics />
   </React.StrictMode>
 )
