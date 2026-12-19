@@ -103,6 +103,8 @@ export interface CollectionMiner {
   cell: number
   description: string
   sellable: boolean
+  /** the paste says whether it can be sold (is_can_be_sold_on_mp is there), so an update can trust `sellable` */
+  sellable_known: boolean
   set_name: string | null    // set_title.en, matched to a set by name on import
   /** the rarities in this paste that are in the set, and those that aren't (sets can include only some rarities) */
   in_set: RarityColumn[]
@@ -134,12 +136,15 @@ export function parseCollectionResponses(text: string): { miners: CollectionMine
     if (!name || !filename || filename.length > 120 || /\s/.test(filename) || !Number.isFinite(power) || !rarity) { skipped++; continue }
     const m = byId.get(filename) ?? {
       id: filename, name, cell: Number(raw?.width) === 1 ? 1 : 2, description: en(raw?.description),
-      sellable: false, set_name: null, in_set: [], not_in_set: [], rarities: {}, order: order++,
+      sellable: false, sellable_known: false, set_name: null, in_set: [], not_in_set: [], rarities: {}, order: order++,
     }
     m.rarities[rarity] = { power, bonus: (Number.isFinite(bonus) ? bonus : 0) / 100, market_id: marketId }
-    if (raw?.is_can_be_sold_on_mp) m.sellable = true
+    // RollerCoin's field, or "sellable" in the console script's file
+    const sold = raw?.is_can_be_sold_on_mp ?? raw?.sellable
+    if (typeof sold === 'boolean') m.sellable_known = true
+    if (sold) m.sellable = true
     if (!m.description) m.description = en(raw?.description)
-    const setTitle = en(raw?.set_title)
+    const setTitle = en(raw?.set_title ?? raw?.set)   // "set" in the console script's file
     if (raw?.is_in_set && setTitle) { m.set_name = setTitle; m.in_set.push(rarity) }
     else m.not_in_set.push(rarity)
     byId.set(filename, m)

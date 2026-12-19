@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Upload, Trash2, CheckCircle, AlertTriangle, Info, Search } from 'lucide-react'
+import { Upload, Edit3, CheckCircle, AlertTriangle, Info, Search } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { adminMutate } from '../lib/adminApi'
 import { pushTableToSheets } from '../lib/sheets'
@@ -10,6 +10,9 @@ import { useRacks } from '../hooks/useRacks'
 import { useSets } from '../hooks/useSets'
 import { parseRacks, rackImageUrl } from '../lib/rcRacks'
 import { ImportPreview, diff, type PreviewItem } from './ImportPreview'
+import { Modal } from '../components/ui/Modal'
+import { newestFirst, idDate } from '../lib/addedOrder'
+import type { Rack } from '../types'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const sellText = (v: boolean | null | undefined) => (v == null ? '' : v ? 'Sellable' : 'Not sellable')
@@ -24,7 +27,6 @@ export function RacksTab() {
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [deleting, setDeleting] = useState<string | null>(null)
 
   const setIdByName = useMemo(() => new Map(sets.map(s => [norm(s.name), s.id])), [sets])
   const setNameById = useMemo(() => new Map(sets.map(s => [s.id, s.name])), [sets])
@@ -98,24 +100,41 @@ export function RacksTab() {
     }
   }
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Soft-delete rack "${name}"?`)) return
-    setDeleting(id)
+  // edit one rack (like a miner): name, cells, bonus, set, release date, sellable
+  const [editing, setEditing] = useState<{ id: string; name: string; cells: string; bonus: string; set_id: string; released_at: string; sellable: '' | 'yes' | 'no' } | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const openEdit = (r: Rack) => setEditing({
+    id: r.id, name: r.name, cells: String(r.cells), bonus: r.bonus ? String(r.bonus / 100) : '', set_id: r.set_id ?? '',
+    released_at: r.released_at ?? '', sellable: r.sellable == null ? '' : r.sellable ? 'yes' : 'no',
+  })
+  const saveEdit = async () => {
+    if (!editing || !editing.name.trim()) return
+    setSavingEdit(true)
     try {
-      await adminMutate('update', 'racks', { deleted_at: new Date().toISOString() }, { id })
+      const values = {
+        name: editing.name.trim(),
+        cells: Math.max(1, parseInt(editing.cells, 10) || 8),
+        bonus: Math.round((parseFloat(editing.bonus) || 0) * 100),   // stored x100 (0.5% = 50)
+        set_id: editing.set_id || null,
+        released_at: editing.released_at || null,
+        sellable: editing.sellable === '' ? null : editing.sellable === 'yes',
+        updated_at: new Date().toISOString(),
+      }
+      await adminMutate('update', 'racks', values, { id: editing.id })
       adminMutate('insert', 'change_history', {
-        table_name: 'racks', action: 'delete', record_id: id, record_name: name, changed_by: user?.email,
-      }).catch(err => console.error('Error logging delete to change_history:', err))
+        table_name: 'racks', action: 'update', record_id: editing.id, record_name: values.name, changes: values, changed_by: user?.email,
+      }).catch(err => console.error('Error logging to change_history:', err))
       pushTableToSheets('racks').catch(err => console.error('[SHEETS] Background push failed for racks:', err))
-      refetch()
+      setEditing(null); refetch()
     } catch (e: any) {
-      alert(`Error deleting rack: ${e.message}`)
+      alert(`Error saving rack: ${e.message}`)
     } finally {
-      setDeleting(null)
+      setSavingEdit(false)
     }
   }
 
-  const filtered = racks.filter(r => !query || r.name.toLowerCase().includes(query.toLowerCase()))
+  // newest first (release date, else when RollerCoin created it), so the latest racks are on top
+  const filtered = newestFirst(racks.filter(r => !query || r.name.toLowerCase().includes(query.toLowerCase())), r => r.released_at)
 
   return (
     <div className="space-y-6">
@@ -203,14 +222,14 @@ export function RacksTab() {
                     <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.cells}</td>
                     <td className="py-3 px-4 text-right text-sm font-mono text-slate-300">{r.bonus ? `+${(r.bonus / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%` : '—'}</td>
                     <td className="py-3 px-4 text-sm text-slate-300">{r.set_id ? setNameById.get(r.set_id) ?? r.set_id : <span className="text-slate-600">—</span>}</td>
-                    <td className="py-3 px-4 text-sm text-slate-400 hidden sm:table-cell">{r.released_at ?? '—'}</td>
+                    <td className="py-3 px-4 text-sm text-slate-400 hidden sm:table-cell" title={r.released_at ? 'Release date' : 'No release date saved: when RollerCoin added it'}>
+                      {r.released_at ?? <span className="text-slate-600">{idDate(r.id) ?? '—'}</span>}
+                    </td>
                     <td className="py-3 px-4 hidden md:table-cell"><code className="text-[11px] text-slate-500">{r.id}</code></td>
                     <td className="py-3 px-4 text-right">
-                      <button
-                        onClick={() => handleDelete(r.id, r.name)} disabled={deleting === r.id} title="Soft-delete"
-                        className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-slate-800 disabled:opacity-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
+                      <button onClick={() => openEdit(r)} title="Edit rack"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-purple-400 hover:bg-purple-500/10 transition-colors">
+                        <Edit3 className="h-4 w-4" />
                       </button>
                     </td>
                   </tr>
@@ -220,6 +239,56 @@ export function RacksTab() {
           </div>
         )}
       </Card>
+
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title="Edit Rack" size="md"
+        footer={<>
+          <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+          <Button onClick={saveEdit} loading={savingEdit} disabled={!editing?.name.trim()}>Save rack</Button>
+        </>}>
+        {editing && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <img src={rackImageUrl(editing.id)} alt="" className="h-14 w-16 object-contain [image-rendering:pixelated]" />
+              <code className="text-[11px] text-slate-500">{editing.id}</code>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Name</label>
+              <input className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500" value={editing.name} onChange={e => setEditing(v => v && { ...v, name: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Cells</label>
+                <input type="number" min={1} className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500" value={editing.cells} onChange={e => setEditing(v => v && { ...v, cells: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Bonus (%)</label>
+                <input type="number" step="0.01" min={0} placeholder="0" className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500" value={editing.bonus} onChange={e => setEditing(v => v && { ...v, bonus: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Set</label>
+              <select className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500" value={editing.set_id} onChange={e => setEditing(v => v && { ...v, set_id: e.target.value })}>
+                <option value="">No set</option>
+                {newestFirst(sets).map(st => <option key={st.id} value={st.id}>{st.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Released</label>
+                <input type="date" className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 [color-scheme:dark]" value={editing.released_at} onChange={e => setEditing(v => v && { ...v, released_at: e.target.value })} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Sellable</label>
+                <select className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500" value={editing.sellable} onChange={e => setEditing(v => v && { ...v, sellable: e.target.value as '' | 'yes' | 'no' })}>
+                  <option value="">Not known</option>
+                  <option value="yes">Yes</option>
+                  <option value="no">No</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

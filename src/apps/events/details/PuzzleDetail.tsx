@@ -5,7 +5,8 @@ import { rcImg } from '../../../lib/rcImage'
 import { RarityIcon, RarityCorner } from '../../../components/RarityIcon'
 import type { ProgressionData, EventReward, EventTask, BoardTile } from '../../../lib/rcEvents'
 import type { DetailProps } from '../eventTypes'
-import { TotalsCard, levelTotals, boardTotals, RewardsBreakdown } from './RewardTotals'
+import { RewardsBreakdown } from './RewardTotals'
+import { toTiles } from './ProgressionDetail'
 
 /**
  * Puzzle event (RollerCoin calls it spin_event), laid out like RollerCoin's page:
@@ -92,6 +93,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
   const tasks = [...(data?.tasks ?? [])].sort((a, b) => taskGroup(a) - taskGroup(b) || (a.count ?? taskNum(a)) - (b.count ?? taskNum(b)))
   const board = data?.board ?? []
   const [flipped, setFlipped] = useState(false)
+  const [totalsOf, setTotalsOf] = useState<'board' | 'levels' | 'all'>('board')   // the back of the board: whose totals
   const pic = (v: unknown) => (typeof v === 'string' && /^https:\/\//.test(v) ? rcImg(v) : null)
   const icon = pic(data?.rewardIcon)
   const boardImage = pic(data?.boardImage)
@@ -164,7 +166,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
         {board.length > 0 && (
           // flips over (the button at the top right) to the board's totals, then back
           <div className="relative [perspective:1600px]">
-            <button type="button" onClick={() => setFlipped(f => !f)} title={flipped ? 'Show the board' : 'Show the totals'} aria-pressed={flipped}
+            <button type="button" onClick={() => setFlipped(f => !f)} title={flipped ? 'Show the board' : 'Show the total rewards'} aria-pressed={flipped}
               className="absolute -top-2 -right-2 z-20 grid h-8 w-8 place-items-center rounded-full border border-yellow-300/70 bg-tint-1d1730 text-yellow-200 shadow-lg hover:bg-tint-2a2140">
               <Repeat2 className="h-4 w-4" />
             </button>
@@ -178,8 +180,21 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
               <div className="absolute inset-0 overflow-hidden rounded-xl border border-yellow-300/40 bg-tint-1d1730 [backface-visibility:hidden] [transform:rotateY(180deg)]">
                 {boardImage && <img src={boardImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
                 <div className="relative h-full overflow-y-auto p-3">
-                  <h4 className="font-display font-bold text-white mb-2">Total rewards on the board</h4>
-                  <RewardsBreakdown tiles={board} />
+                  {/* title on the left; on the right, what to add up: the board, the levels, or both (Total) */}
+                  <div className="mb-3 flex flex-wrap items-center gap-2 pr-5">
+                    <h4 className="font-display font-bold text-white">Rewards</h4>
+                    {levels.length > 0 && (
+                      <div role="radiogroup" aria-label="Rewards of" className="ml-auto inline-flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+                        {([['board', 'Board'], ['levels', 'Levels'], ['all', 'Total']] as const).map(([id, label]) => (
+                          <button key={id} type="button" role="radio" aria-checked={totalsOf === id} onClick={() => setTotalsOf(id)}
+                            className={`px-3 py-1.5 transition ${totalsOf === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <RewardsBreakdown tiles={totalsOf === 'board' || !levels.length ? board
+                    : totalsOf === 'levels' ? toTiles(levels.flatMap(l => l.rewards))
+                    : [...board, ...toTiles(levels.flatMap(l => l.rewards)).map(t => ({ ...t, id: `lvl-${t.id}` }))]} />
                 </div>
               </div>
             </div>
@@ -187,13 +202,6 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
         )}
       </div>
 
-      {/* everything the event gives: the levels' rewards, and everything on the board */}
-      {(levels.length > 0 || board.length > 0) && (
-        <TotalsCard sections={[
-          ...(levels.length ? [{ title: 'Level rewards', chips: levelTotals(levels.flatMap(l => l.rewards)) }] : []),
-          ...(board.length ? [{ title: 'Board', chips: boardTotals(board) }] : []),
-        ]} />
-      )}
     </div>
   )
 }

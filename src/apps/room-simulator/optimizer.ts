@@ -52,7 +52,7 @@ export interface RoomRack {
 }
 
 /** A rack in the rack database: its RollerCoin id (also the picture), bonus % and cells. */
-export interface DbRack { id?: string; name: string; bonus: number; slots: number; set?: string | null; sellable?: boolean | null }
+export interface DbRack { id?: string; name: string; bonus: number; slots: number; set?: string | null; sellable?: boolean | null; released?: string | null }
 
 export interface ParseResult {
   miners: OwnedMiner[]

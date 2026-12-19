@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Plus, X } from 'lucide-react'
+import { Check, Clipboard, Plus, X } from 'lucide-react'
 
 /**
  * "Owned" list for the Merge tabs: only what you've added is listed. "+" opens a small form
@@ -7,14 +7,20 @@ import { Check, Plus, X } from 'lucide-react'
  */
 export interface OwnedItem { id: string; pic: (size: number) => React.ReactNode; label: string }
 
-export function OwnedList({ title, items, values, onSet, action, note }: {
+export function OwnedList({ title, items, values, onSet, action, note, paste }: {
   title: string
   items: OwnedItem[]                       // what can be owned here
   values: Record<string, number>
   onSet: (id: string, n: number) => void
   action?: React.ReactNode                 // extra header button (e.g. paste prices)
   note?: React.ReactNode
+  /** a paste box (clipboard button): `apply` reads the text and returns a short message */
+  paste?: { placeholder: string; apply: (text: string) => string }
 }) {
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [pasteText, setPasteText] = useState('')
+  const [pasteMsg, setPasteMsg] = useState<string | null>(null)
+  useEffect(() => { if (!pasteMsg) return; const t = setTimeout(() => setPasteMsg(null), 5000); return () => clearTimeout(t) }, [pasteMsg])
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState('')
   const [val, setVal] = useState('')
@@ -34,6 +40,12 @@ export function OwnedList({ title, items, values, onSet, action, note }: {
         <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{title}</span>
         <span className="ml-auto flex items-center gap-1">
           {action}
+          {paste && (
+            <button type="button" onClick={() => setPasteOpen(o => !o)} title={`Paste ${title.toLowerCase()} from RollerCoin`}
+              className={`p-1 transition ${pasteOpen ? 'text-purple-300' : 'text-slate-400 hover:text-white'}`}>
+              <Clipboard className="h-4 w-4" />
+            </button>
+          )}
           {items.length > 0 && (
             <button type="button" onClick={() => (open ? setOpen(false) : add())} title={open ? 'Close' : `Add to ${title.toLowerCase()}`}
               className={`p-1 transition ${open ? 'text-purple-300' : 'text-slate-400 hover:text-white'}`}>
@@ -42,6 +54,17 @@ export function OwnedList({ title, items, values, onSet, action, note }: {
           )}
         </span>
       </div>
+
+      {paste && pasteOpen && (
+        <div className="space-y-1.5">
+          <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={4} placeholder={paste.placeholder}
+            className="w-full resize-y rounded-lg border border-slate-700 bg-tint-0f0b17 p-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+          <button type="button" disabled={!pasteText.trim()}
+            onClick={() => { const msg = paste.apply(pasteText); setPasteMsg(msg); if (!/^no /i.test(msg)) { setPasteText(''); setPasteOpen(false) } }}
+            className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read quantities</button>
+        </div>
+      )}
+      {pasteMsg && <p className={`text-[11px] ${/^no /i.test(pasteMsg) ? 'text-amber-300' : 'text-emerald-400'}`}>{pasteMsg}</p>}
 
       {open && (
         <div className="space-y-2 rounded-xl border border-purple-500/30 bg-purple-500/5 p-2.5">

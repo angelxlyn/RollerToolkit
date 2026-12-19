@@ -35,9 +35,9 @@ const LS_ROOMS = 'rollertoolkit_optimizer_rooms'
 const LS_GOAL = 'rollertoolkit_optimizer_goal'
 
 const GOALS: { id: OptimizeGoal; label: string; hint: string }[] = [
-  { id: 'raw',   label: 'Raw power', hint: 'Most miner power; BP kept low (duplicates are fine).' },
-  { id: 'bonus', label: 'Bonus %',   hint: 'Most bonus % (BP) from different miners, then the most power.' },
-  { id: 'total', label: 'Total power', hint: 'Just reach the target: the most total power, raw or BP, whichever gets there.' },
+  { id: 'raw',   label: 'Miner power', hint: 'Most miner power; BP kept low (duplicates are fine).' },
+  { id: 'bonus', label: 'Bonus',   hint: 'Most bonus % (BP) from different miners, then the most power.' },
+  { id: 'total', label: 'Default', hint: 'Just reach the target: the most total power, raw or BP, whichever gets there.' },
 ]
 // v2: games + every boost (temporary, hamster, exchange…), from a fetched profile
 const LS_EXTRA = 'rollertoolkit_optimizer_boosts'
@@ -550,6 +550,61 @@ interface InvGroup { key: string; first: OwnedMiner; count: number }
 
 // ── Main ──────────────────────────────────────
 
+/** Target league: a list with each league's badge and its max power lined up on the right */
+function LeaguePicker({ value, onChange, options, currentLeague, disabled, noLimitHint }: {
+  value: string; onChange: (v: string) => void; disabled?: boolean; currentLeague: string | null | undefined
+  /** what "No limit" goes for: follows Optimize for */
+  noLimitHint: string
+  options: { name: string; icon: string | null; maxGh: number }[]
+}) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey)
+    // show the chosen league
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'center' })
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+  const iconOf = (name: string | null | undefined) => options.find(o => o.name.toUpperCase() === name?.toUpperCase())?.icon ?? null
+  // "20.000 Eh/s" → "20 Eh/s" (keeps real decimals like 2.800 → 2.8), so the names have more room
+  const max = (gh: number) => (Number.isFinite(gh) ? formatHashrate(gh).replace(/(\.\d*?)0+(?=\s)/, '$1').replace(/\.(?=\s)/, '') : 'no limit')
+  const row = (v: string, icon: string | null, label: React.ReactNode, right: React.ReactNode) => (
+    <button key={v} type="button" role="option" aria-selected={value === v} onClick={() => { onChange(v); setOpen(false) }}
+      className={cn('grid w-full grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition',
+        value === v ? 'bg-purple-500/20 text-white' : 'text-slate-200 hover:bg-white/5')}>
+      {icon ? <img src={icon} alt="" className="h-5 w-5 object-contain" /> : <span />}
+      <span className="truncate">{label}</span>
+      <span className="text-xs tabular-nums text-slate-400">{right}</span>
+    </button>
+  )
+  const chosen = options.find(o => o.name === value)
+  return (
+    <div ref={box} className="relative mt-1">
+      <button type="button" disabled={disabled} onClick={() => setOpen(o => !o)} aria-haspopup="listbox" aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-lg border border-slate-700 bg-tint-0f0b17 px-2.5 py-1.5 text-left text-sm text-white focus:border-purple-500 focus:outline-none disabled:opacity-50">
+        {value === '' ? (
+          <>{iconOf(currentLeague) && <img src={iconOf(currentLeague)!} alt="" className="h-5 w-5 object-contain" />}<span className="truncate">{currentLeague ? `Stay in ${currentLeague}` : 'Stay in my league'}</span></>
+        ) : value === 'none' ? <><span className="truncate">No limit</span><span className="ml-auto shrink-0 text-xs text-slate-400">{noLimitHint}</span></> : (
+          <>{chosen?.icon && <img src={chosen.icon} alt="" className="h-5 w-5 object-contain" />}<span className="truncate">{value}</span>
+            {chosen && <span className="ml-auto shrink-0 text-xs tabular-nums text-slate-400">max {max(chosen.maxGh)}</span>}</>
+        )}
+        <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition', value === 'none' || chosen ? '' : 'ml-auto', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div ref={list} role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-xl border border-slate-700 bg-tint-1a1328 p-1 shadow-2xl [scrollbar-width:thin]">
+          {row('', iconOf(currentLeague), currentLeague ? `Stay in ${currentLeague}` : 'Stay in my league', '')}
+          {options.map(o => row(o.name, o.icon, o.name, `max ${max(o.maxGh)}`))}
+          {row('none', null, 'No limit', noLimitHint)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMiners: Miner[]; dbRacks: DbRack[]; setCatalog?: SetCatalog | null }) {
   // every layout below counts set bonuses from this (the optimizer's worker gets it with its job)
   setSetCatalog(setCatalog)
@@ -641,10 +696,15 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       .then(({ data }) => keep((data as Row[] | null) ?? []), () => {})
   }, [])
   const [withSets, setWithSets] = useState(() => load('rollertoolkit_optimizer_sets') !== '0')
-  const [rackFill, setRackFill] = useState<'mine' | 'plain'>(() => (load('rollertoolkit_optimizer_rack_fill') === 'plain' ? 'plain' : 'mine'))
-  const [roomRacks, setRoomRacks] = useState<'keep' | 'plain'>(() => (load('rollertoolkit_optimizer_room_racks') === 'plain' ? 'plain' : 'keep'))
-  useEffect(() => { save('rollertoolkit_optimizer_room_racks', roomRacks) }, [roomRacks])
-  useEffect(() => { save('rollertoolkit_optimizer_rack_fill', rackFill) }, [rackFill])
+  // Miner power goes for raw power only, so sets aren't used there (the choice is kept for the other goals)
+  const setsOn = withSets && goal !== 'raw'
+  // racks: 'mine' = the racks in the room as they are, empty spots filled from the inventory (then 0% racks);
+  // 'plain' = every rack a 0% one (your own 0% racks first, then plain ones), empty spots too
+  const [rackMode, setRackMode] = useState<'mine' | 'plain'>(() => {
+    const v = load('rollertoolkit_optimizer_racks') ?? load('rollertoolkit_optimizer_room_racks')
+    return v === 'plain' ? 'plain' : 'mine'
+  })
+  useEffect(() => { save('rollertoolkit_optimizer_racks', rackMode) }, [rackMode])
   useEffect(() => { save('rollertoolkit_optimizer_sets', withSets ? '1' : '0') }, [withSets])
   // edit session: the room when editing started, undo / redo stacks, the "save changes?" question,
   // and the point Reset goes back to (the last saved edit)
@@ -991,22 +1051,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
   // 3. Optimize (heavy: runs in a worker)
   const optimize = () => {
-    // empty rack spots: the player's inventory racks (set racks first when using sets, then the highest
-    // bonus), or plain 0% racks; either way a rack the optimizer leaves empty isn't added
-    const spare = rackFill === 'mine'
-      ? [...input.invRacks, ...(work.spare ?? [])].filter(r => !work.racks.some(w => w.id === r.id))
-        // raw power: the biggest racks first (more shelves = more miners); otherwise set racks first, then bonus
-        .sort((a, b) => goal === 'raw'
-          ? b.rows - a.rows || b.bonus - a.bonus
-          : (withSets ? (rackSetOf(b) ? 1 : 0) - (rackSetOf(a) ? 1 : 0) : 0) || b.bonus - a.bonus)
-      : []
-    const fillers = rooms.flatMap(n => fillerRacks(n, work.racks)).map(ph => {
-      const own = spare.shift()
-      return own ? { ...own, room: ph.room, pos: ph.pos, assumed: true } : ph
-    })
-    // racks already in the room: as they are, or swapped for plain 0% Regular Rack 8s (the biggest size,
-    // whatever size was there). With sets on, a set rack stays only if you have enough different miners
-    // of its set to reach a level; otherwise it can't give a set bonus, so it's swapped too.
+    // a set rack is worth keeping (with sets on) only if you have enough different miners of its set to reach a level
     const setReachable = (r: RoomRack) => {
       const st = rackSetOf(r)
       if (!st) return false
@@ -1014,17 +1059,47 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       const first = Math.min(...st.levels.map(l => l.condition_amount))
       return Number.isFinite(first) && have.size >= first
     }
-    const current = roomRacks === 'plain'
-      // (raw power keeps a smaller set rack only if it's already full size: shelves matter more than the set)
-      ? work.racks.map(r => ((r.bonus === 0 && r.rows >= 4) || (withSets && setReachable(r) && (goal !== 'raw' || r.rows >= 4)))
-        ? r
-        : { id: `${r.id}_plain`, name: 'Regular Rack 8', rows: 4, bonus: 0, room: r.room, pos: r.pos })
-      : work.racks
+    const inventory = [...input.invRacks, ...(work.spare ?? [])].filter(r => !work.racks.some(w => w.id === r.id))
+    const plainRack = (r: RoomRack, k: number): RoomRack =>
+      ({ id: `${r.id ?? 'spot'}_plain${k}`, name: '0% Rack 8', rows: 4, bonus: 0, room: r.room, pos: r.pos } as RoomRack)
+    let current: RoomRack[]
+    let spare: RoomRack[]
+    if (rackMode === 'mine') {
+      // your racks, in the room and in the inventory, are one pool: the best go into the room, wherever they
+      // were (a weaker rack in the room can make way for a better one from the inventory).
+      //  - miner power: the biggest racks (more miners), and the LOWEST bonus first: rack % only adds power
+      //    that counts toward the league limit, leaving less room for miner power
+      //  - bonus / default: set racks first (with sets on), then the HIGHEST bonus, then the biggest
+      const better = (a: RoomRack, b: RoomRack) => goal === 'raw'
+        ? b.rows - a.rows || a.bonus - b.bonus
+        : (setsOn ? (rackSetOf(b) ? 1 : 0) - (rackSetOf(a) ? 1 : 0) : 0) || b.bonus - a.bonus || b.rows - a.rows
+      const inRoom = new Set(work.racks.map(r => r.id))
+      spare = [...work.racks, ...inventory].sort(better)
+      // every spot a rack is in now gets the next best one (its place, its own room); empty spots come after
+      current = work.racks.map(r => {
+        const pick = spare.shift()!
+        return pick.id === r.id ? r : { ...pick, room: r.room, pos: r.pos, ...(inRoom.has(pick.id) ? {} : { assumed: true }) }
+      })
+    } else {
+      // every rack 0%: a rack in the room that already is 0% stays; the others (and empty spots) get your own
+      // 0% racks, the biggest first, then plain 0% 8-cell racks. With sets on, a set rack you can level stays.
+      spare = inventory.filter(r => r.bonus === 0).sort((a, b) => b.rows - a.rows)
+      current = work.racks.map((r, k) => {
+        if (r.bonus === 0 || (setsOn && setReachable(r))) return r
+        const own = spare.shift()
+        return own ? { ...own, room: r.room, pos: r.pos, assumed: true } : plainRack(r, k)
+      })
+    }
+    // a rack the optimizer leaves empty isn't added
+    const fillers = rooms.flatMap(n => fillerRacks(n, work.racks)).map(ph => {
+      const own = spare.shift()
+      return own ? { ...own, room: ph.room, pos: ph.pos, assumed: true } : ph
+    })
     const racks = [...current, ...fillers]
     if (racks.length === 0 || allMiners.length === 0) return
     setBusy(true); setSelectedUid(null)
-    const job = { id: Date.now(), racks, miners: allMiners, capGh, goal, sets: setCatalog, withSets }
-    const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()}${job.withSets ? ' with sets' : ''}${roomRacks === 'plain' ? ', 0% racks' : ''} · ${targetLeague ?? 'no limit'}`
+    const job = { id: Date.now(), racks, miners: allMiners, capGh, goal, sets: setCatalog, withSets: setsOn }
+    const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()}${job.withSets ? ' with sets' : ''}${rackMode === 'plain' ? ', 0% racks' : ''} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
       const tidy = { ...r, racks: tidyRacks(r.racks, racks) } // reading order: top-left first
@@ -1135,7 +1210,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             <div>
               <p className={labelCls}>Username</p>
               <UsernameFetch
-                onLoaded={d => { applyProfile(d); setPasteOpen(false) }}
+                onLoaded={d => applyProfile(d)}
                 fallbackHint="You can paste the room data in Manual instead."
               />
             </div>
@@ -1486,7 +1561,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   return (
     // wide window: power on the left, the room in the middle, what you can change on the right;
     // narrower: the room first, then power, then the controls (goes by this window's width, not the screen's)
-    <div ref={layoutRef} className={cn('grid gap-5 items-start', wide ? 'grid-cols-[290px_minmax(0,1fr)_290px]' : 'grid-cols-1')} style={fill ? { height: fill } : undefined}>
+    <div ref={layoutRef} className={cn('grid gap-3 items-start', wide ? 'grid-cols-[290px_minmax(0,1fr)_290px]' : 'grid-cols-1')} style={fill ? { height: fill } : undefined}>
       <aside className={cn('space-y-4', wide ? 'order-1 pr-1 [scrollbar-width:thin]' : 'order-2')} style={sideStyle}>
         {leaguesLoading && <p className="text-xs text-slate-400">Loading league catalog...</p>}
         {leaguesError && (
@@ -1499,34 +1574,25 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         )}
         {powerCard}
       </aside>
-      <div className={cn('min-w-0 space-y-5', wide ? 'order-2 pr-1 [scrollbar-width:thin]' : 'order-1')} style={colStyle}>
+      <div className={cn('min-w-0 space-y-3', wide ? 'order-2 pr-1 [scrollbar-width:thin]' : 'order-1')} style={colStyle}>
         {roomCard}
         <RoomInventory editing={editing} source={source} setSource={setSource} setNames={setNames} minerSet={m => minerSetOf(m, setCatalog)?.name ?? null}
           rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={d => (d.set_id && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
           dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={placeRack} onAddDbRack={addDbRack}
           emptyHint={{ miners: allMiners.length ? 'Every miner is on a rack.' : 'Paste your inventory miners in the panel to see them here.', racks: input.invRacks.length ? 'Every inventory rack is in the room.' : 'Paste your inventory racks in the panel to see them here.' }} />
       </div>
-      <aside className={cn('order-3 space-y-4', wide && 'pr-1 [scrollbar-width:thin]')} style={sideStyle}>
+      <aside className={cn('order-3 space-y-3', wide && 'pr-1 [scrollbar-width:thin]')} style={sideStyle}>
         {pasteCard}
-      <Card padding="sm" className="space-y-3">
-        <label className="block">
-          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
-          <select
-            value={league}
-            onChange={e => setLeague(e.target.value)}
-            disabled={leaguesLoading || !!leaguesError || leagues.length === 0}
-            className="mt-1 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg text-sm text-white px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
-          >
-            <option value="">Stay in my league{currentLeague ? ` (${currentLeague})` : ''}</option>
-            {leagues.map(item => {
-              const maxGh = maxLeaguePowerGh(item.name, leagues)
-              return <option key={item.id} value={item.name}>{item.name} · max {Number.isFinite(maxGh) ? formatHashrate(maxGh) : 'no limit'}</option>
-            })}
-            <option value="none">No limit (highest raw power)</option>
-          </select>
-        </label>
+      <Card padding="sm" className="space-y-2.5">
+        <div className="block">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
+          <LeaguePicker value={league} onChange={setLeague} disabled={leaguesLoading || !!leaguesError || leagues.length === 0}
+            currentLeague={currentLeague}
+            noLimitHint={goal === 'raw' ? 'most miner power' : goal === 'bonus' ? 'most bonus' : 'most total power'}
+            options={leagues.map(item => ({ name: item.name, icon: leagueImageUrl(item.id), maxGh: maxLeaguePowerGh(item.name, leagues) }))} />
+        </div>
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 mb-1">Rooms you have <span className="font-normal text-slate-500">(click to turn on/off)</span></p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1" title="Click a room to turn it on or off">Rooms you have</p>
           <div className="flex gap-1.5">
             {ROOM_NUMBERS.map(n => {
               const on = rooms.includes(n)
@@ -1546,43 +1612,36 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           </div>
         </div>
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 mb-1">Optimize for</p>
-          <div role="radiogroup" aria-label="Optimize for" className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-900/60 border border-slate-700/60">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Optimize for</p>
+          {/* the same joined buttons as "My items / All items": each as wide as its label needs */}
+          <div role="radiogroup" aria-label="Optimize for" className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
             {GOALS.map(g => (
               <button
                 key={g.id} type="button" role="radio" aria-checked={goal === g.id}
                 onClick={() => setGoal(g.id)} title={g.hint}
-                className={cn(
-                  'rounded-md px-1.5 py-1.5 text-xs font-semibold transition-colors',
-                  goal === g.id ? 'bg-purple-500 text-white shadow' : 'text-slate-400 hover:text-white',
-                )}
+                className={cn('flex-auto whitespace-nowrap px-2.5 py-2.5 transition', goal === g.id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}
               >{g.label}</button>
             ))}
           </div>
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Racks in the room</p>
-          <div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/70 p-1 text-xs font-semibold">
-            {([['keep', 'Keep mine', 'Keep the racks in your room, with their bonus %'], ['plain', 'Swap to 0%', 'Swap the racks in your room for plain 0% Regular Rack 8s (with sets on, set racks stay when you have enough of the set to reach a level)']] as const).map(([id, l, hint]) => (
-              <button key={id} type="button" role="radio" aria-checked={roomRacks === id} title={hint} onClick={() => setRoomRacks(id)}
-                className={cn('rounded-lg px-2 py-1.5 transition', roomRacks === id ? 'bg-purple-500 text-white shadow' : 'text-slate-400 hover:text-white')}>{l}</button>
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Racks</p>
+          <div role="radiogroup" aria-label="Racks" className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+            {([
+              ['mine', 'My racks', 'The racks in your room as they are; empty spots get your inventory racks, then 0% racks'],
+              ['plain', '0% racks', 'Every rack a 0% one: your own 0% racks first, then plain 0% racks (with sets on, set racks you can level stay)'],
+            ] as const).map(([id, l, hint]) => (
+              <button key={id} type="button" role="radio" aria-checked={rackMode === id} title={hint} onClick={() => setRackMode(id)}
+                className={cn('flex-1 whitespace-nowrap px-2.5 py-2.5 transition', rackMode === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
         </div>
-        <div>
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Empty rack spots</p>
-          <div role="radiogroup" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/70 p-1 text-xs font-semibold">
-            {([['mine', 'My racks', 'Fill empty spots with your inventory racks (their bonus %), then 0% racks'], ['plain', '0% racks', 'Fill empty spots with plain 0% racks']] as const).map(([id, l, hint]) => (
-              <button key={id} type="button" role="radio" aria-checked={rackFill === id} title={hint} onClick={() => setRackFill(id)}
-                className={cn('rounded-lg px-2 py-1.5 transition', rackFill === id ? 'bg-purple-500 text-white shadow' : 'text-slate-400 hover:text-white')}>{l}</button>
-            ))}
-          </div>
-        </div>
-        <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300"
-          title={goal === 'raw' ? 'Put set miners on their own set’s racks, even if it costs some raw power' : 'Put set miners on their own set’s racks, for the set bonus'}>
-          <input type="checkbox" checked={withSets} onChange={e => setWithSets(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
-          <span>Use sets</span>
-        </label>
+        {goal !== 'raw' && (
+          <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300" title="Put set miners on their own set’s racks, for the set bonus">
+            <input type="checkbox" checked={withSets} onChange={e => setWithSets(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
+            <span>Use sets</span>
+          </label>
+        )}
         <div className="space-y-2">
           <Button className="w-full" onClick={optimize} loading={busy} icon={<Sparkles className="h-4 w-4" />} disabled={!hasData || allMiners.length === 0 || leaguesLoading || !!leaguesError || leagues.length === 0}>
             {busy ? 'Optimizing…' : 'Optimize'}

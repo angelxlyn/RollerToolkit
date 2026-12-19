@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Filter, ArrowUpDown, Check, X, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
 import { RarityIcon } from '../../components/RarityIcon'
+import { addedTime } from '../../lib/addedOrder'
+import sellableIcon from '../../assets/icons/sellable.svg'
+import unsellableIcon from '../../assets/icons/unsellable.svg'
 import { cn, RC, formatHashrate } from '../../lib/utils'
 import { LEVEL_NAMES, type OwnedMiner, type RoomRack, type DbRack } from './optimizer'
 import type { Miner } from '../../types'
@@ -103,6 +106,10 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   minerSet: (m: OwnedMiner) => string | null; rackSet: (r: RoomRack) => string | null; dbMinerSet: (d: Miner) => string | null
 }) {
   const [tab, setTab] = useState<'racks' | 'miners'>('miners')
+  // each tab keeps its own filters: a filter set on racks doesn't carry over to miners (and back)
+  type Filters = { cells: Set<number>; rars: Set<number>; powerMin: string; powerMax: string; bonusMin: string; bonusMax: string; setF: string; sell: Set<'yes' | 'no'> }
+  const emptyFilters = (): Filters => ({ cells: new Set(), rars: new Set(), powerMin: '', powerMax: '', bonusMin: '', bonusMax: '', setF: '', sell: new Set() })
+  const saved = useRef<Record<'racks' | 'miners', Filters>>({ racks: emptyFilters(), miners: emptyFilters() })
   const [query, setQuery] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   const [cells, setCells] = useState<Set<number>>(new Set())
@@ -163,8 +170,10 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
       // a miner's rarities newest first: Unreal (the latest merge) down to Common
       .flatMap(d => rarities(d).reverse().map(([k, lvl]) => ({ d, k, lvl, power: d[k]!.power!, bonus: d[k]!.bonus ?? 0 }))),
     x => x.power, x => x.bonus), [all, dbMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, dbMinerSet, sell]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dbR = useMemo(() => !all ? [] : order(dbRacks.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.slots)) && inBonus(d.bonus) && inSet(d.set) && inSell(d.sellable)), () => 0, d => d.bonus),
-    [all, dbRacks, q, cells, bMin, bMax, sort, setF, sell]) // eslint-disable-line react-hooks/exhaustive-deps
+  // newest first like the admin list: the release date, else when RollerCoin created the rack (its id)
+  const dbRacksNewest = useMemo(() => [...dbRacks].sort((a, b) => addedTime(b.id ?? '', b.released) - addedTime(a.id ?? '', a.released) || a.name.localeCompare(b.name)), [dbRacks])
+  const dbR = useMemo(() => !all ? [] : order(dbRacksNewest.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.slots)) && inBonus(d.bonus) && inSet(d.set) && inSell(d.sellable)), () => 0, d => d.bonus),
+    [all, dbRacksNewest, q, cells, bMin, bMax, sort, setF, sell]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const list: number = tab === 'miners' ? (all ? dbM.length : miners.length) : (all ? dbR.length : racks.length)
   const pages = Math.max(1, Math.ceil(list / perPage))
@@ -174,13 +183,21 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const inputCls = 'h-7 w-20 rounded-md border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white focus:border-purple-500 focus:outline-none'
   const iconBtn = (on: boolean) => cn('relative grid h-10 w-10 place-items-center rounded-xl border transition', on ? 'border-slate-500 bg-slate-700 text-white' : 'border-slate-700 text-slate-400 hover:text-white')
   const minerName = (m: OwnedMiner) => m.level != null ? LEVEL_NAMES[m.level]?.toLowerCase() : null
-  const switchTab = (t: 'racks' | 'miners') => { setTab(t); setCells(new Set()); setPage(0) }
+  const switchTab = (t: 'racks' | 'miners') => {
+    if (t === tab) return
+    saved.current[tab] = { cells, rars, powerMin, powerMax, bonusMin, bonusMax, setF, sell }
+    const f = saved.current[t]
+    setCells(f.cells); setRars(f.rars); setPowerMin(f.powerMin); setPowerMax(f.powerMax)
+    setBonusMin(f.bonusMin); setBonusMax(f.bonusMax); setSetF(f.setF); setSell(f.sell)
+    setTab(t); setPage(0)
+  }
 
   return (
     <div className="space-y-3 rounded-2xl border border-slate-800 bg-tint-14111f p-3">
-      {/* toolbar: search, filters, sort · Racks / Miners · My items / All items */}
+      {/* toolbar: search, filters, sort · Racks / Miners · My items / All items. In a narrow window the two
+          choices drop to their own line together (side by side), instead of scattering */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-56">
+        <div className="relative min-w-[110px] flex-1 basis-[110px] max-w-[16rem]">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} placeholder={`Search ${tab}…`}
             className="h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
@@ -192,24 +209,27 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
         <label className="relative flex items-center">
           <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
           <select value={sort} onChange={e => setSort(e.target.value as SortKey)} title="Sort"
-            className="h-10 rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-2 text-sm text-white focus:border-purple-500 focus:outline-none">
+            className="h-10 w-[168px] rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none">
             {SORTS.filter(s => tab === 'miners' || !s.key.startsWith('power')).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
-        <div className="mx-auto flex overflow-hidden rounded-xl border border-slate-700 bg-tint-0f0b17 p-1 text-sm font-semibold">
+        {/* a choice (what the list shows), so the same solid joined buttons as My items / All items */}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label="Racks or miners" className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           {(['racks', 'miners'] as const).map(t => (
-            <button key={t} type="button" onClick={() => switchTab(t)} aria-pressed={tab === t}
-              className={cn('rounded-lg px-5 py-1.5 capitalize transition', tab === t ? 'bg-slate-600 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
+            <button key={t} type="button" role="radio" onClick={() => switchTab(t)} aria-checked={tab === t}
+              className={cn('px-2.5 py-2.5 capitalize transition', tab === t ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
           ))}
         </div>
         {(
           <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold" title="Your inventory, or anything from the database">
             {([['mine', 'My items'], ['all', 'All items']] as const).map(([id, l]) => (
               <button key={id} type="button" onClick={() => { setSource(id); setPage(0) }} aria-pressed={source === id}
-                className={cn('px-3 py-2.5 transition', source === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
+                className={cn('whitespace-nowrap px-2.5 py-2.5 transition', source === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
         )}
+        </div>
       </div>
 
 
@@ -219,6 +239,14 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
             <span className={label}>Cells</span>
             <div className="flex h-7 items-center gap-3.5">
               {(tab === 'miners' ? [1, 2] : [6, 8]).map(c => <CheckPill key={c} on={cells.has(c)} onClick={() => setCells(s => toggled(s, c))}>{c}</CheckPill>)}
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className={label}>Sellable</span>
+            <div className="flex h-7 items-center gap-3.5 whitespace-nowrap">
+              {/* the same icons as the Miner Collection */}
+              <CheckPill on={sell.has('yes')} onClick={() => { setSell(s => toggled(s, 'yes')); setPage(0) }} title="Sellable"><img src={sellableIcon} alt="Sellable" className="h-4 w-4" /></CheckPill>
+              <CheckPill on={sell.has('no')} onClick={() => { setSell(s => toggled(s, 'no')); setPage(0) }} title="Not sellable"><img src={unsellableIcon} alt="Not sellable" className="h-4 w-4" /></CheckPill>
             </div>
           </div>
           {tab === 'miners' && (
@@ -231,6 +259,16 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
               </div>
             </div>
           )}
+          <div className="flex flex-col gap-1.5">
+            <span className={label}>Set</span>
+            <select value={setF} onChange={e => { setSetF(e.target.value); setPage(0) }}
+              className="h-7 max-w-[180px] rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
+              <option value="">Any</option>
+              <option value="in">Part of a set</option>
+              <option value="out">Not in a set</option>
+              {setNames.length > 0 && <optgroup label="Set">{setNames.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+            </select>
+          </div>
           {tab === 'miners' && (
             <div className="flex flex-col gap-1.5">
               <span className={label}>Power</span>
@@ -244,23 +282,6 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
               </div>
             </div>
           )}
-          <div className="flex flex-col gap-1.5">
-            <span className={label}>Sellable</span>
-            <div className="flex h-7 items-center gap-3.5 whitespace-nowrap">
-              <CheckPill on={sell.has('yes')} onClick={() => { setSell(s => toggled(s, 'yes')); setPage(0) }}>Sellable</CheckPill>
-              <CheckPill on={sell.has('no')} onClick={() => { setSell(s => toggled(s, 'no')); setPage(0) }}>Not sellable</CheckPill>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className={label}>Set</span>
-            <select value={setF} onChange={e => { setSetF(e.target.value); setPage(0) }}
-              className="h-7 max-w-[180px] rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
-              <option value="">Any</option>
-              <option value="in">Part of a set</option>
-              <option value="out">Not in a set</option>
-              {setNames.length > 0 && <optgroup label="Set">{setNames.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
-            </select>
-          </div>
           <div className="flex flex-col gap-1.5">
             <span className={label}>Bonus (%)</span>
             <div className="flex h-7 items-center gap-2">

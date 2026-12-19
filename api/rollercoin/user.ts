@@ -16,7 +16,7 @@ import { rcGet } from './_rollercoin.js'
  * never hammer RollerCoin.
  */
 
-const CACHE_MS = 2 * 60 * 1000       // reuse a lookup for 2 minutes
+const CACHE_MS = 30 * 1000           // reuse a lookup for 30 seconds (a changed room shows soon)
 const COOLDOWN_MS = 10 * 1000        // per visitor, between fresh lookups
 
 type Cached = { at: number; body: unknown }
@@ -48,7 +48,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const key = name.toLowerCase()
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < CACHE_MS) {
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60')
+    res.setHeader('Cache-Control', 'public, s-maxage=30')
     return res.status(200).json({ ...(hit.body as object), cached: true })
   }
 
@@ -93,7 +93,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     cache.set(key, { at: Date.now(), body })
     if (cache.size > 500) cache.delete(cache.keys().next().value as string)
 
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=60')
+    res.setHeader('Cache-Control', 'public, s-maxage=30')
     return res.status(200).json(body)
   } catch (err: any) {
     const status = err?.status ?? 502

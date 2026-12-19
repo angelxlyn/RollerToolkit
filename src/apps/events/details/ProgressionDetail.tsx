@@ -222,7 +222,8 @@ export default function ProgressionDetail({ event }: DetailProps) {
 }
 
 /** level rewards in the Puzzle board's shape, so the totals look the same: "200 RST", "Repair Kit x3", miners */
-function toTiles(rewards: EventReward[]): BoardTile[] {
+/** level rewards as reward tiles, so the totals can be shown like a board's (Puzzle uses it too) */
+export function toTiles(rewards: EventReward[]): BoardTile[] {
   return rewards.map((r, i) => {
     const part = r.type === 'mutation_component' && r.itemId ? PART_IDS[r.itemId] : null
     const label = r.miner ? r.miner.name || r.label

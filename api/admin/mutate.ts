@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { getAdminSupabaseClient } from '../sheets/supabaseClient.js'
+import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method !== 'POST') {
