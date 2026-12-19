@@ -33,6 +33,16 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
     try { return { ok: parseCollectionResponses(text) } } catch (e: any) { return { err: e.message as string } }
   }, [text])
   const existing = useMemo(() => new Map(miners.map(m => [m.id, m])), [miners])
+  // a saved miner by any of its RollerCoin miner_ids: its saved id can differ from RollerCoin's file name
+  // (e.g. "corsair’s_oath" from the sheet vs "corsairs_oath"), and the miner_ids are the same either way
+  const byMarketId = useMemo(() => {
+    const map = new Map<string, Miner>()
+    for (const m of miners) for (const r of RARITY_COLUMNS) {
+      const mid = (m as any)[r]?.market_id
+      if (mid) map.set(String(mid), m)
+    }
+    return map
+  }, [miners])
   const setIdByName = useMemo(() => new Map(sets.map(s => [norm(s.name), s.id])), [sets])
   const setNameById = useMemo(() => new Map(sets.map(s => [s.id, s.name])), [sets])
 
@@ -51,6 +61,7 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
         </span>
       )
       const old = existing.get(m.id)
+        ?? RARITY_COLUMNS.map(r => m.rarities[r]?.market_id).filter(Boolean).map(mid => byMarketId.get(mid!)).find(Boolean)
       // which rarities are in the set: null = all of them (most sets), else just those (e.g. Legendary + Unreal)
       const rarityList = (rs: string[]) => RARITY_COLUMNS.filter(r => rs.includes(r))
       const setText = (sid: string | null, rs: string[] | null) =>
@@ -88,6 +99,11 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
         if (v.market_id && o.market_id !== v.market_id) { values[`${r}_market_id`] = v.market_id; lines.push(o.market_id ? diff(`${r} miner_id`, '…' + o.market_id.slice(-6), '…' + v.market_id.slice(-6)) : `${r} miner_id added`) }
       }
       if (!old.description && m.description) { values.description = m.description; lines.push('Description added') }
+      // RollerCoin sometimes makes a miner sellable (or not) later: follow what the paste says
+      if (m.sellable_known && Boolean(old.sellable) !== m.sellable) {
+        values.sellable = m.sellable
+        lines.push(diff('sellable', old.sellable ? 'yes' : 'no', m.sellable ? 'yes' : 'no'))
+      }
       // the set, per rarity: start from what's saved, then apply what this paste says about each rarity
       if (m.in_set.length || (old.set_id && m.not_in_set.length)) {
         const all = RARITY_COLUMNS.filter(r => old[r]?.power != null || m.rarities[r])
@@ -104,7 +120,7 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
       }
       if (lines.length) {
         changed.push({ key: m.id, title: m.name, image: RC.minerImage(m.id), pixel: true, lines })
-        updates.push({ id: m.id, values })
+        updates.push({ id: old.id, values })   // the saved row, even if its id is spelled differently
       }
     }
     return { inserts, updates, added, changed, total: parsed.ok.miners.length, entries: parsed.ok.entries, skipped: parsed.ok.skipped, missingSets: [...missingSets] }
@@ -146,10 +162,18 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
       </div>
       <div className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
         <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-        <p><b>Storage → Collection</b>: <code>collection/items</code> (Basic, Merge)</p>
+        <p><b>Storage → Collection</b>: <code>collection/items</code> (Basic, Merge), or drop the console script's <code>rollercoin-collection.json</code> here</p>
       </div>
       <textarea
         value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
+        // drop the downloaded file (or several) onto the box: their contents go in, one after another
+        onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }}
+        onDrop={async e => {
+          if (!e.dataTransfer.files?.length) return
+          e.preventDefault()
+          const texts = await Promise.all([...e.dataTransfer.files].map(f => f.text()))
+          setText(prev => [prev.trim(), ...texts].filter(Boolean).join('\n')); setDone(null); setError(null)
+        }}
         placeholder='{"success":true,"data":{"items":[…]}}' spellCheck={false}
         className="w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600"
       />

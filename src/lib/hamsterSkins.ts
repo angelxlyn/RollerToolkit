@@ -58,4 +58,6 @@ export async function guessSkins(idleUrl: string | null | undefined): Promise<Sk
 }
 
 /** a hamster that has a level 1 picture but not its other skins yet */
-export const needsSkins = (h: { image?: string | null; skins?: Skin[] }) => !!h.image && IDLE.test(h.image) && (h.skins?.length ?? 0) < 2
+/** a hamster that starts at level 50 or later (like Hamageddon) has no earlier looks to find: its picture is its skin */
+export const needsSkins = (h: { image?: string | null; skins?: Skin[]; baseLevel?: number | null }) =>
+  !!h.image && IDLE.test(h.image) && (h.skins?.length ?? 0) < 2 && (h.baseLevel ?? 1) < 50

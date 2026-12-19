@@ -29,6 +29,22 @@ export function normalizePartPrices(prices: Partial<PartPrices>): PartPrices {
   return out
 }
 
+/**
+ * Owned parts copied from RollerCoin's inventory: "Rare / Hashboard / Quantity: / 2 …" (one per line, or all on one
+ * line). Returns part id → how many.
+ */
+export function parseOwnedParts(text: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  const re = /\b(common|uncommon|rare|epic|legendary)\s+(fan|wire|hashboard)s?\b[\s:]*(?:quantity|qty|amount)?[\s:]*([0-9][0-9,.\s]*)/gi
+  for (const m of text.matchAll(re)) {
+    const rarity = m[1].toLowerCase() as PartRarity, part = m[2].toLowerCase() as PartType
+    const n = parseInt(m[3].replace(/[,.\s]/g, ''), 10)
+    const id = partIdOf(part, rarity)
+    if (id && Number.isFinite(n)) out[id] = n
+  }
+  return out
+}
+
 /** Prices copied from RollerCoin's marketplace ("Rare Wire … 0.10185 RLT"), any layout */
 export function parseBulkPaste(text: string): Partial<PartPrices> {
   const result: Partial<PartPrices> = {}
@@ -103,7 +119,15 @@ export function useInventory() {
     setInv(next)
     window.dispatchEvent(new Event(INV_EVENT))
   }
-  return { inv, setHave }
+  /** set several at once (a paste): each id to its number, 0 removes it */
+  const setMany = (values: Record<string, number>) => {
+    const next = { ...readInv() }
+    for (const [id, n] of Object.entries(values)) { if (n > 0) next[id] = n; else delete next[id] }
+    try { localStorage.setItem(LS_INV, JSON.stringify(next)) } catch { /* ignore */ }
+    setInv(next)
+    window.dispatchEvent(new Event(INV_EVENT))
+  }
+  return { inv, setHave, setMany }
 }
 
 // ── crafting recipes: RollerCoin's current numbers (pasted in admin), else the built-in ones ──
@@ -178,6 +202,54 @@ export function partPlan(part: PartType, start: PartRarity, target: PartRarity, 
 }
 
 // ── the cheapest mix ──
+/** RollerCoin's marketplace fee: a listing's buyer price is the seller's price + 5%, so selling at the market price P brings in P ÷ 1.05 */
+export const SELL_FEE = 0.05
+/** what one owned part brings in if sold at the marketplace price (commons can't be sold) */
+export const saleValue = (prices: PartPrices, part: PartType, r: PartRarity, fee = SELL_FEE) =>
+  r === 'common' ? 0 : (prices[part][r] || 0) / (1 + fee)
+
+/** merging `k` parts of rarity `to` up from rarity `from` (owned): the `from` parts it takes and the merge fees */
+export function mergeUp(part: PartType, from: PartRarity, to: PartRarity, k: number, discount: number, convs: ConvTable = CONVERTERS) {
+  let need = k, fees = 0
+  for (let j = RARITIES.indexOf(to); j > RARITIES.indexOf(from); j--) {
+    const conv = convs[part][RARITIES[j] as Exclude<PartRarity, 'common'>]
+    fees += need * conv.mergeFee * (1 - discount)
+    need = Math.round(need * conv.requiredParts * (1 - discount))
+  }
+  return { parts: need, fees }
+}
+
+/** one way to turn spare parts into RLT: sell `items` of rarity `as`, after merging them up from `from` if `as` is higher */
+export interface SaleStep { from: PartRarity; as: PartRarity; items: number; parts: number; fees: number; price: number; income: number }
+
+/**
+ * The best way to sell owned parts of rarity `r`: as they are, or merged up first (any higher rarity except
+ * `skip`, the target), whichever brings in the most per part after the merge fees and the 5% fee.
+ */
+export function bestSaleRoute(part: PartType, r: PartRarity, prices: PartPrices, discount: number, convs: ConvTable, skip?: PartRarity) {
+  let best: { as: PartRarity; perPart: number } | null = null
+  for (let j = RARITIES.indexOf(r); j < RARITIES.length; j++) {
+    const as = RARITIES[j]
+    if (as === skip && as !== r) continue
+    const v = saleValue(prices, part, as)
+    if (v <= 0) continue
+    const { parts, fees } = mergeUp(part, r, as, 1, discount, convs)
+    const perPart = (v - fees) / parts
+    if (perPart > 0 && (!best || perPart > best.perPart + 1e-12)) best = { as, perPart }
+  }
+  return best
+}
+
+/**
+ * What one owned part is worth when deciding to use or sell it: the most it can sell for (as it is or merged up),
+ * but never more than buying one costs, so the plan doesn't buy parts just to keep yours for selling
+ */
+export function ownedWorth(part: PartType, r: PartRarity, prices: PartPrices, discount: number, convs: ConvTable, skip?: PartRarity) {
+  const route = bestSaleRoute(part, r, prices, discount, convs, skip)?.perPart ?? 0
+  const market = prices[part][r] || 0
+  return market > 0 ? Math.min(route, market) : route
+}
+
 export interface BestPlan {
   feasible: boolean
   used: Partial<Record<PartRarity, number>>     // owned parts used, per rarity
@@ -185,7 +257,13 @@ export interface BestPlan {
   crafted: Partial<Record<PartRarity, number>>  // parts made by merging, per rarity
   partsCost: number
   fees: number
-  total: number
+  total: number                                 // RLT spent: parts bought + merge fees
+  /** with selling on: the spare owned parts (below the target) to sell, just enough to pay for what's bought and
+   *  the merge fees, each sold the most profitable way (as it is, or merged up first); and what they bring in */
+  sales: SaleStep[]
+  saleIncome: number
+  /** merge fees for parts merged up before selling them (part of the cost the sales cover) */
+  saleFees: number
 }
 
 /**
@@ -193,35 +271,70 @@ export interface BestPlan {
  * then whichever is cheaper per part, buying at that rarity or merging from the one below (which can
  * itself mix). Owned lower parts are free, so merging a few can beat buying even when buying is cheaper
  * per part. The forge discount rounds the parts per merge like RollerCoin does.
+ *
+ * With `sell` on, an owned part isn't free: it's worth what selling it brings in (market price ÷ 1.05), so the
+ * plan may sell some and buy or merge others instead; owned parts it doesn't use are listed to sell.
  */
 export function bestPartPlan(part: PartType, target: PartRarity, qty: number,
-  prices: PartPrices, owned: Record<string, number>, discount: number, convs: ConvTable = CONVERTERS): BestPlan {
-  type Sol = BestPlan
-  const empty = (): Sol => ({ feasible: true, used: {}, buy: {}, crafted: {}, partsCost: 0, fees: 0, total: 0 })
-  const INF: Sol = { ...empty(), feasible: false, total: Infinity }
+  prices: PartPrices, owned: Record<string, number>, discount: number, convs: ConvTable = CONVERTERS, sell = false): BestPlan {
+  // obj: what the choice is judged by = RLT spent + the sale value of the owned parts it uses up
+  type Sol = Omit<BestPlan, 'sales' | 'saleIncome' | 'saleFees'> & { obj: number }
+  const empty = (): Sol => ({ feasible: true, used: {}, buy: {}, crafted: {}, partsCost: 0, fees: 0, total: 0, obj: 0 })
+  const INF: Sol = { ...empty(), feasible: false, total: Infinity, obj: Infinity }
   const memo = new Map<string, Sol>()
+  // an owned part is worth the most it can sell for: as it is, or merged up first
+  const worth = new Map<PartRarity, number>()
+  const value = (r: PartRarity) => {
+    if (!sell) return 0
+    if (!worth.has(r)) worth.set(r, ownedWorth(part, r, prices, discount, convs, target))
+    return worth.get(r)!
+  }
 
+  /** the best way to cover `n` at rarity i: with owned parts, or (when selling) maybe fewer of them */
   const solve = (i: number, n: number): Sol => {
     if (n <= 0) return empty()
-    const key = `${i}:${n}`
+    const key = `s${i}:${n}`
     const hit = memo.get(key); if (hit) return hit
     const r = RARITIES[i]
-    const use = Math.min(owned[partIdOf(part, r)] ?? 0, n)
-    const m = n - use
+    const have = Math.min(owned[partIdOf(part, r)] ?? 0, n)
+    const v = value(r)
+    // use u owned parts (each worth v when it could be sold) and get the rest another way
+    const h = (u: number) => u * v + rest(i, n - u).obj
+    let u = have
+    if (v > 0 && have > 0) {
+      let lo = 0, hi = have
+      // a tie goes to using your own part (keeping it to sell is only worth it when it pays more)
+      while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (h(mid + 1) - h(mid) <= 1e-12) lo = mid + 1; else hi = mid }
+      u = lo
+      for (const c of [have, 0, lo - 1, lo + 1]) if (c >= 0 && c <= have && (h(c) < h(u) - 1e-12 || (Math.abs(h(c) - h(u)) <= 1e-12 && c > u))) u = c
+    }
+    const rs = rest(i, n - u)
+    const out: Sol = rs.feasible
+      ? { ...rs, used: { ...rs.used, ...(u ? { [r]: u } : {}) }, obj: rs.obj + u * v }
+      : INF
+    memo.set(key, out)
+    return out
+  }
+
+  /** get `m` parts of rarity i without owned ones of that rarity: buy them, or merge from the rarity below */
+  const rest = (i: number, m: number): Sol => {
+    if (m <= 0) return empty()
+    const key = `r${i}:${m}`
+    const hit = memo.get(key); if (hit) return hit
+    const r = RARITIES[i]
     const price = prices[part][r] || 0
     let out: Sol
-    if (m === 0) out = { ...empty(), used: { [r]: use } }
-    else if (i === 0) {
-      out = price > 0 ? { ...empty(), used: use ? { [r]: use } : {}, buy: { [r]: m }, partsCost: m * price, total: m * price } : INF
+    if (i === 0) {
+      out = price > 0 ? { ...empty(), buy: { [r]: m }, partsCost: m * price, total: m * price, obj: m * price } : INF
     } else {
       const conv = convs[part][r as Exclude<PartRarity, 'common'>]
       const input = (k: number) => Math.round(k * conv.requiredParts * (1 - discount))
       const fee = (k: number) => k * conv.mergeFee * (1 - discount)
-      // cost of crafting k of the m and buying the rest
+      // judged cost of crafting k of the m and buying the rest
       const f = (k: number) => {
         if (price <= 0 && k < m) return Infinity
         const below = solve(i - 1, input(k))
-        return below.feasible ? (m - k) * price + fee(k) + below.total : Infinity
+        return below.feasible ? (m - k) * price + fee(k) + below.obj : Infinity
       }
       let k: number
       if (price <= 0) k = m
@@ -235,24 +348,54 @@ export function bestPartPlan(part: PartType, target: PartRarity, qty: number,
         k = lo
         for (const c of [0, m, lo - 1, lo + 1]) if (c >= 0 && c <= m && f(c) < f(k) - 1e-12) k = c
       }
-      const total = f(k)
-      if (!Number.isFinite(total)) out = INF
+      const obj = f(k)
+      if (!Number.isFinite(obj)) out = INF
       else {
         const below = solve(i - 1, input(k))
         const buyHere = m - k
         out = {
           feasible: true,
-          used: { ...below.used, ...(use ? { [r]: use } : {}) },
+          used: below.used,
           buy: { ...below.buy, ...(buyHere ? { [r]: buyHere } : {}) },
           crafted: { ...below.crafted, ...(k ? { [r]: k } : {}) },
           partsCost: below.partsCost + buyHere * price,
           fees: below.fees + fee(k),
-          total,
+          total: below.total + buyHere * price + fee(k),
+          obj,
         }
       }
     }
     memo.set(key, out)
     return out
   }
-  return solve(RARITIES.indexOf(target), qty)
+
+  const t = RARITIES.indexOf(target)
+  const { obj: _obj, ...best } = solve(t, qty)
+  // with selling on: sell only as many spare owned parts (the ones the plan doesn't use) as it takes to pay for
+  // what it buys and the merge fees; each sold its most profitable way (merged up first if that pays more),
+  // the parts worth the most first, so as few as possible
+  const sales: SaleStep[] = []
+  let saleIncome = 0, saleFees = 0
+  if (sell && best.feasible && best.total > 0) {
+    let need = best.total
+    const spare = RARITIES.slice(0, t)
+      .map(r => ({ r, left: (owned[partIdOf(part, r)] ?? 0) - (best.used[r] ?? 0), route: bestSaleRoute(part, r, prices, discount, convs, target) }))
+      .filter(x => x.left > 0 && x.route)
+      .sort((a, b) => b.route!.perPart - a.route!.perPart)
+    for (const { r, left, route } of spare) {
+      if (need <= 1e-12) break
+      const as = route!.as, price = saleValue(prices, part, as)
+      const net = (k: number) => { const m = mergeUp(part, r, as, k, discount, convs); return { ...m, income: k * price, net: k * price - m.fees } }
+      // the fewest items that cover what's left, but no more than these spare parts can make
+      let k = Math.max(1, Math.ceil(need / Math.max(1e-12, net(1).net) - 1e-9))
+      while (k > 0 && net(k).parts > left) k--
+      if (k <= 0) continue
+      // fewer can be enough once rounding is counted
+      while (k > 1 && net(k - 1).net >= need - 1e-12) k--
+      const n = net(k)
+      sales.push({ from: r, as, items: k, parts: n.parts, fees: n.fees, price, income: n.income })
+      saleIncome += n.income; saleFees += n.fees; need -= n.net
+    }
+  }
+  return { ...best, sales, saleIncome, saleFees }
 }

@@ -1,5 +1,6 @@
 import { MessageCircle, Youtube, Instagram } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { FeedbackDialog, useMyFeedback } from '../../components/FeedbackDialog'
 import Dashboard from './Dashboard'
 import { PREF_SHOW_WELCOME, usePref } from '../../desktop/prefs'
 
@@ -21,18 +22,27 @@ const DiscordLogo = () => (
   </svg>
 )
 
+const TelegramLogo = () => (
+  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor" aria-hidden>
+    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
+  </svg>
+)
+
 /** my socials, shown as buttons in the footer (one with no link yet is left out) */
 const SOCIALS: { label: string; site: string; url: string; icon: ReactNode; color: string }[] = [
   { label: '@itsseraphynx', site: 'YouTube', url: 'https://www.youtube.com/@itsseraphynx', icon: <Youtube className="h-4 w-4" />, color: '#ff3b3b' },
   { label: '@itsseraphynx', site: 'X', url: 'https://x.com/itsseraphynx', icon: <XLogo />, color: '#e7e9ea' },
   { label: '@itsseraphyn', site: 'Instagram', url: 'https://www.instagram.com/itsseraphyn/', icon: <Instagram className="h-4 w-4" />, color: '#f06292' },
   { label: '@itsseraphyn', site: 'Discord', url: 'https://discord.com/users/1163354209639477259', icon: <DiscordLogo />, color: '#8f99ff' },
+  { label: '@itsseraphyn', site: 'Telegram', url: 'https://t.me/itsseraphyn', icon: <TelegramLogo />, color: '#2aabee' },
   { label: 'TikTok', site: 'TikTok', url: '', icon: <TikTokLogo />, color: '#25f4ee' },
 ].filter(sc => sc.url)
 
 /** About: the old home page, plus who made it, where to reach them, and the "show at startup" choice. */
 export default function WelcomeApp() {
   const [show, setShow] = usePref(PREF_SHOW_WELCOME, true)
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const mine = useMyFeedback()
   return (
     <div className="space-y-6 px-4 pb-2">
       <Dashboard />
@@ -51,15 +61,22 @@ export default function WelcomeApp() {
                 </p>
               </div>
             </div>
-            <p className="flex items-start gap-2 text-sm text-slate-300">
-              <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#8f99ff]" />
-              <span>
-                Suggestions or issues? Add me on Discord, or find me in #general or #pilipino on{' '}
-                <a href="https://discord.gg/rollercoin" target="_blank" rel="noopener noreferrer" className="text-[#8f99ff] hover:text-white hover:underline underline-offset-2">RollerCoin's Discord</a>.
+            {/* feedback: a form in the app (replies come back here), or Discord */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button type="button" onClick={() => setFeedbackOpen(true)}
+                className="relative inline-flex items-center gap-2 rounded-lg border border-purple-400/50 bg-purple-500/15 px-3.5 py-2 text-sm font-semibold text-white transition hover:border-purple-400 hover:bg-purple-500/25">
+                <MessageCircle className="h-4 w-4 text-purple-300" />Send feedback
+                {mine.unread > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-fuchsia-500 px-1 text-[9px] font-bold text-white" title="New reply">{mine.unread}</span>
+                )}
+              </button>
+              <span className="text-xs text-slate-400">
+                or find me in #general or #pilipino on{' '}
+                <a href="https://discord.gg/rollercoin" target="_blank" rel="noopener noreferrer" className="text-[#8f99ff] hover:text-white hover:underline underline-offset-2">RollerCoin's Discord</a>
               </span>
-            </p>
+            </div>
             <p className="text-xs leading-relaxed text-slate-500">
-              RollerToolkit is an independent project and is not officially affiliated with RollerCoin. It offers free tools to help the community.
+              RollerToolkit is an independent project and is not officially affiliated with RollerCoin. This website was created to provide helpful tools and guides for the RollerCoin community.
             </p>
           </div>
           {SOCIALS.length > 0 && (
@@ -77,6 +94,7 @@ export default function WelcomeApp() {
           )}
         </div>
       </div>
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} tool="About" mine={mine} />
       <label className="mx-6 flex cursor-pointer select-none items-center gap-2 text-sm text-slate-400 hover:text-slate-200">
         <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} className="h-4 w-4 accent-purple-500" />
         Show this window when RollerToolkit opens

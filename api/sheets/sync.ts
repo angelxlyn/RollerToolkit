@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
-import { getAdminSupabaseClient } from './supabaseClient.js'
+import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { sheetToMiners, sheetToRecipes, findTab } from './_miners.js'
 
 const LEAGUE_ORDER = [

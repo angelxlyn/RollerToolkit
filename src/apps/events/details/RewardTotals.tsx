@@ -191,14 +191,32 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
     }
   }
   const pct = (x: number) => `${x.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
+  // similar rewards side by side: coins first (RLT, RST, then the rest A–Z); then items grouped by what they are,
+  // with a rarity word ("Common Wire", "Rare Wire") ignored for the group and used for the order inside it
+  const RAR = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy']
+  const COIN_FIRST = ['RLT', 'RST']
+  const coinList = [...coins].sort(([a], [b]) => {
+    const ia = COIN_FIRST.indexOf(a), ib = COIN_FIRST.indexOf(b)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
+  })
+  const groupOf = (name: string) => {
+    const words = name.toLowerCase().split(/\s+/)
+    const rank = words.findIndex(w => RAR.includes(w)) >= 0 ? RAR.indexOf(words.find(w => RAR.includes(w))!) : -1
+    const base = words.filter(w => !RAR.includes(w)).join(' ').replace(/s$/, '')
+    return { base, rank }
+  }
+  const itemList = [...items].sort(([a], [b]) => {
+    const ga = groupOf(a), gb = groupOf(b)
+    return ga.base.localeCompare(gb.base) || ga.rank - gb.rank || a.localeCompare(b)
+  })
   // miners by name (first seen = strongest, since they're sorted)
   const kinds = [...miners.reduce((m, t) => m.set(t.label, [...(m.get(t.label) ?? []), t]), new Map<string, BoardTile[]>())]
   return (
     <div className="space-y-3 text-sm">
       {/* all the totals in one row */}
       <div className="flex flex-wrap gap-1.5">
-        {[...coins].map(([cur, c]) => <Total key={cur} value={c.amount.toLocaleString()} label={cur} icon={c.icon} />)}
-        {[...items].map(([name, it]) => <Total key={name} value={`×${it.count.toLocaleString()}`} label={it.count > 1 && !/s$/i.test(name) ? `${name}s` : name} icon={it.image ?? undefined} />)}
+        {coinList.map(([cur, c]) => <Total key={cur} value={c.amount.toLocaleString()} label={cur} icon={c.icon} />)}
+        {itemList.map(([name, it]) => <Total key={name} value={`×${it.count.toLocaleString()}`} label={it.count > 1 && !/s$/i.test(name) ? `${name}s` : name} icon={it.image ?? undefined} />)}
       </div>
       {miners.length > 0 && (
         // the miners' total ("18 miners · 93.890 Eh/s | 312%"), then one column per miner, its rarities from strongest to weakest

@@ -2,9 +2,8 @@ import { useMemo, useState } from 'react'
 import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus } from 'lucide-react'
 import { OwnedList } from '../OwnedList'
 import { PriceInput, stepFor } from '../PriceInput'
-import { usePartPrices, useInventory, partPrice, parseBulkPaste, useConverters, bestPartPlan, partIdOf, type BestPlan } from '../partsShared'
+import { parseOwnedParts, usePartPrices, useInventory, partPrice, parseBulkPaste, useConverters, bestPartPlan, partIdOf, type BestPlan } from '../partsShared'
 import type { PartType, PartRarity, PartPrices } from '../../../types'
-import rltIcon from '../../../assets/rewards/rlt.png'
 import { useMiners } from '../../../hooks/useMiners'
 import { Spinner } from '../../../components/ui/Spinner'
 import { ErrorState } from '../../../components/ui/ErrorState'
@@ -117,7 +116,7 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
 
 /* ── the plan for one miner ─────────────────── */
 
-const Rlt = ({ size = 14 }: { size?: number }) => <img src={rltIcon} alt="RLT" style={{ width: size, height: size }} className="inline-block object-contain shrink-0" />
+const Rlt = ({ size = 14 }: { size?: number }) => <img src={RC.currencyIcon('rlt')} alt="RLT" style={{ width: size, height: size }} className="inline-block object-contain shrink-0" />
 const usd = (x: number) => `$${x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /** miner prices by RollerCoin miner_id (each rarity has its own), in RLT or USD */
@@ -193,7 +192,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   const chain = STEPS.slice(fromIdx, toIdx + 1)              // from … to
   const missing = steps.filter(r => !recipeFor(r))
 
-  const { inv, setHave } = useInventory()
+  const { inv, setHave, setMany } = useInventory()
   const [prices, setPrices] = usePartPrices()
   const convs = useConverters()
   const [mprices, setMPrice] = useMinerPrices()
@@ -401,7 +400,13 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
         ]} />
 
         {partIds.length > 0 && (
-          <OwnedList title="Owned parts" values={inv} onSet={setHave}
+          <OwnedList title="Owned parts" values={inv} onSet={setHave} paste={{ placeholder: 'Copy your parts from RollerCoin (Storage → parts: rarity, part, quantity) and paste them here', apply: text => {
+            const found = parseOwnedParts(text)
+            const n = Object.keys(found).length
+            if (!n) return 'No parts found. Copy the list with each part\'s rarity, name and quantity.'
+            setMany(found)
+            return `Updated ${n} part${n > 1 ? 's' : ''}.`
+          } }}
             items={partIds.map(id => ({ id, label: partInfo(id).label, pic: (size: number) => <img src={RC.partImage(id)} alt="" style={{ width: size, height: size, imageRendering: 'pixelated' }} className="object-contain" /> }))}
             note={<p className="text-[11px] text-slate-500">Parts and their prices are shared with the Parts tab.</p>} />
         )}

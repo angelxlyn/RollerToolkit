@@ -62,7 +62,7 @@ export function PartsCraftingCard() {
 
   const shown = p?.converters ?? null
   return (
-    <Card className="mb-6 space-y-3">
+    <Card className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Wrench className="h-5 w-5 text-purple-400" />
         <h3 className="font-display font-semibold text-white">Parts crafting recipes</h3>
@@ -70,46 +70,43 @@ export function PartsCraftingCard() {
           {saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString()}` : 'Using the built-in numbers'}
         </span>
       </div>
-      <p className="text-xs text-slate-400">
-        <code>craftings</code>
-      </p>
+      <p className="text-xs text-slate-400">Paste the <code>craftings</code> response to update them.</p>
       <textarea value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }} placeholder='{"success":true,"data":{"craftings":[…]}}' spellCheck={false}
         className="w-full h-24 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
 
-      {/* the recipes: pasted (with changes marked) or what's in use now */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
-              <th className="py-1.5 pr-2 text-left font-semibold">{shown ? 'Pasted' : 'In use'}</th>
-              {PART_TYPES.map(part => <th key={part} className="px-2 text-right font-semibold">{PART_LABELS[part]}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {TO.map(r => (
-              <tr key={r} className="border-b border-slate-800/60 last:border-0">
-                <td className="py-1.5 pr-2 text-slate-300 whitespace-nowrap">{RARITY_LABELS[FROM[r]]} → {RARITY_LABELS[r]}</td>
-                {PART_TYPES.map(part => {
-                  const n = shown ? shown[part][r] : current(part, r)
-                  const c = current(part, r)
-                  const changed = !!shown && !!n && (n.requiredParts !== c.requiredParts || Math.abs(n.mergeFee - c.mergeFee) > 1e-9)
-                  return (
-                    <td key={part} className={`px-2 py-1.5 text-right tabular-nums ${changed ? 'bg-amber-500/10' : ''}`} title={changed ? `Now: ${c.requiredParts} parts · ${fee(c.mergeFee)} RLT` : undefined}>
-                      {n ? (
-                        <span className="inline-flex items-center justify-end gap-1.5">
-                          <img src={RC.partImage(partIdOf(part, FROM[r]))} alt="" className="h-4 w-4 object-contain" style={{ imageRendering: 'pixelated' }} />
-                          <span className="text-white">{n.requiredParts}</span>
-                          <span className="text-slate-500">·</span>
-                          <span className={changed ? 'text-amber-300' : 'text-slate-300'}>{fee(n.mergeFee)} RLT</span>
-                        </span>
-                      ) : <span className="text-slate-600">—</span>}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {/* the recipes, one card per part: pasted (changes marked) or what's in use now */}
+      <div className="grid gap-3 md:grid-cols-3">
+        {PART_TYPES.map(part => (
+          <div key={part} className="rounded-xl border border-slate-700/60 bg-slate-900/40 p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <img src={RC.partImage(partIdOf(part, 'legendary'))} alt="" className="h-6 w-6 object-contain" style={{ imageRendering: 'pixelated' }} />
+              <h4 className="font-display text-sm font-bold text-white">{PART_LABELS[part]}</h4>
+              <span className="ml-auto text-[10px] uppercase tracking-wide text-slate-500">{shown ? 'pasted' : 'in use'}</span>
+            </div>
+            <div className="space-y-1">
+              {TO.map(r => {
+                const n = shown ? shown[part][r] : current(part, r)
+                const c = current(part, r)
+                const changed = !!shown && !!n && (n.requiredParts !== c.requiredParts || Math.abs(n.mergeFee - c.mergeFee) > 1e-9)
+                return (
+                  <div key={r} title={changed ? `Now: ${c.requiredParts} parts · ${fee(c.mergeFee)} RLT` : undefined}
+                    className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${changed ? 'bg-amber-500/10 ring-1 ring-amber-500/30' : 'bg-white/[0.02]'}`}>
+                    {/* the part you merge from → the one you get */}
+                    <img src={RC.partImage(partIdOf(part, FROM[r]))} alt={RARITY_LABELS[FROM[r]]} title={RARITY_LABELS[FROM[r]]} className="h-5 w-5 object-contain" style={{ imageRendering: 'pixelated' }} />
+                    <span className="text-slate-500">→</span>
+                    <img src={RC.partImage(partIdOf(part, r))} alt={RARITY_LABELS[r]} title={RARITY_LABELS[r]} className="h-5 w-5 object-contain" style={{ imageRendering: 'pixelated' }} />
+                    {n ? (
+                      <span className="ml-auto flex items-baseline gap-1.5 tabular-nums">
+                        <span className="font-semibold text-white">×{n.requiredParts}</span>
+                        <span className={`text-xs ${changed ? 'text-amber-300' : 'text-slate-400'}`}>{fee(n.mergeFee)} RLT</span>
+                      </span>
+                    ) : <span className="ml-auto text-slate-600">—</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

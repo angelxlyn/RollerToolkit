@@ -56,6 +56,9 @@ export function HamstersTab() {
     setText('')
   }
   const [skinsMsg, setSkinsMsg] = useState<string | null>(null)
+  // nothing left to look for (e.g. after a hamster's starting level was fixed): drop an old message too
+  const skinsNeeded = Object.values(db.hamsters).some(needsSkins)
+  useEffect(() => { if (!skinsNeeded) setSkinsMsg(null) }, [skinsNeeded])
   const findSkins = async () => {
     const missing = Object.values(db.hamsters).filter(needsSkins)
     if (!missing.length) { setSkinsMsg('Every hamster with a picture already has its skins.'); return }
@@ -132,22 +135,18 @@ export function HamstersTab() {
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <h3 className="font-display font-semibold text-white">Hamster types ({list.length})</h3>
           {/* hamsters with only a level 1 picture (from a sale paste): work out the other levels' skins */}
-          <button type="button" onClick={findSkins} disabled={busy}
+          {Object.values(db.hamsters).some(needsSkins) && <button type="button" onClick={findSkins} disabled={busy}
             title="Works out the level 10–50 skins from the level 1 picture, and keeps them only if every picture loads"
             className="ml-auto rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-purple-300 hover:border-purple-400/60 disabled:opacity-40">
-            Find missing skins{(() => { const n = Object.values(db.hamsters).filter(needsSkins).length; return n ? ` (${n})` : '' })()}
-          </button>
+            Find missing skins ({Object.values(db.hamsters).filter(needsSkins).length})
+          </button>}
         </div>
         {skinsMsg && <p className="mb-2 text-xs text-slate-400">{skinsMsg}</p>}
-        <p className="text-xs text-slate-400 mb-3">
-          Base stats are the stats a hamster starts with (RollerCoin's blog lists them for each hamster); each level after adds 1 point.
-          They're filled in automatically only when a paste shows a hamster at its starting level.
-        </p>
         {list.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="text-slate-400"><tr>
-                <th className="text-left py-1.5 pr-2">Hamster</th><th className="text-left px-2">Set</th><th className="px-2">Gen</th>
+                <th className="text-left py-1.5 pr-2 w-12" title="Release order: 1 = oldest">#</th><th className="text-left py-1.5 pr-2">Hamster</th><th className="text-left px-2">Set</th><th className="px-2">Gen</th>
                 <th className="px-2">Health</th><th className="px-2">Strength</th><th className="px-2">Luck</th><th className="px-2">Starts at lvl</th><th />
               </tr></thead>
               <tbody>
@@ -228,6 +227,9 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
   return (
     <>
     <tr className="border-t border-slate-800">
+      <td className="py-1.5 pr-2 align-middle" title={s.order != null ? 'Release order set in admin' : "Release order from RollerCoin's id"}>
+        <OrderInput value={rank} max={total} onCommit={onMove} className={s.order != null ? '' : 'text-slate-400'} />
+      </td>
       <td className="py-1.5 pr-2">
         {editing ? (
           <span className="flex items-center gap-1">
@@ -241,9 +243,6 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
           <span className="group flex items-center gap-2">
             {s.image && <img src={s.image} alt="" className="h-7 w-7 object-contain" loading="lazy" />}
             <span className="text-slate-100">{s.name}</span>
-            <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-500" title={s.order != null ? 'Release order set in admin' : "Release order from RollerCoin's id"}>
-              #<OrderInput value={rank} max={total} onCommit={onMove} className={s.order != null ? '' : 'text-slate-400'} />
-            </span>
             {s.blog && <a href={s.blog} target="_blank" rel="noopener noreferrer" title="Blog post" className="text-sky-400 hover:text-sky-300"><ExternalLink className="h-3 w-3" /></a>}
             <button type="button" onClick={() => setEditing(true)} title="Edit name, picture and blog link" className="p-0.5 text-slate-500 opacity-0 hover:text-white group-hover:opacity-100"><Pencil className="h-3 w-3" /></button>
           </span>
@@ -278,7 +277,7 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
     </tr>
     {abilitiesOpen && (
       <tr className="border-t border-slate-800 bg-tint-100d18">
-        <td colSpan={8} className="p-3">
+        <td colSpan={9} className="p-3">
           <div className="space-y-4">
             <AbilitiesEditor ultimates={ultimates} setUltimates={setUltimates} extras={extras} setExtras={setExtras} builder={builder} setBuilder={setBuilder} />
 
@@ -836,15 +835,15 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
       <div className="flex flex-wrap items-end gap-3">
         <label className={lab}>Name<input value={f.name} onChange={set('name')} placeholder="Birthday Bob" className={`${inp} w-44`} /></label>
         <label className={`${lab} min-w-[220px] flex-1`}>
-          <span>Picture link <span className="text-slate-600">(optional: right-click the hamster on rollercoin.com → Copy image address)</span></span>
+          <span>Picture link</span>
           <input value={f.image} onChange={set('image')} placeholder="https://static.rollercoin.com/static/img/pets/…/idle.png" className={inp} />
         </label>
         <label className={`${lab} min-w-[200px] flex-1`}>
-          <span>Blog link <span className="text-slate-600">(optional: RollerCoin's post about it)</span></span>
+          <span>Blog link</span>
           <input value={f.blog} onChange={set('blog')} placeholder="https://blog.rollercoin.com/…" className={inp} />
         </label>
         <label className={lab}>
-          <span>Order <span className="text-slate-600">(optional: 1 = oldest; empty = newest)</span></span>
+          <span>Order</span>
           <input type="text" inputMode="numeric" value={f.order} onChange={e => setF(x => ({ ...x, order: e.target.value.replace(/[^\d]/g, '') }))} placeholder="newest" className={`${inp} w-28`} />
         </label>
         <label className={`${lab} min-w-[180px] flex-1`}>
@@ -883,7 +882,6 @@ function AddHamster({ sets, hamsters, rank, busy, onAdd, onUpdate }: {
           </span>
         </div>
       )}
-      <p className="mt-2 text-[11px] text-slate-500">Base stats are optional. Leave Background folder blank to use the hamster name.</p>
       <div className="mt-3 border-t border-slate-800 pt-3">
         <button type="button" onClick={() => setAbilitiesOpen(open => !open)}
           className="rounded px-2 py-1 text-xs text-purple-300 hover:bg-purple-500/10">

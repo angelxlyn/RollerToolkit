@@ -26,6 +26,9 @@ import {
   CalendarDays,
   PawPrint,
   Trophy,
+  MessageSquare,
+  Merge,
+  Wrench,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -51,13 +54,17 @@ import { MinerImport } from './MinerImport'
 import { QuestsTab } from './QuestsTab'
 import { EventsTab } from './EventsTab'
 import { SeasonPassTab } from './SeasonPassTab'
-import { MergesAdmin } from './MergesAdmin'
+import { RecipesTab } from './RecipesTab'
+import { PartsCraftingCard } from './PartsCraftingCard'
 import { RoomAppearancesCard } from './RoomAppearancesCard'
 import { HamstersTab } from './HamstersTab'
 import { LiveLeagueStatsCard } from './LiveLeagueStatsCard'
+import { FeedbackTab } from './FeedbackTab'
+import { RarityIcon } from '../components/RarityIcon'
+import { adminFeedbackList, type FeedbackItem } from '../lib/feedbackApi'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../types'
 
-type Tab = 'overview' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'history' | 'deleted'
+type Tab = 'overview' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'feedback' | 'history'
 
 const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
@@ -72,17 +79,30 @@ const formatTableName = (name: string) => {
 
 // ── Overview tab ──────────────────────────────
 function OverviewTab({
-  minerCount, rackCount, setCount,
-}: { minerCount: number; rackCount: number; setCount: number }) {
+  minerCount, rackCount, setCount, onOpenFeedback,
+}: { minerCount: number; rackCount: number; setCount: number; onOpenFeedback: () => void }) {
+  // hamsters: just the count
+  const [hamsterCount, setHamsterCount] = useState<number | null>(null)
+  useEffect(() => {
+    supabase.from('hamsters').select('id', { count: 'exact', head: true }).then(({ count }) => setHamsterCount(count ?? 0))
+  }, [])
+  // feedback: what's still open, newest first
+  const [feedback, setFeedback] = useState<FeedbackItem[] | null>(null)
+  const [feedbackError, setFeedbackError] = useState(false)
+  useEffect(() => { adminFeedbackList().then(setFeedback).catch(() => setFeedbackError(true)) }, [])
+  const openFeedback = (feedback ?? []).filter(f => f.status !== 'done')
+  const newFeedback = openFeedback.filter(f => f.status === 'new').length
+
   const stats = [
     { label: 'Miners', value: minerCount, icon: Zap, color: 'text-purple-400' },
     { label: 'Racks', value: rackCount, icon: Grid, color: 'text-blue-400' },
     { label: 'Sets', value: setCount, icon: Layers, color: 'text-purple-400' },
+    { label: 'Hamsters', value: hamsterCount ?? '…', icon: PawPrint, color: 'text-amber-300' },
   ]
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map(s => (
           <Card key={s.label} padding="md">
             <div className="flex items-center gap-3">
@@ -97,6 +117,42 @@ function OverviewTab({
           </Card>
         ))}
       </div>
+
+      {/* feedback waiting for an answer */}
+      <Card padding="md">
+        <div className="flex flex-wrap items-center gap-3">
+          <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-white">
+            <MessageSquare className="h-5 w-5 text-fuchsia-300" />Feedback
+          </h3>
+          {feedback && (
+            <span className="text-xs text-slate-400">
+              {openFeedback.length} open{newFeedback ? <> · <b className="text-fuchsia-300">{newFeedback} new</b></> : null}
+            </span>
+          )}
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={onOpenFeedback}>Open Feedback</Button>
+        </div>
+        {feedbackError ? (
+          <p className="mt-3 text-sm text-red-300">Could not load feedback.</p>
+        ) : !feedback ? (
+          <p className="mt-3 text-sm text-slate-500">Loading…</p>
+        ) : !openFeedback.length ? (
+          <p className="mt-3 text-sm text-slate-500">Nothing waiting. 🎉</p>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {openFeedback.slice(0, 4).map(f => (
+              <button key={f.id} type="button" onClick={onOpenFeedback}
+                className="flex w-full items-start gap-3 rounded-xl border border-slate-700/60 bg-slate-900/40 px-3 py-2 text-left transition hover:border-slate-500">
+                <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${f.status === 'new' ? 'bg-fuchsia-400' : 'bg-slate-600'}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-slate-100">{f.message}</span>
+                  <span className="block text-[11px] capitalize text-slate-500">{f.kind} · {new Date(f.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                </span>
+              </button>
+            ))}
+            {openFeedback.length > 4 && <p className="text-xs text-slate-500">and {openFeedback.length - 4} more…</p>}
+          </div>
+        )}
+      </Card>
 
       <div className="pt-6 border-t border-slate-800/60 space-y-4">
         <h3 className="text-lg font-display font-semibold text-white flex items-center gap-2">
@@ -780,23 +836,6 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
               />
             </div>
 
-            {/* Tags (Optional) */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">
-                Tags (Optional)
-              </label>
-              <input
-                type="text"
-                className="w-full bg-tint-0a0710 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 font-sans"
-                placeholder="e.g. event, exclusive, limited"
-                value={minerForm.tags ? minerForm.tags.join(', ') : ''}
-                onChange={e => {
-                  const tags = e.target.value.split(',').map(trimmed => trimmed.trim());
-                  setMinerForm((prev: any) => prev ? { ...prev, tags } : null);
-                }}
-              />
-            </div>
-
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Cell */}
               <div>
@@ -1012,29 +1051,37 @@ function MinerEditModal({ open, onClose, onSave, initialData, saving, sets, s4Mi
   )
 }
 
-type MinerSectionTab = 'miners' | 'merges' | 'racks' | 'sets'
+type MinerSectionTab = 'miners' | 'recipes' | 'parts' | 'racks' | 'sets'
+const LS_MINER_TAB = 'rollertoolkit_admin_miners_tab'
 
+/** Admin → Miners: one row of tabs for the miners and everything that goes with them */
 function MinerSection() {
-  const [activeTab, setActiveTab] = useState<MinerSectionTab>('miners')
-  const tabs: { id: MinerSectionTab; label: string }[] = [
-    { id: 'miners', label: 'Miners' },
-    { id: 'merges', label: 'Merges' },
-    { id: 'racks', label: 'Racks' },
-    { id: 'sets', label: 'Sets' },
+  const tabs: { id: MinerSectionTab; label: string; icon: React.ElementType }[] = [
+    { id: 'miners', label: 'Miners', icon: Zap },
+    { id: 'recipes', label: 'Miner Recipes', icon: Merge },
+    { id: 'parts', label: 'Parts Recipes', icon: Wrench },
+    { id: 'racks', label: 'Racks', icon: Grid },
+    { id: 'sets', label: 'Sets', icon: Layers },
   ]
+  const [activeTab, setActiveTabState] = useState<MinerSectionTab>(() => {
+    try { const v = localStorage.getItem(LS_MINER_TAB); return tabs.some(t => t.id === v) ? v as MinerSectionTab : 'miners' } catch { return 'miners' }
+  })
+  const setActiveTab = (t: MinerSectionTab) => { setActiveTabState(t); try { localStorage.setItem(LS_MINER_TAB, t) } catch { /* ignore */ } }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* the same look as the main tabs, a size smaller, inside one bar */}
+      <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-700/70 bg-slate-900/40 p-1 [scrollbar-width:thin]">
         {tabs.map(t => (
           <button key={t.id} type="button" onClick={() => setActiveTab(t.id)} aria-pressed={activeTab === t.id}
-            className={`px-3 py-1.5 rounded-lg text-xs border transition ${activeTab === t.id ? 'bg-purple-500/20 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
-            {t.label}
+            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition ${activeTab === t.id ? 'bg-purple-500/20 text-white shadow-[inset_0_0_0_1px_rgb(var(--c-purple-400)/0.5)]' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
+            <t.icon className="h-4 w-4" />{t.label}
           </button>
         ))}
       </div>
       {activeTab === 'miners' && <MinersTab />}
-      {activeTab === 'merges' && <MergesAdmin />}
+      {activeTab === 'recipes' && <RecipesTab />}
+      {activeTab === 'parts' && <PartsCraftingCard />}
       {activeTab === 'racks' && <RacksTab />}
       {activeTab === 'sets' && <SetsTab />}
     </div>
@@ -1206,26 +1253,6 @@ function MinersTab() {
 
   const paginatedMiners = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Soft-delete "${name}"? It will be hidden from users.`)) return
-    setDeleting(id)
-    try {
-      await adminMutate('update', 'miners', { deleted_at: new Date().toISOString() }, { id })
-      refetch()
-
-      adminMutate('insert', 'change_history', {
-        table_name: 'miners', action: 'delete',
-        record_id: id, record_name: name, changed_by: user?.email,
-      }).catch(err => console.error('Error logging delete to change_history:', err))
-
-      pushTableToSheets('miners').catch(err => console.error('[SHEETS] Background push failed for miners:', err))
-    } catch (err: any) {
-      alert(`Error deleting miner: ${err.message}`)
-    } finally {
-      setDeleting(null)
-    }
-  }
-
   if (loading) return <Spinner size="lg" label="Loading miners..." className="py-12" />
 
   return (
@@ -1330,6 +1357,12 @@ function MinersTab() {
                             <span className="text-slate-600 text-xs italic">—</span>
                           )}
                         </span>
+                        {/* only some rarities count for the set (e.g. Epic only): show which */}
+                        {miner.set_id && miner.set_rarities?.length ? (
+                          <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                            {miner.set_rarities.map(r => <RarityIcon key={r} rarity={r} size={12} />)}only
+                          </span>
+                        ) : null}
                       </td>
                       <td className="py-3 px-4">
                         <span className={`text-xs font-semibold ${miner.sellable !== false ? 'text-green-400' : 'text-slate-500'
@@ -1417,18 +1450,6 @@ function MinersTab() {
                             title="Edit Miner"
                           >
                             <Edit3 className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(miner.id, miner.name)}
-                            disabled={deleting === miner.id}
-                            className="p-1.5 rounded-lg text-slate-450 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                            title="Delete Miner"
-                          >
-                            {deleting === miner.id ? (
-                              <RefreshCw className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-4 w-4" />
-                            )}
                           </button>
                         </div>
                       </td>
@@ -1559,9 +1580,6 @@ function MinersTab() {
         s4Miner={s4Miner}
       />
 
-      <p className="text-xs text-slate-500 text-center font-sans mt-2">
-        Deleted miners are soft-deleted: they are labeled as deactivated inside the database instead of physical record purging. Updates trigger automatic cloud Google Sheets propagation.
-      </p>
     </div>
   )
 }
@@ -1578,74 +1596,6 @@ function RarityBadgeSmall({ rarity }: { rarity: string }) {
   )
 }
 
-// ── Racks tab ─────────────────────────────────
-function DeletedTab() {
-  const [deletedMiners, setDeletedMiners] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-
-  const fetchDeleted = async () => {
-    setLoading(true)
-    const { data } = await supabase.from('miners').select('*').not('deleted_at', 'is', null).order('deleted_at', { ascending: false })
-    if (data) setDeletedMiners(data)
-    setLoading(false)
-  }
-
-  useEffect(() => { fetchDeleted() }, [])
-
-  const handleRestore = async (id: string, name: string) => {
-    if (!confirm(`Restore "${name}"?`)) return
-    try {
-      await adminMutate('update', 'miners', { deleted_at: null }, { id })
-      fetchDeleted()
-      pushTableToSheets('miners').catch(err => console.error(err))
-    } catch (err: any) {
-      alert(`Error: ${err.message}`)
-    }
-  }
-
-  if (loading) return <Spinner size="lg" label="Loading deleted items..." className="py-12" />
-
-  return (
-    <div className="space-y-4">
-      <h3 className="font-display font-semibold text-white">Deleted Miners</h3>
-      <Card padding="none">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-tint-1a1328">
-              <tr className="border-b border-slate-700/50">
-                <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Name</th>
-                <th className="text-left py-3 px-4 text-xs text-slate-400 font-semibold uppercase">Deleted At</th>
-                <th className="text-right py-3 px-4"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {deletedMiners.length === 0 ? (
-                <tr><td colSpan={3} className="py-8 text-center text-slate-500">No deleted miners found.</td></tr>
-              ) : (
-                deletedMiners.map(m => (
-                  <tr key={m.id} className="border-b border-slate-700/30">
-                    <td className="py-2.5 px-4 text-white">{m.name}</td>
-                    <td className="py-2.5 px-4 text-slate-400">{new Date(m.deleted_at).toLocaleString()}</td>
-                    <td className="py-2.5 px-4 text-right">
-                      <Button size="sm" variant="outline" onClick={() => handleRestore(m.id, m.name)} icon={<RefreshCw className="h-3 w-3" />}>
-                        Restore
-                      </Button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <p className="text-xs text-slate-500 text-center font-sans mt-2">
-        Restoring a miner will immediately make it active again and trigger a sync to Google Sheets.
-      </p>
-    </div>
-  )
-}
-
 // ── Main Admin Dashboard ──────────────────────
 export default function AdminDashboard() {
   const navigate = useNavigate()
@@ -1658,15 +1608,15 @@ export default function AdminDashboard() {
 
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
     { id: 'overview', label: 'Overview', icon: Database },
-    { id: 'events', label: 'Events', icon: CalendarDays },
-    { id: 'season_pass', label: 'Season Pass', icon: Trophy },
-    { id: 'miners', label: 'Miners', icon: Zap },
-    { id: 'room_backgrounds', label: 'Room Backgrounds', icon: ImageIcon },
     { id: 'quests', label: 'Bonus Quest', icon: Sparkles },
-    { id: 'hamsters', label: 'Hamsters', icon: PawPrint },
     { id: 'blocks', label: 'Block Settings', icon: Settings },
+    { id: 'events', label: 'Events', icon: CalendarDays },
+    { id: 'miners', label: 'Miners', icon: Zap },
+    { id: 'hamsters', label: 'Hamsters', icon: PawPrint },
+    { id: 'feedback', label: 'Feedback', icon: MessageSquare },
+    { id: 'season_pass', label: 'Season Pass', icon: Trophy },
+    { id: 'room_backgrounds', label: 'Room Backgrounds', icon: ImageIcon },
     { id: 'history', label: 'History', icon: History },
-    { id: 'deleted', label: 'Deleted', icon: Trash2 },
   ]
 
   const handleSignOut = async () => {
@@ -1679,9 +1629,7 @@ export default function AdminDashboard() {
       {/* Top bar */}
       <header className="sticky top-0 z-40 bg-tint-1a1328/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-purple-500/20 border border-purple-500/30 flex items-center justify-center">
-            <Zap className="h-4 w-4 text-purple-400" />
-          </div>
+          <img src="/icons/logo-128.png" alt="" className="h-9 w-9 object-contain" />
           <span className="font-display font-bold text-white">
             Roller<span className="text-purple-400">Toolkit</span>
             <span className="text-slate-400 font-normal text-sm ml-2">Admin</span>
@@ -1709,12 +1657,13 @@ export default function AdminDashboard() {
 
       <div className="max-w-7xl mx-auto p-6 space-y-6">
         {/* Tab navigation */}
-        <div className="flex flex-wrap gap-2">
+        {/* one row: the tabs share the width; when they don't fit, the row scrolls sideways (a scrollbar shows only then) */}
+        <div className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]">
           {TABS.map(t => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium border transition-all ${tab === t.id
+              className={`flex flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap px-2.5 py-2 rounded-xl text-sm font-medium border transition-all ${tab === t.id
                 ? 'bg-purple-500/15 border-purple-500/30 text-purple-400'
                 : 'bg-transparent border-slate-700 text-slate-400 hover:text-white hover:border-slate-600'
                 }`}
@@ -1733,15 +1682,16 @@ export default function AdminDashboard() {
           transition={{ duration: 0.2 }}
         >
           {tab === 'blocks' && <BlockSettingsTab />}
+          {tab === 'feedback' && <FeedbackTab />}
           {tab === 'history' && <HistoryTab />}
           {tab === 'miners' && <MinerSection />}
           {tab === 'room_backgrounds' && <RoomAppearancesCard />}
-          {tab === 'deleted' && <DeletedTab />}
           {tab === 'overview' && (
             <OverviewTab
               minerCount={miners.length}
               rackCount={racks.length}
               setCount={sets.length}
+              onOpenFeedback={() => setTab('feedback')}
             />
           )}
           {tab === 'quests' && <QuestsTab />}

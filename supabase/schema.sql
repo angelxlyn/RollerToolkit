@@ -5,9 +5,12 @@
 --
 --  Who can do what:
 --    • Everyone (the public site) can READ miners, racks, sets, block rewards/times,
---      achievement catalog, videos, the daily bonus quest, event data and the hamster database.
+--      achievement catalog, videos, the daily bonus quest, event data, the hamster database
+--      and the live league stats.
 --    • Only admins (signed in AND listed in allowed_users) can read sheets_config and
 --      change_history.
+--    • feedback can't be read or written from the browser at all: players send and read their own
+--      through api/feedback (by their browser's key); admins read and reply through it too.
 --    • Nobody writes from the browser: all writes go through the site's server functions
 --      (api/admin/mutate, api/sheets/*), which check the admin and use the service role key.
 -- ═══════════════════════════════════════════════════════════════════════════════════════
@@ -206,7 +209,7 @@ on conflict (id) do update set
   name = excluded.name, symbol = excluded.symbol, in_game = excluded.in_game,
   decimals = excluded.decimals, sort_order = excluded.sort_order;
 
--- ── Google Sheets links (admin only) ────────────────────────────────────────────────────
+-- ── Achievement catalog ─────────────────────────────────────────────────────────────────
 -- Shared achievement definitions; per-browser progress remains in localStorage.
 create table if not exists public.achievement_categories (
   id         text primary key,
@@ -321,6 +324,7 @@ on conflict (type) do update set
   category = excluded.category, name = excluded.name, unit = excluded.unit,
   max_level = excluded.max_level, levels = excluded.levels, sort_order = excluded.sort_order, updated_at = now();
 
+-- ── Google Sheets links (admin only) ────────────────────────────────────────────────────
 create table if not exists public.sheets_config (
   id             uuid primary key default gen_random_uuid(),
   table_name     text not null unique,            -- miners, merges, racks, sets, block_rewards, block_times
@@ -409,7 +413,8 @@ create table if not exists public.hamsters (
   background               text,
   skins                    jsonb not null default '[]',
   blog                     text,
-  released_on              date,                       -- release day set by an admin (else the id's date)
+  sort_order               integer,                    -- place in the release order (1 = oldest), set in admin;
+                                                       -- hamsters without one come after, in RollerCoin's id order
   updated_at               timestamptz not null default now()
 );
 create index if not exists hamsters_set_idx on public.hamsters (set_id);
@@ -446,17 +451,9 @@ alter table public.hamster_expeditions enable row level security;
 drop policy if exists "hamster expeditions are public" on public.hamster_expeditions;
 create policy "hamster expeditions are public" on public.hamster_expeditions for select using (true);
 
--- ═══════════════════════════════════════════════════════════════════════════════════════
---  LAST STEP (after you create your admin user in Authentication → Users → Add user):
---  replace the email below with yours and run just these two lines.
---
---  insert into public.allowed_users (id, email)
---  select id, email from auth.users where email = 'YOUR-ADMIN-EMAIL@example.com';
--- ═══════════════════════════════════════════════════════════════════════════════════════
-
--- Live league stats (RollerCoin's league-power-distribution-info), uploaded by an admin from the
--- RollerCoin console script. The earnings calculator uses them while they are recent, then falls back
--- to RollerCoin's public daily average.
+-- ── Live league stats (RollerCoin's league-power-distribution-info) ─────────────────
+-- Uploaded by an admin from the RollerCoin console script. The earnings calculator uses them while
+-- they are recent, then falls back to RollerCoin's public daily average.
 create table if not exists public.league_live_stats (
   league       text primary key,             -- 'DIAMOND III'
   currencies   jsonb not null default '{}',  -- { eth: { networkPowerGh, perBlock (whole coins), blockTimeSec, code } }
@@ -466,3 +463,31 @@ create table if not exists public.league_live_stats (
 alter table public.league_live_stats enable row level security;
 drop policy if exists "league live stats are public" on public.league_live_stats;
 create policy "league live stats are public" on public.league_live_stats for select using (true);
+
+-- ── Player feedback (suggestions, bugs) with the admin's reply ──────────────────────────
+-- Players have no accounts: each browser has a random key, and only its SHA-256 hash is kept here.
+-- No policies: with row level security on, only the server (api/feedback, service role) can use it.
+create table if not exists public.feedback (
+  id           uuid primary key default gen_random_uuid(),
+  created_at   timestamptz not null default now(),
+  owner_hash   text not null,                         -- sha256 of the sender's browser key
+  kind         text not null default 'suggestion',    -- 'suggestion' | 'bug' | 'other'
+  message      text not null check (char_length(message) between 3 and 2000),
+  contact      text check (contact is null or char_length(contact) <= 100),   -- optional, e.g. a Discord name
+  tool         text,                                  -- which window they were in
+  status       text not null default 'new',           -- 'new' | 'read' | 'done'
+  reply        text check (reply is null or char_length(reply) <= 2000),
+  replied_at   timestamptz,
+  reply_seen   boolean not null default false         -- the player has opened the reply
+);
+create index if not exists feedback_owner_idx on public.feedback (owner_hash, created_at desc);
+create index if not exists feedback_created_idx on public.feedback (created_at desc);
+alter table public.feedback enable row level security;
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════
+--  LAST STEP (after you create your admin user in Authentication → Users → Add user):
+--  replace the email below with yours and run just these two lines.
+--
+--  insert into public.allowed_users (id, email)
+--  select id, email from auth.users where email = 'YOUR-ADMIN-EMAIL@example.com';
+-- ═══════════════════════════════════════════════════════════════════════════════════════

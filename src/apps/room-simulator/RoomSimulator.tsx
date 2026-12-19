@@ -17,7 +17,7 @@ export default function RoomSimulator() {
   const { racks }  = useRacks()
   const { sets }   = useSets()
   // racks by name: bonus (%), cells, picture id and set, for racks whose paste lacks them and for adding racks
-  const dbRacks = useMemo(() => racks.map(r => ({ id: r.id, name: r.name, bonus: r.bonus / 100, slots: r.cells, set: r.set?.name ?? null, sellable: r.sellable ?? null })), [racks])
+  const dbRacks = useMemo(() => racks.map(r => ({ id: r.id, name: r.name, bonus: r.bonus / 100, slots: r.cells, set: r.set?.name ?? null, sellable: r.sellable ?? null, released: r.released_at ?? null })), [racks])
   // which miners belong to which set, and each set's levels: the room counts the set bonuses from this
   const setCatalog = useMemo((): SetCatalog | null => {
     if (!sets.length) return null

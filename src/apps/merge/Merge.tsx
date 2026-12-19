@@ -1,15 +1,24 @@
 import { useState } from 'react'
-import { Cpu, Puzzle, Flame } from 'lucide-react'
+import partsIcon from '../../assets/icons/parts.svg'
+import minersIcon from '../../assets/icons/miners.svg'
+import forgeIcon from '../../assets/icons/forge.svg'
 import { FORGE_DISCOUNTS } from '../../constants'
 import { cn } from '../../lib/utils'
 import PartsCalculator from './parts/PartsCalculator'
 import MinerMerge from './miners/MinerMerge'
 
 const TABS = [
-  { id: 'parts',  label: 'Parts',  icon: Puzzle },
-  { id: 'miners', label: 'Miners', icon: Cpu },
+  { id: 'parts',  label: 'Parts',  icon: partsIcon },    // src/assets/icons
+  { id: 'miners', label: 'Miners', icon: minersIcon },
 ] as const
 type TabId = typeof TABS[number]['id']
+
+/** one of the icons in src/assets/icons, drawn in the text colour around it (white when active, grey when not) */
+function TintIcon({ src, className = 'h-5 w-5' }: { src: string; className?: string }) {
+  return <span aria-hidden className={cn('inline-block shrink-0 bg-current', className)}
+    style={{ WebkitMaskImage: `url("${src}")`, maskImage: `url("${src}")`, WebkitMaskSize: 'contain', maskSize: 'contain',
+      WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
+}
 
 const LS_FORGE = 'roller_forge_level'
 const FORGE_LEVELS = [1, 2, 3, 4, 5]
@@ -32,10 +41,9 @@ export default function Merge() {
   return (
     <div className="space-y-6">
       <div className="max-w-7xl mx-auto px-1 sm:px-4 flex flex-wrap items-center gap-3">
-        {/* two separate tab buttons */}
+        {/* two separate tab buttons (no glow) */}
         <div role="tablist" aria-label="What to merge" className="inline-flex gap-2">
           {TABS.map(t => {
-            const Icon = t.icon
             const active = tab === t.id
             return (
               <button
@@ -45,13 +53,11 @@ export default function Merge() {
                 aria-selected={active}
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
-                  active
-                    ? 'bg-purple-500/20 text-white border border-purple-400/50 shadow-[0_0_12px_rgb(var(--c-purple-500)/0.25)]'
-                    : 'bg-slate-900/70 text-slate-400 hover:text-white border border-slate-800 hover:border-slate-600',
+                  'flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-all',
+                  active ? 'bg-purple-500/20 text-white border-purple-400/50' : 'bg-slate-900/70 text-slate-400 hover:text-white border-slate-800 hover:border-slate-600',
                 )}
               >
-                <Icon className="h-4 w-4" />{t.label}
+                <TintIcon src={t.icon} />{t.label}
               </button>
             )
           })}
@@ -59,9 +65,10 @@ export default function Merge() {
 
         <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
           <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-            <Flame className="h-4 w-4 text-orange-400" />Forge level
+            <TintIcon src={forgeIcon} className="h-5 w-5" />Forge level
           </span>
-          <div role="radiogroup" aria-label="Forge level" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+          {/* a choice: the joined solid buttons used for choices across the site */}
+          <div role="radiogroup" aria-label="Forge level" className="inline-flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
             {FORGE_LEVELS.map(lvl => (
               <button
                 key={lvl}
@@ -71,8 +78,8 @@ export default function Merge() {
                 onClick={() => changeForge(lvl)}
                 title={FORGE_DISCOUNTS[lvl] ? `${(FORGE_DISCOUNTS[lvl] * 100).toFixed(0)}% off parts and merge fees` : 'No discount'}
                 className={cn(
-                  'min-w-[44px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all',
-                  forgeLevel === lvl ? 'bg-purple-500 text-white shadow-md' : 'text-slate-400 hover:text-white',
+                  'min-w-[48px] px-3 py-2.5 transition',
+                  forgeLevel === lvl ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white',
                 )}
               >Lvl {lvl}</button>
             ))}

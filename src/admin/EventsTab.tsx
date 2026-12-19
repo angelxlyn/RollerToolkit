@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CalendarDays, CheckCircle, AlertTriangle, Trash2, Merge } from 'lucide-react'
+import { CalendarDays, CheckCircle, AlertTriangle, Trash2, Merge, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { adminMutate } from '../lib/adminApi'
 import { supabase } from '../lib/supabase'
@@ -99,11 +99,22 @@ export function EventsTab() {
   }, [])
   const type = TYPES.find(t => t.id === kind)!
   const liveOfType = live.filter(e => typeOf(e.type) === kind)
-  // RollerCoin's schedule and the event's own response use different ids: with one running event of this type,
-  // the paste goes to it (so the site shows one card), unless another is picked
-  const chosen = liveOfType.find(e => e.eventId === target) ?? (target === '' && liveOfType.length === 1 ? liveOfType[0] : null)
   const now = serverNow()
   const running = saved.filter(s => s.end_date && new Date(s.end_date).getTime() > now && typeOf(s.type) === kind)
+  // running events already saved here but not (or no longer) in RollerCoin's schedule: pickable too, to update them
+  const savedOnly: LiveEvent[] = running
+    .filter(s => !liveOfType.some(l => String(l.eventId) === s.id || l.name === s.name))
+    .map(s => ({ type: s.type, eventId: s.id, name: s.name, start: s.start_date, end: s.end_date }))
+  // RollerCoin's schedule and the event's own response use different ids: with one running event of this type,
+  // the paste goes to it (so the site shows one card), unless another is picked
+  const chosen = liveOfType.find(e => e.eventId === target) ?? savedOnly.find(e => e.eventId === target)
+    ?? (target === '' && liveOfType.length === 1 ? liveOfType[0] : null)
+  // the saved copy of the chosen event (its pictures are filled in below, to see and change)
+  const chosenSaved = chosen ? (saved.find(s => s.id === String(chosen.eventId)) ?? saved.find(s => s.name === chosen.name && typeOf(s.type) === kind) ?? null) : null
+  useEffect(() => {
+    const d = chosenSaved?.data ?? {}
+    setBanner(d.banner ?? ''); setCardBanner(d.cardBanner ?? ''); setRewardIcon(d.rewardIcon ?? ''); setBoardImage(d.boardImage ?? '')
+  }, [chosenSaved?.id, chosenSaved?.updated_at]) // eslint-disable-line react-hooks/exhaustive-deps
   const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setBurnLevelsBox(''); setFreonBox(''); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
   // the pictures typed now, or the ones already saved with the event
   const pictures = (old: any, fromPaste?: { banner?: string | null }) => ({
@@ -245,7 +256,23 @@ export function EventsTab() {
     } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
   }
 
+  // no paste, just new pictures for the chosen saved event (an emptied box removes that picture)
+  const savePictures = async () => {
+    if (!chosenSaved) return
+    setBusy(true); setError(null); setDone(null)
+    try {
+      const data = { ...(chosenSaved.data ?? {}), banner: banner.trim() || null, cardBanner: cardBanner.trim() || null,
+        ...(kind === 'spin_event' || kind === 'burning_event' ? { rewardIcon: rewardIcon.trim() || null } : {}),
+        ...(kind === 'spin_event' ? { boardImage: boardImage.trim() || null } : {}) }
+      await saveRow({ ...chosenSaved, data, updated_at: new Date().toISOString() })
+      log(chosenSaved.id, chosenSaved.name)
+      setDone(`Pictures of "${chosenSaved.name}" saved.`)
+      loadSaved()
+    } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
+  }
+
   const save = async () => {
+    if (!pasteText.trim()) return savePictures()
     if (race) return saveRace()
     if (burning || burnLevels) return saveBurning()
     if (freon) return saveFreon()
@@ -319,8 +346,9 @@ export function EventsTab() {
               className="ml-2 h-9 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
               <option value={liveOfType.length === 1 ? 'paste' : ''}>Use the event in the paste</option>
               {liveOfType.map(e => <option key={e.eventId ?? e.name} value={e.eventId ?? ''}>{e.name}</option>)}
+              {savedOnly.map(e => <option key={`saved-${e.eventId}`} value={e.eventId ?? ''}>{e.name} (saved)</option>)}
             </select>
-            {liveOfType.length === 0 && <span className="ml-2 text-slate-500">No {type.label.toLowerCase()} event in RollerCoin's schedule right now.</span>}
+            {liveOfType.length === 0 && !savedOnly.length && <span className="ml-2 text-slate-500">No {type.label.toLowerCase()} event in RollerCoin's schedule right now.</span>}
           </label>
         )}
         {!type.ready ? (
@@ -359,12 +387,13 @@ export function EventsTab() {
             )}
           </div>
         ) : kind === 'burning_event' ? (
-          <div>
+          <div className="grid gap-3 lg:grid-cols-2 items-start">
+            <div>
             <label className="block">
               <code className="text-xs text-slate-300">config?event_type=burning</code>
               <textarea value={burningBox} onChange={e => { setBurningBox(e.target.value); setDone(null); setError(null) }}
                 placeholder='{"success":true,"data":{"type":"burning",…}}' spellCheck={false}
-                className="mt-1 w-full h-40 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+                className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
             </label>
             {burning && (
               <div className="mt-3 rounded-xl border border-orange-500/30 bg-orange-500/5 p-3 text-sm">
@@ -373,7 +402,9 @@ export function EventsTab() {
                 <p className="text-xs text-slate-400">Starts {burning.start ? new Date(burning.start).toLocaleString() : '?'} · ends {new Date(burning.end!).toLocaleString()}</p>
               </div>
             )}
-            <label className="mt-3 block">
+            </div>
+            <div>
+            <label className="block">
               <code className="text-xs text-slate-300">progression-event (the burning levels)</code>
               <textarea value={burnLevelsBox} onChange={e => { setBurnLevelsBox(e.target.value); setDone(null); setError(null) }}
                 placeholder='{"success":true,"data":"eyJldmVudCI6…"}' spellCheck={false}
@@ -385,6 +416,7 @@ export function EventsTab() {
                 <p className="text-xs text-slate-400">{burnLevels.levels.slice(0, 4).map(l => `Lvl ${l.level}: ${l.xp.toLocaleString()} → ${l.rewards.map(r => r.label).join(', ') || '—'}`).join(' · ')}{burnLevels.levels.length > 4 ? ' …' : ''}</p>
               </div>
             )}
+            </div>
           </div>
         ) : kind === 'race_event' ? (
           <div className="grid gap-3 lg:grid-cols-3 mb-1">
@@ -411,11 +443,20 @@ export function EventsTab() {
         )}
         </>
         )}
-        {p && (
+        {(p || race || burning || burnLevels || freon || chosenSaved) && (
           <div className="mt-3 space-y-2">
+            {chosenSaved && !pasteText.trim() && (
+              <p className="text-xs text-slate-400">
+                Editing the saved <b className="text-white">{chosenSaved.name}</b> ({/race/i.test(chosenSaved.type) ? 'race goal' : counts(chosenSaved.data)}).
+                Change its pictures below, or paste new responses above to update its details.
+              </p>
+            )}
             {([
               ['Banner', banner, setBanner, 'banner', 'Optional: the big banner shown when the event is opened (its image address)', 'h-9 max-w-[160px] rounded object-cover'],
               ['Card banner', cardBanner, setCardBanner, 'cardBanner', 'Optional: the smaller picture on the event\'s card in Current events (else the banner)', 'h-9 max-w-[120px] rounded object-cover'],
+              ...(kind === 'burning_event' ? [
+                ['Reward icon', rewardIcon, setRewardIcon, 'rewardIcon', 'Optional: the icon on the level track (its image address)', 'h-9 w-9 object-contain'],
+              ] : []),
               ...(kind === 'spin_event' ? [
                 ['Reward icon', rewardIcon, setRewardIcon, 'rewardIcon', 'Optional: the icon on the level track (its image address)', 'h-9 w-9 object-contain'],
                 ['Board picture', boardImage, setBoardImage, 'boardImage', 'Optional: the picture behind the board of rewards (its image address)', 'h-9 max-w-[120px] rounded object-cover'],
@@ -424,7 +465,7 @@ export function EventsTab() {
               <label key={key} className="flex items-center gap-2 text-xs text-slate-400">
                 <span className="w-24 shrink-0">{label}</span>
                 <input value={value} onChange={e => set(e.target.value)} spellCheck={false}
-                  placeholder={((race ? saved.find(x => x.id === String(chosen?.eventId ?? race.id))?.data : plan?.row?.data)?.[key] as string) || hint}
+                  placeholder={((race ? saved.find(x => x.id === String(chosen?.eventId ?? race.id))?.data : (plan?.row ?? chosenSaved)?.data)?.[key] as string) || hint}
                   className="h-9 flex-1 min-w-0 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
                 {/^https:\/\/\S+$/.test(value.trim()) && <img src={value.trim()} alt="" className={imgCls} />}
               </label>
@@ -476,8 +517,8 @@ export function EventsTab() {
           </div>
         )}
         <div className="mt-3 flex items-center gap-3 flex-wrap">
-          <Button onClick={save} loading={busy} disabled={!type.ready || (!p && !race && !burning && !burnLevels && !freon) || (!!p && (!plan?.id || !!plan?.reason))}>
-            {plan?.row ? 'Add to event' : 'Save event'}
+          <Button onClick={save} loading={busy} disabled={!type.ready || (!pasteText.trim() ? !chosenSaved : (!p && !race && !burning && !burnLevels && !freon)) || (!!p && (!plan?.id || !!plan?.reason))}>
+            {!pasteText.trim() && chosenSaved ? 'Save pictures' : plan?.row ? 'Add to event' : 'Save event'}
           </Button>
           {parsed && 'err' in parsed && <span className="text-xs text-amber-300 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{parsed.err}</span>}
           {done && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5" />{done}</span>}
@@ -518,6 +559,20 @@ export function EventsTab() {
                           <Merge className="h-3.5 w-3.5" />Add its data
                         </button>
                       </>
+                    )}
+                    {typeOf(s.type) !== 'other' && s.end_date && new Date(s.end_date).getTime() > now && (
+                      <button type="button" title="Edit: pick it above to change its pictures or paste new details"
+                        onClick={() => {
+                          const k = typeOf(s.type) as TypeId
+                          if (k !== kind) pickKind(k)
+                          // the schedule's entry for it if there is one (its id can differ from the saved one), else the saved event
+                          const inSchedule = live.find(l => typeOf(l.type) === k && (String(l.eventId) === s.id || l.name === s.name))
+                          setTarget(String(inSchedule?.eventId ?? s.id))
+                          window.scrollTo({ top: 0, behavior: 'smooth' })
+                        }}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-slate-800">
+                        <Pencil className="h-4 w-4" />
+                      </button>
                     )}
                     <button type="button" onClick={() => deleteSaved(s)} title="Delete" className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-slate-800">
                       <Trash2 className="h-4 w-4" />

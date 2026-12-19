@@ -69,7 +69,7 @@ export function UsernameFetch({ onLoaded, className, fallbackHint }: {
           {loaded.profile.leagueTitle && <span className="text-purple-300">{loaded.profile.leagueTitle}</span>}
           <span className="text-slate-500">·</span>
           <span className="font-mono">{formatHashrate(loaded.power.current_power)}</span>
-          <span className="text-slate-500">· fetched {new Date(loaded.fetchedAt).toLocaleTimeString()}</span>
+          
         </div>
       )}
     </div>
