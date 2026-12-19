@@ -9,40 +9,48 @@ const DONATION_OPTIONS = [
     id: 'btc',
     symbol: 'BTC',
     name: 'Bitcoin',
-    value: 'bc1qygj65t5zjn7xttvgs0nkemjyj5hluqug2x8c3x',
-    qr: '/qrs/btc.jpg',
+    value: 'bc1qraeuvmcdrkc885un98t0p6eexe9f2aylfavqud',
+    qr: '/qrs/btc.png',
     icon: RC.currencyIcon('btc'),
   },
   {
     id: 'eth',
     symbol: 'ETH',
     name: 'Ethereum',
-    value: '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
-    qr: '/qrs/eth.jpg',
+    value: '0xfD8a46c0971e9AEc2Dc0FEAD86Ed80fD7CCf9Ac3',
+    qr: '/qrs/eth.png',
     icon: RC.currencyIcon('eth'),
   },
   {
     id: 'bnb',
     symbol: 'BNB',
     name: 'BSC',
-    value: '0x0535Eb9b17cc84cCF1fd6fBAD38ccafd5E789597',
-    qr: '/qrs/bnb.jpg',
+    value: '0xfD8a46c0971e9AEc2Dc0FEAD86Ed80fD7CCf9Ac3',
+    qr: '/qrs/bnb.png',
     icon: RC.currencyIcon('bnb'),
+  },
+  {
+    id: 'pol',
+    symbol: 'POL',
+    name: 'Polygon',
+    value: '0xfD8a46c0971e9AEc2Dc0FEAD86Ed80fD7CCf9Ac3',
+    qr: '/qrs/pol.png',
+    icon: RC.currencyIcon('pol'),
   },
   {
     id: 'sol',
     symbol: 'SOL',
     name: 'Solana',
-    value: 'At8TFKEMjzzv5hmDbp2Z7UGEzBpL9F4hyTX8dxuKUZPo',
-    qr: '/qrs/sol.jpg',
+    value: '6Q1Xshr2sWc1szrKMu9D1uxYz4na6FrRW7sVJjrXPf32',
+    qr: '/qrs/sol.png',
     icon: RC.currencyIcon('sol'),
   },
   {
     id: 'trx',
     symbol: 'TRX',
     name: 'Tron',
-    value: 'TCaxuDwtSHDGmkHL6k4has1LVsFbRAosb3',
-    qr: '/qrs/trx.jpg',
+    value: 'TP7w2VHFALwTDebaEMyevaLinXMpL5rDwe',
+    qr: '/qrs/trx.png',
     icon: RC.currencyIcon('trx'),
   },
   {
@@ -64,11 +72,6 @@ const DONATION_OPTIONS = [
 ]
 
 type DonationOption = typeof DONATION_OPTIONS[number]
-
-function formatAddress(addr: string): string {
-  if (addr.length <= 16) return addr
-  return `${addr.slice(0, 8)}...${addr.slice(-8)}`
-}
 
 /** Donation addresses with copy buttons and QR codes (used by the Support app). */
 export function DonationList() {
@@ -115,8 +118,9 @@ export function DonationList() {
                 <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[10px] text-slate-400">{opt.name}</span>
               </div>
               {opt.value && (
-                <p className="font-mono text-[11px] text-slate-500 truncate">
-                  {formatAddress(opt.value)}
+                // the full address (it wraps when the window is narrow), so it can be checked at a glance
+                <p className="font-mono text-[11px] text-slate-400 break-all select-all">
+                  {opt.value}
                 </p>
               )}
             </div>

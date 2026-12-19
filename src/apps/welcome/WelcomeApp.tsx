@@ -1,4 +1,4 @@
-import { MessageCircle, Youtube, Instagram } from 'lucide-react'
+import { Youtube, Instagram } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { FeedbackDialog, useMyFeedback } from '../../components/FeedbackDialog'
 import Dashboard from './Dashboard'
@@ -49,7 +49,7 @@ export default function WelcomeApp() {
       {/* footer: about RollerToolkit and how to reach me on the left, my socials on the right */}
       <div className="mx-6 rounded-2xl border border-slate-700/50 bg-gradient-to-r from-tint-1a1328 via-tint-201734 to-tint-1a1328 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
-          <div className="min-w-[240px] flex-1 max-w-xl space-y-3">
+          <div className="min-w-0 flex-1 basis-[240px] max-w-xl space-y-3">
             <div className="flex items-center gap-3">
               <img src="/icons/logo-128.png" alt="" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]" />
               <div>
@@ -61,28 +61,27 @@ export default function WelcomeApp() {
                 </p>
               </div>
             </div>
-            {/* feedback: a form in the app (replies come back here), or Discord */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {/* feedback: a quiet line like the rest of the footer: the in-app form (replies come back here), or Discord */}
+            <p className="text-sm text-slate-400">
+              Have suggestions or found an issue?{' '}
               <button type="button" onClick={() => setFeedbackOpen(true)}
-                className="relative inline-flex items-center gap-2 rounded-lg border border-purple-400/50 bg-purple-500/15 px-3.5 py-2 text-sm font-semibold text-white transition hover:border-purple-400 hover:bg-purple-500/25">
-                <MessageCircle className="h-4 w-4 text-purple-300" />Send feedback
+                className="inline font-semibold text-purple-300 underline-offset-2 hover:text-purple-200 hover:underline">
+                Send feedback
                 {mine.unread > 0 && (
-                  <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-fuchsia-500 px-1 text-[9px] font-bold text-white" title="New reply">{mine.unread}</span>
+                  <span className="ml-1 inline-flex h-4 min-w-4 align-[1px] items-center justify-center rounded-full bg-fuchsia-500 px-1 text-[9px] font-bold text-white no-underline" title="New reply">{mine.unread}</span>
                 )}
               </button>
-              <span className="text-xs text-slate-400">
-                or find me in #general or #pilipino on{' '}
-                <a href="https://discord.gg/rollercoin" target="_blank" rel="noopener noreferrer" className="text-[#8f99ff] hover:text-white hover:underline underline-offset-2">RollerCoin's Discord</a>
-              </span>
-            </div>
+              {' '}or reach out to me in #general or #chat-pilipino on{' '}
+              <a href="https://discord.gg/rollercoin" target="_blank" rel="noopener noreferrer" className="text-[#8f99ff] hover:text-white hover:underline underline-offset-2">RollerCoin's Discord</a>.
+            </p>
             <p className="text-xs leading-relaxed text-slate-500">
               RollerToolkit is an independent project and is not officially affiliated with RollerCoin. This website was created to provide helpful tools and guides for the RollerCoin community.
             </p>
           </div>
           {SOCIALS.length > 0 && (
-            <div className="w-full sm:w-auto">
+            <div className="w-full max-w-[340px]">
               <p className="mb-2.5 font-display text-xs font-bold uppercase tracking-widest text-slate-300">Follow me</p>
-              <div className="grid grid-cols-2 gap-2.5 sm:w-[340px]">
+              <div className="grid grid-cols-2 gap-2.5">
                 {SOCIALS.map(sc => (
                   <a key={sc.url} href={sc.url} target="_blank" rel="noopener noreferrer" title={sc.site}
                     className="flex items-center gap-2.5 rounded-lg border border-black/60 bg-slate-800/80 px-3.5 py-2.5 text-sm font-semibold text-slate-100 shadow-[0_3px_0_rgba(0,0,0,0.55)] transition hover:-translate-y-0.5 hover:bg-slate-700/80 hover:text-white active:translate-y-0.5 active:shadow-none">
