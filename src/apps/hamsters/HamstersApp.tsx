@@ -1366,6 +1366,16 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   const [box, boxW] = useElementWidth<HTMLDivElement>()
   const scrollBox = useRef<HTMLDivElement | null>(null)
   const [boxMaxH, setBoxMaxH] = useState<number | null>(null)
+  // the box's vertical scrollbar takes width from the columns: measured, so they never spill over sideways
+  const [scrollbarW, setScrollbarW] = useState(0)
+  useEffect(() => {
+    const el = scrollBox.current
+    if (!el) return
+    const measure = () => setScrollbarW(Math.max(0, el.offsetWidth - el.clientWidth - 2))
+    measure()
+    const ro = new ResizeObserver(measure); ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [])
   useEffect(() => {
     const el = scrollBox.current
     if (!el) return
@@ -1526,9 +1536,13 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
               {d.s.builder.map(slot => (
                 <span key={slot.slot} className="block">
                   <span className="block text-slate-400">{slot.title || `Slot ${slot.slot + 1}`}</span>
+                  {/* each pick with the ability icons (hover one for its name), like the set bonuses */}
                   {slot.options.map((option, oi) => (
-                    <span key={oi} className={`ml-2 block ${d.choices[slot.slot] === oi ? 'font-semibold text-purple-200' : 'text-slate-300'}`}>
-                      {d.choices[slot.slot] === oi ? '▸ ' : ''}{optionText(option, slot.kind, oi, d.level)}
+                    <span key={oi} className={`ml-2 flex items-center ${d.choices[slot.slot] === oi ? 'text-purple-200' : 'text-slate-300'}`}>
+                      {/* fixed widths: the marker, the build's name and each effect, so the icons line up down the slot */}
+                      <span aria-hidden className="w-3 shrink-0">{d.choices[slot.slot] === oi ? '▸' : ''}</span>
+                      {slot.kind !== 'abilities' && <span className="w-14 shrink-0 truncate text-slate-500">{option.title || `Build ${oi + 1}`}</span>}
+                      <BuilderEffectValues option={option} level={d.level} cellClass="min-w-[5rem]" />
                     </span>
                   ))}
                 </span>
@@ -1637,7 +1651,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   // every part uses the same exact column width (the window's share, never under the minimum), so the
   // hamsters and each section stay lined up while they scroll
   const n = Math.max(1, selected.length)
-  const colW = Math.max(COMPARE_COL_MIN, (boxW - 2 - 24 - 12 * (n - 1)) / n)
+  const colW = Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n))
   const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, 1fr)`})` }
 
   return (
@@ -1881,17 +1895,19 @@ function BonusValue({ code, value, className, description, named, probability }:
     </span>
   )
 }
-function BuilderEffectValues({ option, level, className, named }: { option: BuilderOption; level: number; className?: string; named?: boolean }) {
+/** a build's effects as icon + value (hover: the ability and its value). `cellClass`: a fixed width per effect,
+ *  so the icons of the builds below each other line up */
+function BuilderEffectValues({ option, level, className, named, cellClass }: { option: BuilderOption; level: number; className?: string; named?: boolean; cellClass?: string }) {
   return (
-    <span className={`inline-flex flex-wrap items-center ${named ? 'gap-x-3' : 'gap-x-1.5'} gap-y-0.5 ${className ?? ''}`}>
+    <span className={`inline-flex flex-wrap items-center ${cellClass ? '' : named ? 'gap-x-3' : 'gap-x-1.5'} gap-y-0.5 ${className ?? ''}`}>
       {builderEffects(option).map((effect, index) => {
         const value = builderValueAtLevel(effect, level)
-        const description = [effect.type === 'buff' ? 'Buff' : effect.type === 'debuff' ? 'Debuff' : '', effect.title].filter(Boolean).join(' · ')
-        return effect.code
-          ? <BonusValue key={index} code={effect.code} value={value} description={description || undefined} named={named} probability={effect.probability} />
-          : <span key={index} className="inline-flex items-center gap-1 font-bold tabular-nums" title={description || 'Ability'} aria-label={`${description || 'Ability'} ${value}`}>
+        const item = effect.code
+          ? <BonusValue code={effect.code} value={value} named={named} probability={effect.probability} />
+          : <span className="inline-flex items-center gap-1 font-bold tabular-nums" title={effect.title || 'Ability'}>
             <Zap className="h-3.5 w-3.5 text-purple-300" />{value}
           </span>
+        return <span key={index} className={cellClass}>{item}</span>
       })}
     </span>
   )

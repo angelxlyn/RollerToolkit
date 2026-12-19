@@ -404,6 +404,83 @@ function VideoCard({
   )
 }
 
+// ── Latest uploads (read from the creator's YouTube channel) ──
+/** RC Profits' newest videos (no Shorts), from /api/youtube/creator-videos; new uploads appear on their own */
+function useCreatorVideos() {
+  const [videos, setVideos] = useState<Video[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/youtube/creator-videos', { signal: controller.signal })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { videos?: { youtube_id: string; title: string; published: string }[] }) => {
+        setVideos((d.videos ?? []).map((v, i) => ({ id: `yt-${v.youtube_id}`, youtube_id: v.youtube_id, title: v.title, order_index: i, created_at: v.published, deleted_at: null })))
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [])
+  return { videos, loading, failed }
+}
+
+/** a second row of videos with its own carousel: RC Profits' latest uploads */
+function LatestVideosRow({ onMaximize }: { onMaximize: (video: Video, startAt: number) => void }) {
+  const { videos, loading, failed } = useCreatorVideos()
+  const count = useCarouselVisibleCount(VIDEO_BREAKPOINTS)
+  const end = lastStart(videos.length, count)
+  const [index, setIndex] = useState(0)
+  const [hovered, setHovered] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const next = () => setIndex(i => (i >= end ? 0 : i + 1))
+  const prev = () => setIndex(i => (i <= 0 ? end : i - 1))
+  useEffect(() => { setIndex(i => Math.min(i, end)) }, [end])
+  useEffect(() => {
+    if (!videos.length || hovered || playing) return
+    const t = setTimeout(next, 10000)
+    return () => clearTimeout(t)
+  }, [videos, index, hovered, playing, end]) // eslint-disable-line react-hooks/exhaustive-deps
+  // nothing to show (or YouTube can't be reached): leave the row out
+  if (failed || (!loading && !videos.length)) return null
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-center gap-3 px-6">
+        <div className="flex items-center gap-2">
+          <Youtube className="h-5 w-5 text-red-500" />
+          <h2 className="font-display font-bold text-xl text-white">Latest Videos</h2>
+        </div>
+        <a href="https://www.youtube.com/@RC.Profits/videos" target="_blank" rel="noopener noreferrer"
+          className="text-sm font-semibold text-slate-400 hover:text-red-400 transition-colors">
+          By: RC Profits
+        </a>
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-12"><Spinner size="lg" label="Loading videos..." /></div>
+      ) : (
+        <>
+          <div onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} className="relative flex items-center group/videos">
+            <Strip items={videos} count={count} index={index} keyOf={v => v.id} render={v => (
+              <VideoCard video={v} onMaximize={elapsed => onMaximize(v, elapsed || 0)} onPlayStateChange={setPlaying} />
+            )} />
+          </div>
+          {end > 0 && (
+            <div className="mt-2 flex items-center justify-center gap-3">
+              <button onClick={prev} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Previous video"><ChevronLeft className="h-4 w-4" /></button>
+              <div className="flex items-center gap-1.5">
+                {videos.slice(0, end + 1).map((_, i) => (
+                  <button key={i} onClick={() => setIndex(i)} aria-label={`Go to video ${i + 1}`}
+                    className={`h-2 rounded-full transition-all duration-300 ${index === i ? 'w-6 bg-red-500' : 'w-2 bg-slate-700 hover:bg-slate-600'}`} />
+                ))}
+              </div>
+              <button onClick={next} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Next video"><ChevronRight className="h-4 w-4" /></button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 // ── Dashboard ─────────────────────────────────
 export default function Dashboard() {
   const windows = useOptionalWindowManager()
@@ -622,6 +699,9 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {/* the creator's newest uploads, picked up from YouTube automatically */}
+      <LatestVideosRow onMaximize={(video, startAt) => { setVideoStartSeconds(startAt); setActiveVideo(video); setResumingVideoId(null); setResumeStartSeconds(0) }} />
 
       {/* Video modal */}
       {activeVideo && (
