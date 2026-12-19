@@ -1477,7 +1477,6 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             {pctLine({label: "Hamster", edit: true, pct: pctBox('Hamster', hamsterPctText, setHamsterPctText, extra?.rc?.hamsterPct ?? 0), value: all.hamsterPct ? all.hamster : null, was: allBase.hamster, cls: "text-white",
               hint: "Hamster boost = (miners + games) × hamster %. From your fetched room (a hamster on Remote Bonus), or type your own."})}
             {totalRow('Extra total', otherTotal, baseOther)}
-            {!power.rc && <p className="text-[11px] text-slate-500">Or fetch your room by username to fill these in from RollerCoin.</p>}
           </dl>
         )}
       </Card>

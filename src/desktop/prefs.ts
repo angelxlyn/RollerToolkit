@@ -53,7 +53,16 @@ export function useIconSize() {
 }
 export function useShowIcons() { return usePref<boolean>(PREF_SHOW_ICONS, true)[0] }
 
-/** how many times each app was opened (for "Sort by › Most used"); kept in this browser */
+/** how many seconds each app has been used: its window in front, not minimized, with the tab showing
+ *  (for "Sort by › Most used"); kept in this browser */
+export const PREF_APP_TIME = 'rt_desktop_app_time'
+export function addAppTime(id: string, seconds: number) {
+  const t = readPref<Record<string, number>>(PREF_APP_TIME, {})
+  t[id] = (t[id] ?? 0) + seconds
+  try { localStorage.setItem(PREF_APP_TIME, JSON.stringify(t)) } catch { /* ignore */ }
+}
+
+/** how many times each app was opened (now only a tie-breaker for "Most used"); kept in this browser */
 export const PREF_APP_OPENS = 'rt_desktop_app_opens'
 export function countAppOpen(id: string) {
   const counts = readPref<Record<string, number>>(PREF_APP_OPENS, {})

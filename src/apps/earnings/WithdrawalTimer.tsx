@@ -43,8 +43,8 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
     try { localStorage.setItem(LS_BALANCES, JSON.stringify(next)) } catch { /* ignore */ }
     return next
   })
-  // a goal can be set for any coin you earn; the withdrawal timer only for coins with a minimum
-  const list = goal ? rows.filter(r => r.perDay > 0 || targets[r.currency]) : rows.filter(r => r.minWithdraw != null)
+  // a goal can be set for every coin of the league (even with no power yet); the withdrawal timer only for coins with a minimum
+  const list = goal ? rows : rows.filter(r => r.minWithdraw != null)
 
   const inputCls = 'w-full h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none placeholder:text-slate-600'
 
