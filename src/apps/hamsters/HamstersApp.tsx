@@ -1882,7 +1882,7 @@ function BuildTable({ slot, level }: { slot: BuilderSlot; level: number }) {
     const effects = builderEffects(option).filter(e => e.code && typeOf(e) === type)
     return effects.length ? (
       <span className="flex flex-col gap-0.5">
-        {effects.map((e, i) => <BonusValue key={i} code={e.code} value={builderValueAtLevel(e, level)} named />)}
+        {effects.map((e, i) => <BonusValue key={i} code={e.code} value={builderValueAtLevel(e, level)} named probability={e.probability} />)}
       </span>
     ) : <span className="text-slate-600">-</span>
   }
