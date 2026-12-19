@@ -105,23 +105,31 @@ function Strip<T>({ items, count, index, keyOf, render }: { items: T[]; count: n
 /** the furthest a strip can slide: its last card at the right end */
 const lastStart = (n: number, count: number) => Math.max(0, n - count)
 
-const TOOL_BREAKPOINTS: [number, number][] = [[1280, 4], [768, 3], [640, 2]]
-const VIDEO_BREAKPOINTS: [number, number][] = [[1024, 3], [640, 2]]
+// how many cards fit, by the width of the About window's content (not the whole screen: the window can be small)
+const TOOL_BREAKPOINTS: [number, number][] = [[1150, 4], [820, 3], [540, 2]]
+const VIDEO_BREAKPOINTS: [number, number][] = [[900, 3], [540, 2]]
 
 function getCarouselVisibleCount(width: number, breakpoints: [number, number][]) {
   return breakpoints.find(([minWidth]) => width >= minWidth)?.[1] ?? 1
 }
 
-function useCarouselVisibleCount(breakpoints: [number, number][]) {
-  const [count, setCount] = useState(() => getCarouselVisibleCount(window.innerWidth, breakpoints))
+function useCarouselVisibleCount(breakpoints: [number, number][], width: number) {
+  return getCarouselVisibleCount(width, breakpoints)
+}
 
+/** the width of an element, kept up to date as its window is resized */
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(() => window.innerWidth)
   useEffect(() => {
-    const update = () => setCount(getCarouselVisibleCount(window.innerWidth, breakpoints))
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [breakpoints])
-
-  return count
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    ro.observe(el)
+    setWidth(el.getBoundingClientRect().width)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width] as const
 }
 
 // ── Video Modal ───────────────────────────────
@@ -425,9 +433,9 @@ function useCreatorVideos() {
 }
 
 /** a second row of videos with its own carousel: RC Profits' latest uploads */
-function LatestVideosRow({ onMaximize }: { onMaximize: (video: Video, startAt: number) => void }) {
+function LatestVideosRow({ onMaximize, width }: { onMaximize: (video: Video, startAt: number) => void; width: number }) {
   const { videos, loading, failed } = useCreatorVideos()
-  const count = useCarouselVisibleCount(VIDEO_BREAKPOINTS)
+  const count = useCarouselVisibleCount(VIDEO_BREAKPOINTS, width)
   const end = lastStart(videos.length, count)
   const [index, setIndex] = useState(0)
   const [hovered, setHovered] = useState(false)
@@ -497,8 +505,10 @@ export default function Dashboard() {
   const [activeVideoIndex, setActiveVideoIndex] = useState(0)
   const [isToolsHovered, setIsToolsHovered] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
-  const visibleToolCount = useCarouselVisibleCount(TOOL_BREAKPOINTS)
-  const visibleVideoCount = useCarouselVisibleCount(VIDEO_BREAKPOINTS)
+  const [rootRef, width] = useElementWidth<HTMLDivElement>()
+  const wide = width >= 640
+  const visibleToolCount = useCarouselVisibleCount(TOOL_BREAKPOINTS, width)
+  const visibleVideoCount = useCarouselVisibleCount(VIDEO_BREAKPOINTS, width)
 
   // one card at a time; past the last position it goes back to the start (and the other way)
   const toolEnd = lastStart(TOOLS.length, visibleToolCount)
@@ -536,14 +546,14 @@ export default function Dashboard() {
   }, [videos, activeVideo, activeVideoIndex, inlineIsPlaying, isHovered, videoEnd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="space-y-8">
+    <div ref={rootRef} className="space-y-8">
 
       {/* Hero */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="relative mx-6 overflow-hidden rounded-3xl bg-gradient-to-br from-tint-1a1328 via-tint-201734 to-tint-1a1328 border border-slate-700/50 p-8 md:p-12"
+        className={`relative ${wide ? 'mx-6' : 'mx-2'} overflow-hidden rounded-3xl bg-gradient-to-br from-tint-1a1328 via-tint-201734 to-tint-1a1328 border border-slate-700/50 ${wide ? 'p-10' : 'p-6'}`}
       >
         <div
           className="absolute inset-0 opacity-30"
@@ -556,12 +566,12 @@ export default function Dashboard() {
         <div className="absolute -top-24 -right-24 h-64 w-64 rounded-full bg-purple-500/10 blur-3xl" />
         <div className="absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-purple-500/5 blur-3xl" />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div>
-            <h1 className="font-display font-bold text-4xl md:text-5xl text-white mb-3 leading-tight">
+        <div className="relative z-10 min-w-0">
+          <div className="min-w-0">
+            <h1 className={`font-display font-bold ${wide ? 'text-5xl' : 'text-3xl'} text-white mb-3 leading-tight break-words`}>
               Roller<span className="text-purple-400">Toolkit</span>
             </h1>
-            <p className="text-slate-400 text-lg max-w-xl leading-relaxed">
+            <p className={`text-slate-400 ${wide ? 'text-lg' : 'text-base'} max-w-xl leading-relaxed`}>
               Your all-in-one suite for optimizing your RollerCoin mining empire.
               Calculate earnings, plan your room, and find any miner.
             </p>
@@ -573,7 +583,7 @@ export default function Dashboard() {
       <div>
         <div className="mb-4 flex items-center justify-between px-6">
           <h2 className="font-display font-bold text-xl text-white">Tools</h2>
-          <span className="text-sm text-slate-500 xl:hidden">Tool {activeToolIndex + 1} of {TOOLS.length}</span>
+          <span className={`text-sm text-slate-500 ${visibleToolCount >= TOOLS.length ? 'hidden' : ''}`}>Tool {activeToolIndex + 1} of {TOOLS.length}</span>
         </div>
         <div
           onMouseEnter={() => setIsToolsHovered(true)}
@@ -701,7 +711,7 @@ export default function Dashboard() {
       </div>
 
       {/* the creator's newest uploads, picked up from YouTube automatically */}
-      <LatestVideosRow onMaximize={(video, startAt) => { setVideoStartSeconds(startAt); setActiveVideo(video); setResumingVideoId(null); setResumeStartSeconds(0) }} />
+      <LatestVideosRow width={width} onMaximize={(video, startAt) => { setVideoStartSeconds(startAt); setActiveVideo(video); setResumingVideoId(null); setResumeStartSeconds(0) }} />
 
       {/* Video modal */}
       {activeVideo && (
