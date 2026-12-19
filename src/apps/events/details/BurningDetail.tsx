@@ -77,7 +77,7 @@ export default function BurningDetail({ event }: DetailProps) {
         </div>
       )}
 
-      <BurnEstimator start={data.start} icon={icon} />
+      <BurnEstimator start={data.start} end={data.end} slots={data.slots} burnMs={data.processingTimeMs} icon={icon} />
     </div>
   )
 }

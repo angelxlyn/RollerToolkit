@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDown, ChevronDown, ClipboardPaste, Flame, Search, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowUpDown, ChevronDown, ClipboardPaste, Clock, Eraser, Flame, Search, X } from 'lucide-react'
 import { useElementWidth } from '../../../hooks/useElementWidth'
 import { RC, formatHashrate } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
@@ -24,6 +25,7 @@ const LS_BURN = 'rollertoolkit_burn_counts'
 const LS_SORT = 'rollertoolkit_burn_sort'
 const LS_ROOM = 'rollertoolkit_burn_room'
 const LS_USE_ROOM = 'rollertoolkit_burn_use_room'
+const LS_SKIP_ROOM_INV = 'rollertoolkit_burn_skip_room_inventory'
 /** the inventory pasted in the Room Simulator (reused when there's no paste here) */
 const LS_ROOM_INV = 'rollertoolkit_optimizer_inventory'
 const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
@@ -81,7 +83,17 @@ const num = (x: number) => Math.round(x).toLocaleString('en-US')
 const ecoin = RC.currencyIcon('ecoin')
 export const CoinIcon = ({ cls }: { cls: string }) => <img src={ecoin} alt="" className={`${cls} object-contain`} />
 
-export default function BurnEstimator({ start, icon, onPoints }: {
+/** 151 h → "6d 7h", 45 min → "45m" */
+const span = (ms: number) => {
+  const m = Math.round(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60
+  return [d && `${d}d`, h && `${h}h`, !d && mm && `${mm}m`].filter(Boolean).join(' ') || '0m'
+}
+
+export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoints }: {
+  /** when the event ends, how many miners burn at once and how long one burn takes (from the event's data) */
+  end?: string | null
+  slots?: number | null
+  burnMs?: number | null
   /** the event's own burning icon (its reward icon), shown by the title */
   icon?: string | null
   /** when the event started: miners released after it give no points */
@@ -90,10 +102,15 @@ export default function BurnEstimator({ start, icon, onPoints }: {
   onPoints?: (points: number) => void
 }) {
   const [paste, setPaste] = useState(() => load(LS_PASTE))
-  const roomInv = load(LS_ROOM_INV)
+  // the Room Simulator's inventory is used while nothing is pasted here, unless "Clear all" was pressed
+  const [skipRoomInv, setSkipRoomInv] = useState(() => load(LS_SKIP_ROOM_INV) === '1')
+  const roomInv = skipRoomInv ? '' : load(LS_ROOM_INV)
   const source = paste.trim() ? paste : roomInv
   const { miners: invMiners, error } = useMemo(() => readMiners(source), [source])
   const { miners: db } = useMiners()
+  // the clock, for the time left in the event (once a minute is plenty)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t) }, [])
 
   // the room, fetched by username (its miners can be burned too, once taken out)
   const [roomText, setRoomText] = useState(() => load(LS_ROOM))
@@ -115,9 +132,11 @@ export default function BurnEstimator({ start, icon, onPoints }: {
       const rarity = found ? RARITIES.map(r => ({ r, p: found[r]?.power })).filter(x => x.p)
         .sort((a, b) => Math.abs(a.p! - m.power) - Math.abs(b.p! - m.power))[0] : undefined
       const close = rarity && Math.abs(rarity.p! - m.power) <= m.power * 0.01
-      // released during the event (its market listing was made after the start): no points
+      // released during the event: no points. When it was added to our miner database is the best sign of its
+      // release (RollerCoin makes the market listings days or weeks before a miner comes out, so those come too early)
+      const added = found?.created_at ? Date.parse(found.created_at) : NaN
       const firstListed = found ? Math.min(...RARITIES.map(r => objectIdTime(found[r]?.market_id ?? '') ?? Infinity)) : Infinity
-      const isNew = Number.isFinite(startTime) && Number.isFinite(firstListed) && firstListed >= startTime
+      const isNew = Number.isFinite(startTime) && ((Number.isFinite(added) && added >= startTime) || (Number.isFinite(firstListed) && firstListed >= startTime))
       map.set(key, { key, name: m.name, power: m.power, bonus: m.bonus, count: 1, inRoom: m.source === 'room' ? 1 : 0, imageId: m.imageId ?? found?.id, rarity: close ? rarity.r : undefined, isNew })
     }
     return [...map.values()].sort((a, b) => b.power - a.power || a.name.localeCompare(b.name))
@@ -134,18 +153,53 @@ export default function BurnEstimator({ start, icon, onPoints }: {
   const pickedCount = groups.reduce((sum, g) => sum + burning(g), 0)
   useEffect(() => { onPoints?.(picked) }, [picked]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setPasteSaved = (v: string) => { setPaste(v); save(LS_PASTE, v) }
+  const setPasteSaved = (v: string) => {
+    setPaste(v); save(LS_PASTE, v)
+    if (v.trim() && skipRoomInv) { setSkipRoomInv(false); save(LS_SKIP_ROOM_INV, '') }
+  }
 
   // where the miners come from: a dropdown over the page (room by username or pasted, and the inventory)
-  const [sourceOpen, setSourceOpen] = useState(() => !load(LS_PASTE) && !load(LS_ROOM) && !load(LS_ROOM_INV))
+  // closed until asked for: it floats over everything, so it shouldn't pop up on its own
+  const [sourceOpen, setSourceOpen] = useState(false)
   const sourceRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  // the panel is drawn on the page itself (the event card would cut it off), at the button's right edge:
+  // below it, or above it when there's more room there; never past the screen's edge
+  const [panelAt, setPanelAt] = useState<{ top?: number; bottom?: number; right: number; maxH: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!sourceOpen) { setPanelAt(null); return }
+    const place = () => {
+      const b = sourceRef.current?.getBoundingClientRect()
+      if (!b) return
+      const below = window.innerHeight - b.bottom - 16, above = b.top - 16
+      const right = Math.max(8, window.innerWidth - b.right)
+      setPanelAt(below >= 380 || below >= above
+        ? { top: b.bottom + 8, right, maxH: below }
+        : { bottom: window.innerHeight - b.top + 8, right, maxH: above })
+    }
+    place()
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [sourceOpen])
   useEffect(() => {
     if (!sourceOpen) return
-    const close = (e: MouseEvent) => { if (!sourceRef.current?.contains(e.target as Node)) setSourceOpen(false) }
+    const close = (e: MouseEvent) => {
+      const t = e.target as Element
+      // clicks in the panel, on its button, or in an ⓘ popup keep it open
+      if (sourceRef.current?.contains(t) || panelRef.current?.contains(t) || t.closest?.('[role="tooltip"]')) return
+      setSourceOpen(false)
+    }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setSourceOpen(false) }
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [sourceOpen])
+  /** forget the room, the inventory and the burn choices (the Room Simulator's own paste is left alone) */
+  const clearAll = () => {
+    setRoomText(''); save(LS_ROOM, '')
+    setPaste(''); save(LS_PASTE, '')
+    setSkipRoomInv(true); save(LS_SKIP_ROOM_INV, '1')
+    setBurn({}); setQuery(''); setPage(1)
+  }
   const setRoom = (t: string) => { setRoomText(t); save(LS_ROOM, t); if (t) { setUseRoom(true); save(LS_USE_ROOM, '1') } }
   const labelCls = 'mb-1.5 flex items-center gap-1 text-sm font-semibold text-slate-300'
   const pasteCls = 'w-full h-[42px] min-h-[42px] bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
@@ -164,6 +218,11 @@ export default function BurnEstimator({ start, icon, onPoints }: {
   }, [groups, sort, query])
   // as many cards a row as fit, three rows a page (so the last row of a full page is never half empty)
   const [gridRef, gridW] = useElementWidth<HTMLDivElement>()
+  // a narrow window (by the card's own width): the total goes under the title, the toolbar on two rows
+  const [rootRef, rootW] = useElementWidth<HTMLDivElement>()
+  const narrow = rootW > 0 && rootW < 720
+  // very narrow: search and sort each get their own full row
+  const tiny = rootW > 0 && rootW < 480
   const cols = Math.max(1, Math.floor((gridW + CARD_GAP) / (CARD_MIN + CARD_GAP)))
   const PER_PAGE = cols * ROWS
   const pages = Math.max(1, Math.ceil(listed.length / PER_PAGE))
@@ -171,48 +230,68 @@ export default function BurnEstimator({ start, icon, onPoints }: {
   const shown = listed.slice((pg - 1) * PER_PAGE, pg * PER_PAGE)
 
   return (
-    <div className="space-y-4 rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
-      {/* the title, and the total: the number that matters most */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <div ref={rootRef} className="space-y-4 rounded-xl border border-slate-700 bg-tint-1d1730 p-4">
+      {/* the title, and the total: the number that matters most (top right, or under the title when narrow) */}
+      <div className={narrow ? 'space-y-3' : 'flex items-start justify-between gap-3'}>
+        <div className="min-w-0">
           <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
             {icon ? <img src={rcImg(icon)} alt="" className="h-6 w-6 object-contain" style={{ imageRendering: 'pixelated' }} /> : <Flame className="h-5 w-5 text-orange-300" />}Estimate your points
           </h3>
           <p className="mt-0.5 text-xs text-slate-400">{POINTS_PER_PH} points per 1 Ph/s of miner power (the bonus doesn't count). Miners released during the event give none.</p>
         </div>
-        <div className="text-right">
-          <p className="flex items-center justify-end gap-2 font-display text-3xl font-bold leading-none tabular-nums text-white"><CoinIcon cls="h-7 w-7" />{num(picked)}</p>
+        <div className={narrow ? 'rounded-xl border border-slate-700/70 bg-black/20 px-3 py-2.5' : 'shrink-0 text-right'}>
+          <p className={`flex items-center gap-2 font-display text-3xl font-bold leading-none tabular-nums text-white ${narrow ? '' : 'justify-end'}`}><CoinIcon cls="h-7 w-7" />{num(picked)}</p>
           <p className="mt-1 text-xs tabular-nums text-slate-400">
             {groups.length ? <>Burning {pickedCount} of {miners.length} miners{picked !== all ? <> · all: {num(all)}</> : null}</> : 'Add your miners'}
           </p>
+          {/* how long burning them takes: a batch of "slots" miners at a time, each batch one burn time */}
+          {pickedCount > 0 && slots && burnMs ? (() => {
+            const batches = Math.ceil(pickedCount / slots)
+            const need = batches * burnMs
+            const left = end ? Date.parse(end) - now : NaN
+            const tooLong = Number.isFinite(left) && need > left
+            return (
+              <p className={`mt-0.5 inline-flex items-center gap-1 text-xs tabular-nums ${tooLong ? 'text-red-300' : 'text-slate-400'}`}
+                title={`${batches} burn${batches === 1 ? '' : 's'} of up to ${slots} miners, ${span(burnMs)} each`}>
+                <Clock className="h-3.5 w-3.5" />{span(need)} to burn{tooLong ? ` · only ${span(Math.max(0, left))} left` : ''}
+              </p>
+            )
+          })() : null}
         </div>
       </div>
 
       {/* the miners: where they come from (a dropdown), search, sort, burn all / none, on one line */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[110px] flex-1 basis-[110px] max-w-[16rem]">
+        <div className={`relative min-w-[110px] flex-1 ${tiny ? 'basis-full' : 'basis-[110px]'} ${narrow ? '' : 'max-w-[16rem]'}`}>
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input value={query} onChange={e => { setQuery(e.target.value); setPage(1) }} placeholder="Search miners…"
             className="h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
           {query && <button type="button" onClick={() => { setQuery(''); setPage(1) }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </div>
-        <label className="relative flex items-center">
+        <label className={`relative flex items-center ${tiny ? 'w-full' : narrow ? 'shrink-0' : ''}`}>
           <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
           <select value={sort} onChange={e => { setSort(e.target.value as SortId); setPage(1) }} title="Sort"
-            className="h-10 w-[180px] rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none">
+            className={`h-10 ${tiny ? 'w-full' : narrow ? 'w-[170px]' : 'w-[180px]'} rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none`}>
             {SORTS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
           </select>
         </label>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-        <div ref={sourceRef} className="relative">
+        <div className={narrow ? 'flex w-full flex-wrap items-center gap-2' : 'ml-auto flex shrink-0 items-center gap-2'}>
+        {/* never narrower than its own label: when the row runs out of room, Burn all / none drops below instead */}
+        <div ref={sourceRef} className={`relative shrink-0 ${narrow ? 'min-w-fit flex-1' : ''}`}>
           <button type="button" onClick={() => setSourceOpen(o => !o)} aria-expanded={sourceOpen}
-            className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm transition ${sourceOpen ? 'border-purple-500 bg-purple-500/15 text-white' : 'border-slate-700 bg-tint-0f0b17 text-slate-300 hover:text-white'}`}>
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-sm transition ${narrow ? 'w-full justify-center' : ''} ${sourceOpen ? 'border-purple-500 bg-purple-500/15 text-white' : 'border-slate-700 bg-tint-0f0b17 text-slate-300 hover:text-white'}`}>
             <ClipboardPaste className="h-4 w-4" />Room &amp; inventory<ChevronDown className={`h-4 w-4 transition ${sourceOpen ? 'rotate-180' : ''}`} />
           </button>
-          {sourceOpen && (
-            <div className="absolute right-0 top-full z-30 mt-2 w-[min(400px,calc(100vw-2rem))] space-y-3 rounded-xl border border-slate-700 bg-tint-1d1730 p-3 shadow-2xl shadow-black/60">
+          {sourceOpen && createPortal(
+            <div ref={panelRef} style={panelAt ? { top: panelAt.top, bottom: panelAt.bottom, right: panelAt.right, maxHeight: panelAt.maxH } : { top: -9999, right: 0 }}
+              className="fixed z-[1050] w-[min(400px,calc(100vw-1rem))] space-y-3 overflow-y-auto rounded-xl border border-slate-700 bg-tint-1d1730 p-3 shadow-2xl shadow-black/60">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold text-white">Room &amp; inventory</p>
+                <span className="ml-auto mr-0.5">
+                  {(roomText || paste || roomInv) && (
+                    <button type="button" onClick={clearAll} title="Clear all" aria-label="Clear all" className="rounded-md p-1 text-slate-400 hover:bg-red-500/10 hover:text-red-300"><Eraser className="h-4 w-4" /></button>
+                  )}
+                </span>
                 <button type="button" onClick={() => setSourceOpen(false)} aria-label="Close" className="rounded-md p-1 text-slate-400 hover:bg-white/5 hover:text-white"><X className="h-4 w-4" /></button>
               </div>
               <div>
@@ -237,11 +316,12 @@ export default function BurnEstimator({ start, icon, onPoints }: {
                 {!paste.trim() && roomInv && <p className="mt-1 text-[11px] text-slate-500">Using the inventory you pasted in the Room Simulator.</p>}
               </div>
               {error && <p className="text-xs text-red-300">{error}</p>}
-            </div>
+            </div>,
+            document.body,
           )}
         </div>
         {/* lit up when every miner (or none) is set to burn */}
-        <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+        <div className="flex shrink-0 overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           <button type="button" onClick={() => setBurn({})} aria-pressed={groups.length > 0 && pickedCount === miners.length}
             className={`whitespace-nowrap px-2.5 py-2.5 transition ${groups.length > 0 && pickedCount === miners.length ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>Burn all</button>
           <button type="button" onClick={() => setBurn(Object.fromEntries(groups.map(g => [g.key, 0])))} aria-pressed={groups.length > 0 && pickedCount === 0}

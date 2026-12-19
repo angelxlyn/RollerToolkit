@@ -171,6 +171,9 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
     <section className="overflow-hidden rounded-2xl border border-slate-700 bg-tint-140f20/80 p-4"
       // Freon: its pattern behind the whole box, header included
       style={k.background ? { backgroundImage: `url("${k.background}")`, backgroundSize: '192px', imageRendering: 'pixelated' } : undefined}>
+      {/* some views (Puzzle, Progression) need room: below their width the whole box scrolls sideways */}
+      <div className={k.minWidth ? 'thin-scroll -m-4 overflow-x-auto p-4' : undefined}>
+      <div style={k.minWidth ? { minWidth: k.minWidth } : undefined}>
       {banner ? (
         // the banner names the event: it links to the event on RollerCoin, with its dates on top
         <div className="relative -mx-4 -mt-4 mb-4">
@@ -184,6 +187,8 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
       {Detail
         ? <Suspense fallback={<p className="text-sm text-slate-500">Loading…</p>}><Detail event={event} now={now} /></Suspense>
         : <p className="text-sm text-slate-400">A detailed view for {k.label.toLowerCase()} events isn't ready yet. The countdown above stays up to date.</p>}
+      </div>
+      </div>
     </section>
   )
 }
