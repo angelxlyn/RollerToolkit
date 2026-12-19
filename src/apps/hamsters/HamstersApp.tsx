@@ -728,7 +728,21 @@ function SpriteStrip({ url, frames, loop, frameMs = FRAME_MS, from = 0 }: { url:
  * Take Chest puts a chest on the next flat ground ahead for it to pick up; clicking the scene makes it react.
  * If the layout can't be loaded, RollerCoin's finished picture of the map (background.png) is shown instead.
  */
-function MapScene({ expedition, idle, pose, chance }: { expedition: Expedition | null; idle: string | null; pose: Pose; chance?: number | null }) {
+function MapScene({ expedition, idle, pose, chance, className = '' }: { expedition: Expedition | null; idle: string | null; pose: Pose; chance?: number | null; className?: string }) {
+  // the box's size: the scene fills it (like a cover picture) and is cropped around the hamster, the way the game's phone version shows it
+  const box = useRef<HTMLDivElement>(null)
+  const [boxSize, setBoxSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBoxSize({ w: el.clientWidth, h: el.clientHeight }))
+    ro.observe(el); setBoxSize({ w: el.clientWidth, h: el.clientHeight })
+    return () => ro.disconnect()
+  }, [])
+  const zoom = boxSize.w && boxSize.h ? Math.max(boxSize.h / SCENE_H, boxSize.w / SCENE_W) : 0
+  const stageW = SCENE_W * zoom, stageH = SCENE_H * zoom
+  // the hamster in the middle, without running past either end of the scene
+  const stageLeft = Math.min(0, Math.max(boxSize.w - stageW, boxSize.w / 2 - HAMSTER_X * stageW))
   const folder = expedition?.image?.replace(/\/preview\.png.*$/, '/') ?? null
   const id = folder?.match(/expeditions\/([0-9a-f]{24})\//i)?.[1] ?? null
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -923,8 +937,9 @@ function MapScene({ expedition, idle, pose, chance }: { expedition: Expedition |
   const once = now === 'jump' || now === 'tap_reaction' || now === 'take_chest' || now === 'go_sleep'
   const fallback = state === 'fallback'
   return (
-    <div onClick={tap} title="Click to make it react"
-      className="relative w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#22334f]" style={{ aspectRatio: `${SCENE_W} / ${SCENE_H}` }}>
+    <div ref={box} onClick={tap} title="Click to make it react"
+      className={`relative w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#22334f] ${className}`}>
+      <div className="absolute bottom-0" style={{ left: stageLeft, width: stageW, height: stageH, visibility: zoom ? 'visible' : 'hidden' }}>
       <canvas ref={canvas} width={SCENE_W} height={SCENE_H} className={`absolute inset-0 h-full w-full ${fallback ? 'hidden' : ''}`} style={{ imageRendering: 'pixelated' }} />
       {fallback && folder && (
         <div aria-hidden className="absolute inset-0"
@@ -943,8 +958,9 @@ function MapScene({ expedition, idle, pose, chance }: { expedition: Expedition |
               : <img src={rcImg(actionUrl(idle, now))} alt="" className="h-full w-full object-contain" style={{ imageRendering: 'pixelated' }} draggable={false} />}
         </div>
       )}
+      </div>
       {expedition && (
-        <div className="absolute right-3 top-3 rounded-lg bg-black/55 px-2.5 py-1 text-right backdrop-blur-sm">
+        <div className={`absolute right-3 rounded-lg bg-black/55 px-2.5 py-1 text-right backdrop-blur-sm ${boxSize.w && boxSize.w < 520 ? 'bottom-3' : 'top-3'}`}>
           <p className="font-display text-xs font-bold uppercase tracking-wide text-white">{expedition.name}</p>
           {chance != null && <p className={`text-sm font-bold tabular-nums ${chanceCls(chance)}`}>{pct(chance)} <span className="text-[10px] font-normal text-slate-300">survive</span></p>}
         </div>
@@ -979,6 +995,7 @@ function StatSlider({ base, value, max, onChange }: { base: number; value: numbe
 }
 
 function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Hamster; owned: Set<string>; onBack: () => void; onOpen: (id: string) => void }) {
+  const [topRow, topW] = useElementWidth<HTMLDivElement>()
   const set = db.sets.find(x => x.id === s.setId) ?? null
   const b = baseSum(s)
   // the level is shared with the Expeditions table, so both show the same survive chance
@@ -1104,14 +1121,16 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
       </div>
 
       {/* ── the scene (about three quarters) with its looks and the maps beside it ── */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
-        <div className="self-start">
-          <div className="relative">
-            <MapScene expedition={map} idle={idle} pose={pose} chance={map ? chanceOn(map) : null} />
+      {/* side by side when the window is wide enough (by the window, not the screen); the scene then matches the panel's height */}
+      <div ref={topRow} className="grid gap-4" style={{ gridTemplateColumns: topW >= 820 ? 'minmax(0,1.35fr) minmax(340px,1fr)' : '1fr' }}>
+        <div className="min-w-0">
+          <div className={`relative ${topW >= 820 ? 'h-full max-h-[560px]' : ''}`}>
+            <MapScene expedition={map} idle={idle} pose={pose} chance={map ? chanceOn(map) : null}
+              className={topW >= 820 ? 'h-full min-h-[340px]' : 'h-[300px]'} />
             {/* its name and details on the scene's top left (kept outside the scene so the set pop-up isn't cut off) */}
-            <div className="absolute left-3 top-3 z-10 max-w-[60%] rounded-lg bg-black/55 px-2.5 py-1 backdrop-blur-sm">
-              <h2 className="flex items-center gap-1.5 font-display text-lg font-bold uppercase leading-tight tracking-wide text-white">
-                {s.name}
+            <div className={`absolute left-3 top-3 z-10 rounded-lg bg-black/55 px-2.5 py-1 backdrop-blur-sm ${topW >= 520 ? 'max-w-[60%]' : 'max-w-[calc(100%-1.5rem)]'}`}>
+              <h2 className="flex min-w-0 items-center gap-1.5 font-display text-lg font-bold uppercase leading-tight tracking-wide text-white">
+                <span className="truncate">{s.name}</span>
                 {s.blog && (
                   <a href={s.blog} target="_blank" rel="noopener noreferrer" title="Blog post" aria-label={`${s.name} blog post`} className="text-sky-300 hover:text-sky-200">
                     <ExternalLink className="h-3 w-3" />
@@ -1172,20 +1191,19 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
             {db.expeditions.length > 0 && (
               <div className="space-y-1.5">
                 <p className={title}>Map</p>
-          <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(125px, 1fr))' }}>
+          <div className="grid grid-cols-3 gap-2">
             {db.expeditions.map(e => {
               const c = chanceOn(e)
               return (
                 <button key={e.id} type="button" onClick={() => setMapId(e.id)}
                   className={`relative overflow-hidden rounded-lg border text-left transition ${map?.id === e.id ? 'border-purple-400 ring-1 ring-purple-400/60' : 'border-slate-700 hover:border-slate-500'}`}>
-                  <div className="h-11 bg-cover bg-center" style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.35), rgba(10,16,30,.75)), url("${rcImg(e.image)}")`, imageRendering: 'pixelated' } : { background: '#1d2d48' }} />
-                  <div className="absolute inset-0 flex items-end justify-between gap-1 px-2 pb-1">
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-[11px] font-bold uppercase text-white drop-shadow">{e.name}</span>
-                      <span className="block text-[10px] text-slate-200">{dur(tripSeconds(e.seconds, { speed_percent: speedOf(s, level, toggle.choices ?? {}) }, 0, ult))}</span>
-                    </span>
-                    {c != null && <span className={`shrink-0 text-sm font-bold tabular-nums drop-shadow ${chanceCls(c)}`}>{pct(c)}</span>}
-                  </div>
+                  <div className="h-14 bg-cover bg-center" style={e.image ? { backgroundImage: `linear-gradient(rgba(10,16,30,.35), rgba(10,16,30,.75)), url("${rcImg(e.image)}")`, imageRendering: 'pixelated' } : { background: '#1d2d48' }} />
+                  {/* the name across the top (the whole width, so it shows in full) with the trip under it; the chance at the bottom right */}
+                  <span className="absolute inset-x-2 top-1.5 min-w-0">
+                    <span className="block truncate font-display text-[11px] font-bold uppercase leading-tight text-white drop-shadow" title={e.name}>{e.name}</span>
+                    <span className="block text-[10px] leading-tight text-slate-200 drop-shadow">{dur(tripSeconds(e.seconds, { speed_percent: speedOf(s, level, toggle.choices ?? {}) }, 0, ult))}</span>
+                  </span>
+                  {c != null && <span className={`absolute bottom-1.5 right-2 text-sm font-bold leading-none tabular-nums drop-shadow ${chanceCls(c)}`}>{pct(c)}</span>}
                 </button>
               )
             })}
@@ -1196,7 +1214,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
       </div>
 
       {/* ── the stats, and the abilities beside them with room for Ability Builder builds ── */}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]">
+      <div className="grid items-start gap-4" style={{ gridTemplateColumns: topW >= 820 ? 'minmax(300px,1fr) minmax(0,2fr)' : 'minmax(0,1fr)' }}>
         <div className={`${card} flex flex-col gap-3`}>
           <div className="flex items-center gap-2">
             <span className={title}>Level</span>
@@ -1287,7 +1305,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
           ) : <p className="text-sm text-slate-400">{b != null ? `Total ${total} (each stat not added yet)` : 'Stats not added yet'}</p>}
         </div>
         {(passives.length > 0 || s.builder.length > 0 || s.ultimates.length > 0) && (
-          <div className={`${card} space-y-3`}>
+          <div className={`${card} min-w-0 space-y-3`}>
             {(passives.length > 0 || s.builder.length > 0) && (
               <div className="space-y-1.5">
                 <p className={title}>Passive</p>
@@ -1298,14 +1316,17 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                 )}
                 {s.builder.length > 0 && (
                   <div className="text-sm">
-                    <p className="inline-flex items-center gap-1 text-slate-300">
-                      <img src={ABILITY_BUILDER_ICON} alt="" className="h-4 w-4 object-contain" />Ability Builder <span className="text-xs text-slate-500">· {s.builder.every(sl => sl.kind === 'abilities') ? 'Choose 3 Passive Abilities' : 'Create Your Own Build'}</span>
+                    <p className="flex flex-wrap items-center gap-x-1 text-slate-300">
+                      <img src={ABILITY_BUILDER_ICON} alt="" className="h-4 w-4 object-contain" />Ability Builder <span className="whitespace-nowrap text-xs text-slate-500">· {s.builder.every(sl => sl.kind === 'abilities') ? 'Choose 3 Passive Abilities' : 'Create Your Own Build'}</span>
                     </p>
-                    <ul className="mt-1 space-y-1">{s.builder.map(sl => (
+                    {/* all the slots scroll sideways together (one scrollbar), only when the card is too narrow */}
+                    <div className="mt-1 overflow-x-auto">
+                    <ul className="space-y-1">{s.builder.map(sl => (
                       <li key={sl.slot}><span className="text-xs text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</span>
-                        <div className="ml-3">{sl.kind === 'abilities' ? <AbilityLevelTable slot={sl} level={level} /> : <BuildTable slot={sl} level={level} />}</div>
+                        <div className="ml-3">{sl.kind === 'abilities' ? <AbilityLevelTable slot={sl} level={level} colRem={abilityColRem(s.builder)} /> : <BuildTable slot={sl} level={level} />}</div>
                       </li>
                     ))}</ul>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1798,21 +1819,30 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
  * An Ability Builder slot where you pick one ability that grows with level: each ability's value at every
  * level step, like RollerCoin's table, with the step the hamster is at now marked.
  */
-function AbilityLevelTable({ slot, level }: { slot: BuilderSlot; level: number }) {
+/** a column width (rem) that fits the longest value in any of these slots' level tables, e.g. "10 min/hour" */
+function abilityColRem(slots: BuilderSlot[]): number {
+  const longest = Math.max(0, ...slots.filter(sl => sl.kind === 'abilities').flatMap(sl => sl.options
+    .map(option => builderEffects(option)[0]).filter((e): e is BuilderEffect => !!e?.code)
+    .flatMap(e => (e.levelValues?.length ? e.levelValues.map(p => p.value) : [e.value]).map(v => bonusShown(e.code, v, true, e.probability).length))))
+  return Math.max(4, longest * 0.42 + 1.2)
+}
+
+function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; level: number; colRem?: number }) {
   const rows = slot.options.map(option => builderEffects(option)[0]).filter((e): e is BuilderEffect => !!e?.code)
   const steps = [...new Set(rows.flatMap(e => (e.levelValues ?? []).map(p => p.level)))].sort((a, b) => a - b)
   if (!steps.length) steps.push(1)
   const now = [...steps].reverse().find(step => step <= level) ?? steps[0]
   const at = (e: BuilderEffect, step: number) => e.levelValues?.find(p => p.level === step)?.value ?? (step === steps[0] ? e.value : null)
   return (
-    <div className="overflow-x-auto">
+    <div>
       {/* fixed columns, so every slot's table lines up with the others */}
-      <table className="w-full min-w-[420px] table-fixed text-xs">
+      <table className="w-full table-fixed text-xs" style={{ minWidth: `${10 + steps.length * colRem}rem` }}>
+        <colgroup><col style={{ width: '10rem' }} />{steps.map(step => <col key={step} style={{ width: `${colRem}rem` }} />)}</colgroup>
         <thead>
           <tr className="text-slate-400">
-            <th className="w-[34%] py-1 pr-2 text-left font-semibold">Ability</th>
+            <th className="py-1 pr-2 text-left font-semibold">Ability</th>
             {steps.map(step => (
-              <th key={step} className={`px-1.5 py-1 text-right font-semibold ${step === now ? 'text-purple-200' : ''}`}>{step <= 1 ? 'Basic' : `Lvl ${step}`}</th>
+              <th key={step} className={`whitespace-nowrap px-1.5 py-1 text-right font-semibold ${step === now ? 'text-purple-200' : ''}`}>{step <= 1 ? 'Basic' : `Lvl ${step}`}</th>
             ))}
           </tr>
         </thead>
@@ -1857,7 +1887,7 @@ function BuildTable({ slot, level }: { slot: BuilderSlot; level: number }) {
     ) : <span className="text-slate-600">-</span>
   }
   return (
-    <div className="overflow-x-auto">
+    <div>
       <table className="w-full min-w-[360px] table-fixed text-sm">
         <thead>
           <tr className="text-xs">
