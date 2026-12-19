@@ -29,15 +29,17 @@ const thumbByName = Object.fromEntries(Object.entries(thumbFiles).map(([p, url])
 
 export interface Wallpaper { id: string; name: string; url: string | null; thumb: string | null }
 
-/** Built-in fallback (drawn in code), then every picture in src/assets/wallpapers, by file name. */
+/** The built-in wallpaper (drawn in code; it takes the theme's colour), then every picture in
+ *  src/assets/wallpapers, by file name. The id stays 'purple-night' so saved choices keep working. */
 export const WALLPAPERS: Wallpaper[] = [
+  { id: 'purple-night', name: 'Night Glow', url: null, thumb: null },
   ...Object.entries(wallpaperFiles)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([path, url]) => ({ id: baseName(path), name: prettyName(baseName(path)), url, thumb: thumbByName[baseName(path)] ?? url })),
-  { id: 'purple-night', name: 'Purple Night (built-in)', url: null, thumb: null },
 ]
 
-export const DEFAULT_WALLPAPER_ID = WALLPAPERS[0].id
+/** the built-in one is the default */
+export const DEFAULT_WALLPAPER_ID = 'purple-night'
 
 /** every picture in src/assets/desktop-icons, by file name (apps and widgets) */
 export const ICON_URL: Record<string, string> = Object.fromEntries(

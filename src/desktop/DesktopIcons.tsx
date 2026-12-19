@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as RPoint
 import { cn } from '../lib/utils'
 import { APPS, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
-import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, ICON_SIZES, readPref, usePref, useIconSize, useShowIcons, type IconSize } from './prefs'
+import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, PREF_APP_TIME, ICON_SIZES, readPref, usePref, useIconSize, useShowIcons, type IconSize } from './prefs'
 import { TASKBAR_H } from './windowStore'
 import { DESK_PAD, useWidgetRects, widgetAt, moveWidget, setApps, inRect, type GridRect } from './deskGrid'
 
@@ -60,10 +60,12 @@ const byName = (a: typeof DESKTOP_APPS[number], b: typeof DESKTOP_APPS[number]) 
 /** Sort by › Name: A–Z */
 export function cellsByName() { return cellsInOrder([...DESKTOP_APPS].sort(byName)) }
 
-/** Sort by › Most used: the apps opened most often first (ties A–Z) */
+/** Sort by › Most used: the apps used longest first (time in front), then most opened, then A–Z */
 export function cellsByUse() {
+  const time = readPref<Record<string, number>>(PREF_APP_TIME, {})
   const opens = readPref<Record<string, number>>(PREF_APP_OPENS, {})
-  return cellsInOrder([...DESKTOP_APPS].sort((a, b) => (opens[b.id] ?? 0) - (opens[a.id] ?? 0) || byName(a, b)))
+  return cellsInOrder([...DESKTOP_APPS].sort((a, b) =>
+    (time[b.id] ?? 0) - (time[a.id] ?? 0) || (opens[b.id] ?? 0) - (opens[a.id] ?? 0) || byName(a, b)))
 }
 
 export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id: AppId) => void }) {

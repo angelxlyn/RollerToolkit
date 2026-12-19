@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { APP_BY_ID, isAppId, type AppId } from '../apps/registry'
-import { countAppOpen } from './prefs'
+import { addAppTime, countAppOpen } from './prefs'
 
 /**
  * Window manager: which apps are open, where their windows are, which one
@@ -145,6 +145,17 @@ export function WindowManagerProvider({ children }: { children: ReactNode }) {
     const onResize = () => dispatch({ type: 'clampAll' })
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  // time used per app ("Most used"): the window in front, not minimized, while the tab is showing
+  const inFront = useRef<AppId | null>(null)
+  inFront.current = state.activeId && state.windows.some(w => w.id === state.activeId && !w.minimized) ? state.activeId : null
+  useEffect(() => {
+    const STEP = 15
+    const t = setInterval(() => {
+      if (inFront.current && document.visibilityState === 'visible' && document.hasFocus()) addAppTime(inFront.current, STEP)
+    }, STEP * 1000)
+    return () => clearInterval(t)
   }, [])
 
   const toggleFromTaskbar = useCallback((id: AppId) => {

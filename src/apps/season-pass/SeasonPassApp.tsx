@@ -395,8 +395,9 @@ export default function SeasonPassApp() {
                 <div className="grid place-items-center rounded-lg border border-slate-700 bg-[#24244a] py-2 text-[11px] font-black tracking-wide text-slate-200" title="RLT to autocomplete the pass">RLT</div>
               </div>
               <div className="space-y-2">
-                {groups.map(g => {
-                  const rlt = rltAt(g.level, g.isExtra)
+                {(() => { const lastLevel = Math.max(0, ...groups.filter(x => !x.isExtra).map(x => x.level)); return groups.map(g => {
+                  // at the last regular level there's nothing left to autocomplete, so no price
+                  const rlt = g.level >= lastLevel ? null : rltAt(g.level, g.isExtra)
                   return (
                     <div key={g.level} className="grid grid-cols-[40px_minmax(0,1fr)_minmax(0,1fr)_80px] items-stretch gap-1.5">
                       <div className="grid place-items-center rounded-lg border border-slate-700 bg-[#24244a] px-1 py-1 text-center text-sm font-bold text-slate-200">
@@ -416,7 +417,7 @@ export default function SeasonPassApp() {
                       </div>
                     </div>
                   )
-                })}
+                }) })()}
               </div>
             </div>
           ) : (

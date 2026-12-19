@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react'
 import { ICON_URL } from './assets'
 
-/** The desktop widgets the Start menu and the taskbar search can open (the Goal widget is put on the desktop from the Earnings Calculator instead). */
+/** The desktop widgets the Start menu and the taskbar search can open (opening the Goal widget also puts it on the desktop). */
 export type WidgetId = 'bonus_quest' | 'promocode' | 'goal'
 export const WIDGETS: { id: WidgetId; title: string; keywords: string; icon?: string }[] = [
   { id: 'bonus_quest', title: 'Bonus quest', keywords: 'daily quest reward', icon: ICON_URL.bonus_quest },
   { id: 'promocode', title: 'Promo code', keywords: 'promocode code redeem', icon: ICON_URL.promocode },
+  { id: 'goal', title: 'Goal', keywords: 'goal target balance earnings', icon: ICON_URL.goal },
 ]
 
 const EVENT = 'rt-open-widget'
 /** open a widget's card (or, if it's pinned, make it flash so it's easy to spot) */
-export const openWidget = (id: WidgetId) => window.dispatchEvent(new CustomEvent(EVENT, { detail: id }))
+export const openWidget = (id: WidgetId) => {
+  if (id === 'goal' && !readGoalVisible()) {
+    // the Goal widget isn't on the desktop yet: put it there, then open it once it has appeared
+    setGoalVisible(true)
+    setTimeout(() => window.dispatchEvent(new CustomEvent(EVENT, { detail: id })), 50)
+    return
+  }
+  window.dispatchEvent(new CustomEvent(EVENT, { detail: id }))
+}
 /** in a widget: run `onOpen` when the Start menu or the search asks for it */
 export function useWidgetOpen(id: WidgetId, onOpen: () => void) {
   useEffect(() => {

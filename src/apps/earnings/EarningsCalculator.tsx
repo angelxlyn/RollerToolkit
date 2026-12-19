@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { liveCurrencies, rowsOf } from '../../lib/liveLeague'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -337,7 +338,7 @@ function HistoryPanel({ history, onApply, onClose }: {
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
@@ -445,11 +446,16 @@ export default function EarningsCalculator() {
     failedLeagues?: { league: string; error: string }[]
     error?: string
   } | null>(null)
+  // leagues folded in the reward-change popup (side-by-side leagues fold together)
+  const [foldedLeagues, setFoldedLeagues] = useState<Set<string>>(() => new Set())
+  // the latest report, kept so the popup can be opened again after it's closed
+  const [lastBlockUpdate, setLastBlockUpdate] = useState<NonNullable<typeof blockNotice> | null>(null)
   useEffect(() => {
     const controller = new AbortController()
     fetchLatestBlockRewardUpdate(controller.signal)
       .then(update => {
         if (!update || controller.signal.aborted) return
+        if (update.changes.length > 0) setLastBlockUpdate(update)
         const noticeKey = 'rollertoolkit_block_reward_update_seen'
         try {
           if (localStorage.getItem(noticeKey) === update.id) return
@@ -856,6 +862,7 @@ export default function EarningsCalculator() {
           <button onClick={handleClearPaste} title="Clear" className="text-slate-400 hover:text-red-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
             <X className="h-4 w-4" />
           </button>
+
         </div>
       ) : (
         <div className="flex gap-2">
@@ -1049,9 +1056,10 @@ export default function EarningsCalculator() {
       </Card>
 
       {/* ── Paste modal ── */}
-      <AnimatePresence>
+      {/* drawn on the page body so the dark backdrop covers the whole screen (the window's transform would keep it inside) */}
+      {createPortal(<AnimatePresence>
         {showPaste && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div key="paste" className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowPaste(false)} />
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -1101,19 +1109,19 @@ export default function EarningsCalculator() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
       {/* ── History modal (Per league, no delete button) ── */}
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {showHistory && (
-          <HistoryPanel history={history} onApply={handleApplyHistoryEntry} onClose={() => setShowHistory(false)} />
+          <HistoryPanel key="history" history={history} onApply={handleApplyHistoryEntry} onClose={() => setShowHistory(false)} />
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
       {/* ── Settings icon modal ── */}
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {showSettings && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div key="settings" className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowSettings(false)} />
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -1304,7 +1312,7 @@ export default function EarningsCalculator() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
       {/* ── Stale warning ── */}
       {priceData?.isStale && (
@@ -1370,6 +1378,25 @@ export default function EarningsCalculator() {
                 </div>
               )}
 
+              {/* Goal tab: put the Goal widget on the desktop (or take it off) */}
+              {tab === 'goal' && (
+                <button type="button" onClick={() => setGoalVisible(!goalVisible)} aria-pressed={goalVisible}
+                  title={goalVisible ? 'Remove the Goal widget from the desktop' : 'Show the Goal widget on the desktop'}
+                  className={`inline-flex items-center gap-1.5 h-8 rounded-lg border text-xs font-semibold transition ${narrow ? 'px-2' : 'px-3'} ${goalVisible ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white' : 'border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'}`}>
+                  <Target className="h-4 w-4" />{!narrow && (goalVisible ? 'On desktop' : 'Desktop widget')}
+                </button>
+              )}
+
+              {/* the latest block reward changes (the popup, opened again) */}
+              {lastBlockUpdate && (tab === 'earnings' || tab === 'leagues') && (
+                <button onClick={() => setBlockNotice(lastBlockUpdate)} title="Latest block reward changes"
+                  className="p-1.5 text-slate-400 hover:text-white transition-colors">
+                  <BarChart3 className="h-5 w-5" />
+                </button>
+              )}
+
+              {/* the earnings table's own tools: only on its tab */}
+              {tab === 'earnings' && <>
               {/* Screenshot: copies the table as an image */}
               <button
                 onClick={takeScreenshot}
@@ -1391,6 +1418,7 @@ export default function EarningsCalculator() {
                 options={earnings.map(r => ({ currency: r.currency, symbol: CURRENCY_CONFIG[r.currency].symbol, icon: RC.currencyIcon(r.currency) }))}
                 split={split} onChange={setSplit}
               />
+              </>}
 
               {/* Settings icon button */}
               <button
@@ -1413,17 +1441,7 @@ export default function EarningsCalculator() {
               leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current={selectedLeague}
               onPick={league => { setSelectedLeague(league); setTab('earnings') }} />
           ) : tab === 'goal' ? (
-            <div>
-              {/* a target per coin; the Goal widget can also sit on the desktop */}
-              <div className="flex justify-end px-4 pt-3">
-                <button type="button" onClick={() => setGoalVisible(!goalVisible)} aria-pressed={goalVisible}
-                  title={goalVisible ? 'Remove the Goal widget from the desktop' : 'Put the Goal widget on the desktop'}
-                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition ${goalVisible ? 'border-fuchsia-400/60 bg-fuchsia-500/20 text-white' : 'border-slate-600 text-slate-300 hover:text-white hover:border-slate-400'}`}>
-                  <Target className="h-3.5 w-3.5" />{goalVisible ? 'Goal widget on desktop ✓' : 'Show Goal widget on desktop'}
-                </button>
-              </div>
-              <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
-            </div>
+            <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : tab === 'withdraw' ? (
             <WithdrawalTimer rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : (
@@ -1548,9 +1566,11 @@ export default function EarningsCalculator() {
         </Card>
       )}
 
-      <AnimatePresence>
+      {/* on the page body: the window has a transform, which would keep a fixed overlay inside the window.
+          (the portal goes outside AnimatePresence, which only keeps plain elements and would drop a portal) */}
+      {createPortal(<AnimatePresence>
         {blockNotice && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 sm:p-5" role="presentation">
+          <div key="block-notice" className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 p-3 sm:p-5" role="presentation">
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1613,12 +1633,23 @@ export default function EarningsCalculator() {
                     const changedLeagues = [...leagues].reverse().map(league => league.name).filter(league => byLeague[league])
 
                     return (
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                        {changedLeagues.map(league => {
+                      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+                        {changedLeagues.map((league, i) => {
                           const image = leagueImageUrl(leagueByName.get(league.toUpperCase())?.id)
+                          // in two columns, the league beside it folds and opens with it
+                          const toggle = (e: React.MouseEvent) => {
+                            e.preventDefault()
+                            const twoCols = window.matchMedia('(min-width: 768px)').matches
+                            const partner = twoCols ? changedLeagues[i % 2 ? i - 1 : i + 1] : undefined
+                            setFoldedLeagues(prev => {
+                              const next = new Set(prev), fold = !prev.has(league)
+                              for (const l of [league, partner]) if (l) { if (fold) next.add(l); else next.delete(l) }
+                              return next
+                            })
+                          }
                           return (
-                            <details key={league} open className="group overflow-hidden rounded-xl border border-slate-700/80 bg-tint-100d18">
-                              <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 hover:bg-slate-800/40">
+                            <details key={league} open={!foldedLeagues.has(league)} className="group overflow-hidden rounded-xl border border-slate-700/80 bg-tint-100d18">
+                              <summary onClick={toggle} className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 hover:bg-slate-800/40">
                                 {image && <img src={image} alt="" className="h-7 w-7 object-contain" />}
                                 <span className="flex-1 text-sm font-semibold text-white">{league}</span>
                                 <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
@@ -1673,7 +1704,7 @@ export default function EarningsCalculator() {
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
 
     </div>
   )

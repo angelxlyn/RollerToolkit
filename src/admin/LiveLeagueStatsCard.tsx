@@ -34,33 +34,42 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
   }, [])
   useEffect(() => { load() }, [load])
 
-  const readFile = async (file: File | undefined) => {
+  const readFile = async (file: File | undefined, andUpload = false) => {
     if (!file) return
-    setText(await file.text())
+    const t = await file.text()
+    setText(t)
     setMessage(null)
+    // dropped: upload it right away when it's the script's all-leagues file
+    if (andUpload) {
+      const p = t.trim() ? parseAllLeagues(t) : null
+      if (p && Object.keys(p.leagues).length) await upload(p)
+    }
   }
+  const [dragging, setDragging] = useState(false)
 
   const parsed = useMemo(() => (text.trim() ? parseAllLeagues(text) : null), [text])
   const count = parsed ? Object.keys(parsed.leagues).length : 0
 
-  const upload = async () => {
-    if (!parsed || count === 0) return
+  // p: the stats to upload (a dropped file uploads straight away, before the text box state updates)
+  const upload = async (p: ReturnType<typeof parseAllLeagues> | null = parsed) => {
+    const count = p ? Object.keys(p.leagues).length : 0
+    if (!p || count === 0) return
     setBusy(true)
     setMessage(null)
     try {
       const now = new Date().toISOString()
-      const rows = Object.entries(parsed.leagues).map(([league, currencies]) => ({ league, currencies, captured_at: parsed.capturedAt, updated_at: now }))
+      const rows = Object.entries(p.leagues).map(([league, currencies]) => ({ league, currencies, captured_at: p.capturedAt, updated_at: now }))
       await adminMutate('upsert', 'league_live_stats', rows, { onConflict: 'league' })
       await adminMutate('insert', 'change_history', {
         table_name: 'league_live_stats', action: 'update', record_id: 'all_leagues', record_name: `${count} leagues`,
-        changes: { captured_at: parsed.capturedAt, leagues: Object.keys(parsed.leagues) }, changed_by: user?.email,
+        changes: { captured_at: p.capturedAt, leagues: Object.keys(p.leagues) }, changed_by: user?.email,
       })
 
       // current rewards, to tell users which ones changed
       const { data: before } = await supabase.from('block_rewards').select('*')
       const oldByLeague = new Map((before ?? []).map((r: Record<string, unknown>) => [String(r.league), r]))
       const rewardChanges: { league: string; currency: string; previous: number; next: number }[] = []
-      for (const [league, currencies] of Object.entries(parsed.leagues)) {
+      for (const [league, currencies] of Object.entries(p.leagues)) {
         for (const [key, c] of Object.entries(currencies)) {
           const old = oldByLeague.get(league)?.[key]
           if (!c || old == null || old === '') continue
@@ -74,7 +83,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
 
       // the same numbers go into Block Rewards / Block Times (each coin that has stats; others keep their value)
       const updated: { rewards: Record<string, Record<string, number>>; times: Record<string, Record<string, number>> } = { rewards: {}, times: {} }
-      await Promise.all(Object.entries(parsed.leagues).flatMap(([league, currencies]) => {
+      await Promise.all(Object.entries(p.leagues).flatMap(([league, currencies]) => {
         const rewards: Record<string, number> = {}, times: Record<string, number> = {}
         for (const [key, c] of Object.entries(currencies)) {
           if (!c) continue
@@ -92,7 +101,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
       await adminMutate('insert', 'change_history', {
         table_name: 'block_rewards', action: rewardChanges.length ? 'live_upload' : 'update', record_id: 'all_leagues',
         record_name: 'Live league stats upload',
-        changes: { captured_at: parsed.capturedAt, reward_changes: rewardChanges, block_rewards: updated.rewards, block_times: updated.times },
+        changes: { captured_at: p.capturedAt, reward_changes: rewardChanges, block_rewards: updated.rewards, block_times: updated.times },
         changed_by: user?.email,
       })
       onBlocksUpdated?.()
@@ -115,13 +124,22 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
   const newest = Object.values(saved).sort().pop()
 
   return (
-    <div className="rounded-2xl border border-slate-700/60 bg-slate-900/40 p-4 space-y-3">
+    // drop the script's file anywhere on the card: it's read and uploaded straight away
+    <div className={`relative rounded-2xl border p-4 space-y-3 transition-colors ${dragging ? 'border-purple-400 bg-purple-500/10' : 'border-slate-700/60 bg-slate-900/40'}`}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragging(true) } }}
+      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
+      onDrop={e => { e.preventDefault(); setDragging(false); if (!busy) readFile(e.dataTransfer.files?.[0], true) }}>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-purple-400 bg-slate-950/70">
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-purple-200"><FileJson className="h-4 w-4" /> Drop to upload</span>
+        </div>
+      )}
       <div className="flex items-start gap-3">
         <Radio className="h-5 w-5 text-green-400 mt-0.5 shrink-0" />
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-white">Live league stats</h3>
           <p className="text-xs text-slate-400">
-            Run the RollerCoin console script with ALL_LEAGUES on, then choose the file it downloads (or paste its contents). The earnings calculator uses these for {LIVE_HOURS} hours, then goes back to the daily average.
+            Run the RollerCoin console script with ALL_LEAGUES on, then drag the file it downloads onto this box (it uploads right away), choose it, or paste its contents. The earnings calculator uses these for {LIVE_HOURS} hours, then goes back to the daily average.
           </p>
           <p className="text-xs text-slate-500 mt-1">
             {newest ? `Last upload read ${ago(newest)} · ${fresh} of ${LEAGUE_NAMES.length} leagues live now` : 'Nothing uploaded yet'}
@@ -137,7 +155,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
           <input type="file" accept=".json,application/json" className="hidden"
             onChange={e => { readFile(e.target.files?.[0]); e.target.value = '' }} />
         </label>
-        <Button size="sm" onClick={upload} disabled={busy || count === 0} icon={<Upload className="h-3.5 w-3.5" />}>
+        <Button size="sm" onClick={() => upload()} disabled={busy || count === 0} icon={<Upload className="h-3.5 w-3.5" />}>
           {busy ? 'Uploading…' : count ? `Upload ${count} leagues` : 'Upload'}
         </Button>
         <span className={`text-xs ${message ? (message.ok ? 'text-green-400' : 'text-red-400') : 'text-slate-400'}`}>
