@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext'
 import { useAuth }      from './context/AuthContext'
 import { PageLoader }   from './components/ui/Spinner'
 import { LOCAL_ADMIN }  from './lib/localAdmin'
+import { ALL_APP_SLUGS, appForSlug } from './lib/appRoutes'
 
 const Desktop            = lazy(() => import('./desktop/Desktop'))
 const AdminLogin         = lazy(() => import('./admin/AdminLogin'))
@@ -33,13 +34,10 @@ export default function App() {
       <AuthProvider>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {/* Public site: the desktop. Old page links open that app's window. */}
-            <Route path="/"          element={<Desktop />} />
-            <Route path="/earnings"  element={<Desktop initialApp="earnings" />} />
-            <Route path="/merge"     element={<Desktop initialApp="merge" />} />
-            <Route path="/parts"     element={<Desktop initialApp="merge" />} />
-            <Route path="/simulator" element={<Desktop initialApp="simulator" />} />
-            <Route path="/miners"    element={<Desktop initialApp="miners" />} />
+            {/* Public site: the desktop. Each app has its own address (/room-simulator…) that opens its window;
+                old page links (/merge, /simulator…) still work */}
+            <Route path="/" element={<Desktop />} />
+            {ALL_APP_SLUGS.map(slug => <Route key={slug} path={`/${slug}`} element={<Desktop initialApp={appForSlug(slug)} />} />)}
 
             {/* Admin login — no guard */}
             <Route path="/admin/login" element={<AdminLogin />} />

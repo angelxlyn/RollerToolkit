@@ -29,7 +29,9 @@ import {
   MessageSquare,
   Merge,
   Wrench,
+  BarChart3,
 } from 'lucide-react'
+import { APP_BY_ID, isAppId } from '../apps/registry'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { pushTableToSheets } from '../lib/sheets'
@@ -92,6 +94,18 @@ function OverviewTab({
   useEffect(() => { adminFeedbackList().then(setFeedback).catch(() => setFeedbackError(true)) }, [])
   const openFeedback = (feedback ?? []).filter(f => f.status !== 'done')
   const newFeedback = openFeedback.filter(f => f.status === 'new').length
+  // tools: how often everyone opens each app and how long it's used (the live site only)
+  const [usage, setUsage] = useState<{ app: string; opens: number; seconds: number }[] | null>(null)
+  const [usageError, setUsageError] = useState(false)
+  const [usageBy, setUsageBy] = useState<'seconds' | 'opens'>('seconds')
+  useEffect(() => {
+    supabase.from('app_usage').select('app, opens, seconds').then(({ data, error }) => {
+      if (error) setUsageError(true); else setUsage((data ?? []).map(r => ({ app: r.app, opens: Number(r.opens), seconds: Number(r.seconds) })))
+    })
+  }, [])
+  const usageRows = [...(usage ?? [])].sort((a, b) => b[usageBy] - a[usageBy])
+  const usageTop = Math.max(1, ...usageRows.map(r => r[usageBy]))
+  const hours = (sec: number) => sec >= 3600 ? `${(sec / 3600).toLocaleString(undefined, { maximumFractionDigits: 1 })} h` : `${Math.round(sec / 60)} min`
 
   const stats = [
     { label: 'Miners', value: minerCount, icon: Zap, color: 'text-purple-400' },
@@ -117,6 +131,40 @@ function OverviewTab({
           </Card>
         ))}
       </div>
+
+      {/* which tools are used most */}
+      <Card padding="md">
+        <div className="flex flex-wrap items-center gap-3">
+          <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-white">
+            <BarChart3 className="h-5 w-5 text-sky-300" />Most used tools
+          </h3>
+          <div className="ml-auto flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+            {([['seconds', 'Time used'], ['opens', 'Times opened']] as const).map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setUsageBy(id)} aria-pressed={usageBy === id}
+                className={`px-2.5 py-2 transition ${usageBy === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+            ))}
+          </div>
+        </div>
+        {usageError ? (
+          <p className="mt-3 text-sm text-red-300">Could not load the usage. Run the app_usage part of supabase/schema.sql first.</p>
+        ) : !usage ? (
+          <p className="mt-3 text-sm text-slate-500">Loading…</p>
+        ) : !usageRows.length ? (
+          <p className="mt-3 text-sm text-slate-500">No usage yet: it's counted on the live site, from now on.</p>
+        ) : (
+          <div className="mt-3 space-y-1.5">
+            {usageRows.map(r => (
+              <div key={r.app} className="grid grid-cols-[150px_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+                <span className="truncate text-slate-200">{isAppId(r.app) ? APP_BY_ID[r.app].title : r.app}</span>
+                <span className="h-2 overflow-hidden rounded-full bg-slate-800"><span className="block h-full rounded-full bg-gradient-to-r from-purple-500 to-sky-400" style={{ width: `${(r[usageBy] / usageTop) * 100}%` }} /></span>
+                <span className="w-32 text-right tabular-nums text-slate-400">
+                  {usageBy === 'seconds' ? <><b className="text-white">{hours(r.seconds)}</b> · {r.opens.toLocaleString()}×</> : <><b className="text-white">{r.opens.toLocaleString()}×</b> · {hours(r.seconds)}</>}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* feedback waiting for an answer */}
       <Card padding="md">

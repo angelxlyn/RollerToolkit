@@ -484,6 +484,29 @@ create index if not exists feedback_owner_idx on public.feedback (owner_hash, cr
 create index if not exists feedback_created_idx on public.feedback (created_at desc);
 alter table public.feedback enable row level security;
 
+-- ── Tool usage: how often each app is opened and how long it's used (all visitors, no personal data) ──
+-- The site adds to these through bump_app_usage only (small, checked amounts); admins read the totals.
+create table if not exists public.app_usage (
+  app         text primary key,
+  opens       bigint not null default 0,
+  seconds     bigint not null default 0,
+  updated_at  timestamptz not null default now()
+);
+alter table public.app_usage enable row level security;
+drop policy if exists "admins read app usage" on public.app_usage;
+create policy "admins read app usage" on public.app_usage for select using (public.is_admin());
+
+create or replace function public.bump_app_usage(p_app text, p_opens integer, p_seconds integer)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if p_app not in ('earnings','simulator','merge','miners','hamsters','events','achievements','season_pass','support','welcome','personalize') then return; end if;
+  if p_opens < 0 or p_opens > 50 or p_seconds < 0 or p_seconds > 3600 then return; end if;
+  insert into public.app_usage as u (app, opens, seconds) values (p_app, p_opens, p_seconds)
+  on conflict (app) do update set opens = u.opens + excluded.opens, seconds = u.seconds + excluded.seconds, updated_at = now();
+end $$;
+revoke all on function public.bump_app_usage(text, integer, integer) from public;
+grant execute on function public.bump_app_usage(text, integer, integer) to anon, authenticated;
+
 -- ═══════════════════════════════════════════════════════════════════════════════════════
 --  LAST STEP (after you create your admin user in Authentication → Users → Add user):
 --  replace the email below with yours and run just these two lines.

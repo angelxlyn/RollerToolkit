@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { APP_BY_ID, isAppId, type AppId } from '../apps/registry'
-import { addAppTime, countAppOpen } from './prefs'
+import { addAppTime as addLocalTime, countAppOpen as countLocalOpen } from './prefs'
+import { recordAppOpen, recordAppTime } from '../lib/appUsage'
+
+/** a use counts here (this browser's "Most used") and in everyone's totals (the admin's "Most used tools") */
+const countAppOpen = (id: AppId) => { countLocalOpen(id); recordAppOpen(id) }
+const addAppTime = (id: AppId, seconds: number) => { addLocalTime(id, seconds); recordAppTime(id, seconds) }
 
 /**
  * Window manager: which apps are open, where their windows are, which one

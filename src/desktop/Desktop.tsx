@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
 import { DesktopIcons, cellsByName, cellsByUse } from './DesktopIcons'
@@ -11,6 +10,7 @@ import { GoalWidget } from './GoalWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, readPref, usePref, type IconSize } from './prefs'
 import type { AppId } from '../apps/registry'
+import { pathForApp } from '../lib/appRoutes'
 
 /**
  * The desktop: four independent layers, bottom to top —
@@ -38,7 +38,6 @@ function useCompact() {
 
 function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const wm = useWindowManager()
-  const navigate = useNavigate()
   const compact = useCompact()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [sub, setSub] = useState<'view' | 'sort' | null>(null)   // the open side menu
@@ -54,11 +53,22 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
     if (started.current) return
     started.current = true
     if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome', { silent: true })
-    if (initialApp) {
-      wm.open(initialApp)
-      navigate('/', { replace: true })
-    }
-  }, [initialApp, navigate, wm])
+    if (initialApp) wm.open(initialApp)
+  }, [initialApp, wm])
+
+  // the address follows the window in front (rollertoolkit.vercel.app/room-simulator), or the plain desktop
+  // when none is; it replaces the address, so Back doesn't step through every window. Vercel Web Analytics
+  // only notices new pages itself, so each tool the visitor brings up is reported to it as a page view (not
+  // during the first moments: the visit itself was already counted, and the windows opening at startup aren't a choice)
+  const front = wm.activeId && wm.windows.some(w => w.id === wm.activeId && !w.minimized) ? wm.activeId : null
+  const firstSync = useRef(true)
+  useEffect(() => {
+    const path = pathForApp(front)
+    if (window.location.pathname === path) { firstSync.current = false; return }
+    window.history.replaceState(window.history.state, '', path + window.location.search + window.location.hash)
+    if (!firstSync.current && performance.now() > 3000) window.va?.('pageview', { path })
+    firstSync.current = false
+  }, [front])
 
   useEffect(() => {
     if (!menu) return
