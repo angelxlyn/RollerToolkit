@@ -262,7 +262,7 @@ function subOf(r: EventReward): string | null {
   return null
 }
 
-function RewardText({ r }: { r: EventReward }) {
+export function RewardText({ r }: { r: EventReward }) {
   // only miners get a second line (power | bonus); bonus power keeps its amount, since the name alone doesn't say it
   return (
     <div className="leading-tight">
@@ -272,7 +272,7 @@ function RewardText({ r }: { r: EventReward }) {
   )
 }
 
-function RewardPic({ r }: { r: EventReward }) {
+export function RewardPic({ r }: { r: EventReward }) {
   const src = imageOf(r)
   const pixel = !!(r.miner || r.rack)
   return (

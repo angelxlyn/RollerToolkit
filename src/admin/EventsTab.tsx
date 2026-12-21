@@ -10,6 +10,7 @@ import { parseProgression, type ProgressionData } from '../lib/rcEvents'
 import { parseRace } from '../lib/rcRace'
 import { parseBurning, parseBurningProgress } from '../lib/rcBurning'
 import { parseFreon } from '../lib/rcFreon'
+import { parseVotingEvent, mergeVoting, type VotingData } from '../lib/rcVoting'
 import { kindOf } from '../apps/events/eventTypes'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from '../lib/localAdmin'
 
@@ -29,14 +30,15 @@ const TYPES = [
   { id: 'race_event', label: 'Race', match: /race/i, ready: true },
   { id: 'burning_event', label: 'Burning', match: /burn|system_?sales/i, ready: true },
   { id: 'freon_event', label: 'Freon', match: /freon/i, ready: true },
+  { id: 'voting_event', label: 'Voting', match: /voting/i, ready: true },
   { id: 'resource_well_event', label: 'Resource Well', match: /resource_?well/i, ready: false },
 ] as const
 type TypeId = typeof TYPES[number]['id']
 const typeOf = (t: string): TypeId | 'other' => (TYPES.find(x => x.match.test(t))?.id ?? 'other')
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleString() : '?')
-const counts = (d: Partial<ProgressionData> | null | undefined) =>
-  [d?.levels?.length ? `${d.levels.length} levels` : '', d?.tasks?.length ? `${d.tasks.length} tasks` : '', d?.multipliers?.length ? `${d.multipliers.length} multipliers` : '', d?.board?.length ? `${d.board.length} board rewards` : '']
+const counts = (d: Partial<ProgressionData & VotingData> | null | undefined) =>
+  [d?.levels?.length ? `${d.levels.length} levels` : '', d?.offers?.length ? `${d.offers.length} vote${d.offers.length === 1 ? '' : 's'}` : '', d?.tasks?.length ? `${d.tasks.length} tasks` : '', d?.multipliers?.length ? `${d.multipliers.length} multipliers` : '', d?.board?.length ? `${d.board.length} board rewards` : '']
     .filter(Boolean).join(' · ') || 'no details'
 
 /** a paste's parts on top of what's already saved: anything the paste doesn't have is kept */
@@ -81,6 +83,7 @@ export function EventsTab() {
   const [freonBox, setFreonBox] = useState('')                                      // freon: the freon event config
   const [burningBox, setBurningBox] = useState('')                                  // burning: config?event_type=burning
   const [burnLevelsBox, setBurnLevelsBox] = useState('')                            // burning: its progression-event (levels)
+  const [votingBox, setVotingBox] = useState({ event: '', list: '' })              // voting: progression-event + daily list
   const [prog, setProg] = useState({ event: '', tasks: '', multipliers: '' })   // progression: one box per response
   const [startAt, setStartAt] = useState('')          // progression: its start (RollerCoin's response only has the end), datetime-local
   const [addTo, setAddTo] = useState<string>('')       // saved event id a tasks-only paste goes into
@@ -115,7 +118,7 @@ export function EventsTab() {
     const d = chosenSaved?.data ?? {}
     setBanner(d.banner ?? ''); setCardBanner(d.cardBanner ?? ''); setRewardIcon(d.rewardIcon ?? ''); setBoardImage(d.boardImage ?? '')
   }, [chosenSaved?.id, chosenSaved?.updated_at]) // eslint-disable-line react-hooks/exhaustive-deps
-  const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setBurnLevelsBox(''); setFreonBox(''); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
+  const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setBurnLevelsBox(''); setFreonBox(''); setVotingBox({ event: '', list: '' }); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
   // the pictures typed now, or the ones already saved with the event
   const pictures = (old: any, fromPaste?: { banner?: string | null }) => ({
     banner: banner.trim() || fromPaste?.banner || old?.banner || null,
@@ -129,6 +132,7 @@ export function EventsTab() {
     : kind === 'race_event' ? [raceBox.tournament, raceBox.rewards, raceBox.tasks].filter(s => s.trim()).join('\n')
     : kind === 'burning_event' ? [burningBox, burnLevelsBox].filter(s => s.trim()).join('\n')
     : kind === 'freon_event' ? freonBox
+    : kind === 'voting_event' ? [votingBox.event, votingBox.list].filter(s => s.trim()).join('\n')
     : [prog.event, prog.tasks, prog.multipliers].filter(s => s.trim()).join('\n')
 
   // read the paste as the chosen type only
@@ -139,6 +143,7 @@ export function EventsTab() {
       // burning: the config and the levels come from two responses, each in its own box (either can be saved alone)
       if (kind === 'burning_event') return { burning: burningBox.trim() ? parseBurning(burningBox) : null, burnLevels: burnLevelsBox.trim() ? parseBurningProgress(burnLevelsBox) : null }
       if (kind === 'freon_event') return { freon: parseFreon(pasteText) }
+      if (kind === 'voting_event') return { voting: parseVotingEvent(pasteText) }
       return { ok: parseProgression(pasteText) }
     } catch (e: any) { return { err: e.message as string } }
   }, [pasteText, kind, type.ready])
@@ -147,6 +152,7 @@ export function EventsTab() {
   const burning = parsed && 'burning' in parsed ? parsed.burning : null
   const burnLevels = parsed && 'burnLevels' in parsed ? parsed.burnLevels : null
   const freon = parsed && 'freon' in parsed ? parsed.freon : null
+  const voting = parsed && 'voting' in parsed ? parsed.voting : null
 
   // where a progression paste goes, and what the event will look like after
   const plan = useMemo(() => {
@@ -256,13 +262,36 @@ export function EventsTab() {
     } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
   }
 
+  const saveVoting = async () => {
+    if (!voting) return
+    const id = String(chosen?.eventId ?? voting.id ?? addTo ?? (running.length === 1 ? running[0].id : '') ?? '')
+    if (!id) { setError('Paste progression-event?type=voting_event too (it says which voting event this is), or pick the running Voting event.'); return }
+    const old = saved.find(s => s.id === id)
+    const merged = mergeVoting(old?.data, voting)
+    const end = chosen?.end ?? merged.end ?? old?.end_date ?? null
+    if (!end) { setError('No end time yet: paste progression-event?type=voting_event too.'); return }
+    setBusy(true); setError(null); setDone(null)
+    try {
+      const eventName = name.trim() || chosen?.name || merged.name || old?.name || 'Voting event'
+      const start = (startAt ? new Date(startAt).toISOString() : null) ?? chosen?.start ?? merged.start ?? old?.start_date ?? null
+      await saveRow({
+        id, type: chosen?.type ?? old?.type ?? 'voting_event', name: eventName,
+        start_date: start, end_date: end,
+        data: { ...merged, name: eventName, ...pictures(old?.data) }, updated_at: new Date().toISOString(),
+      })
+      log(id, eventName)
+      setDone(old ? `Updated "${eventName}" (${counts(merged)}).` : 'Saved. Everyone sees the Voting event in Events.')
+      resetPaste(); setName(''); setAddTo(''); loadSaved()
+    } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
+  }
+
   // no paste, just new pictures for the chosen saved event (an emptied box removes that picture)
   const savePictures = async () => {
     if (!chosenSaved) return
     setBusy(true); setError(null); setDone(null)
     try {
       const data = { ...(chosenSaved.data ?? {}), banner: banner.trim() || null, cardBanner: cardBanner.trim() || null,
-        ...(kind === 'spin_event' || kind === 'burning_event' ? { rewardIcon: rewardIcon.trim() || null } : {}),
+        ...(kind === 'spin_event' || kind === 'burning_event' || kind === 'voting_event' ? { rewardIcon: rewardIcon.trim() || null } : {}),
         ...(kind === 'spin_event' ? { boardImage: boardImage.trim() || null } : {}) }
       await saveRow({ ...chosenSaved, data, updated_at: new Date().toISOString() })
       log(chosenSaved.id, chosenSaved.name)
@@ -276,6 +305,7 @@ export function EventsTab() {
     if (race) return saveRace()
     if (burning || burnLevels) return saveBurning()
     if (freon) return saveFreon()
+    if (voting) return saveVoting()
     if (!plan || !plan.id || plan.reason) return
     setBusy(true); setError(null); setDone(null)
     try {
@@ -418,6 +448,17 @@ export function EventsTab() {
             )}
             </div>
           </div>
+        ) : kind === 'voting_event' ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {([['event', 'progression-event?type=voting_event'], ['list', 'list (daily votes — paste one or more)']] as const).map(([k, label]) => (
+              <label key={k} className="block">
+                <code className="text-xs text-slate-300">{label}</code>
+                <textarea value={votingBox[k]} onChange={e => { setVotingBox(v => ({ ...v, [k]: e.target.value })); setDone(null); setError(null) }}
+                  placeholder='{"success":true,"data":…}' spellCheck={false}
+                  className="mt-1 w-full h-28 bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 p-3 focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600" />
+              </label>
+            ))}
+          </div>
         ) : kind === 'race_event' ? (
           <div className="grid gap-3 lg:grid-cols-3 mb-1">
             {([['tournament', 'tournament'], ['rewards', 'all-rewards'], ['tasks', 'tasks']] as const).map(([k, label]) => (
@@ -443,7 +484,7 @@ export function EventsTab() {
         )}
         </>
         )}
-        {(p || race || burning || burnLevels || freon || chosenSaved) && (
+        {(p || race || burning || burnLevels || freon || voting || chosenSaved) && (
           <div className="mt-3 space-y-2">
             {chosenSaved && !pasteText.trim() && (
               <p className="text-xs text-slate-400">
@@ -454,7 +495,7 @@ export function EventsTab() {
             {([
               ['Banner', banner, setBanner, 'banner', 'Optional: the big banner shown when the event is opened (its image address)', 'h-9 max-w-[160px] rounded object-cover'],
               ['Card banner', cardBanner, setCardBanner, 'cardBanner', 'Optional: the smaller picture on the event\'s card in Current events (else the banner)', 'h-9 max-w-[120px] rounded object-cover'],
-              ...(kind === 'burning_event' ? [
+              ...(kind === 'burning_event' || kind === 'voting_event' ? [
                 ['Reward icon', rewardIcon, setRewardIcon, 'rewardIcon', 'Optional: the icon on the level track (its image address)', 'h-9 w-9 object-contain'],
               ] : []),
               ...(kind === 'spin_event' ? [
@@ -516,9 +557,41 @@ export function EventsTab() {
             {plan.reason && <p className="text-xs text-amber-300 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{plan.reason}</p>}
           </div>
         )}
+        {voting && (
+          <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm space-y-2">
+            {!voting.id && !chosen && running.length > 0 && (
+              <label className="flex items-center gap-2 text-xs text-slate-300">Add to
+                <select value={addTo || (running.length === 1 ? running[0].id : '')} onChange={e => setAddTo(e.target.value)}
+                  className="h-9 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500">
+                  {running.length > 1 && <option value="">Choose a saved Voting event…</option>}
+                  {running.map(s => <option key={s.id} value={s.id}>{s.name} (until {fmt(s.end_date)})</option>)}
+                </select>
+              </label>
+            )}
+            {(voting.id || chosen) && (
+              <div className="flex gap-2 items-center flex-wrap">
+                <input value={name} onChange={e => setName(e.target.value)} placeholder={chosen?.name || voting.name || 'Voting event'}
+                  className="h-9 flex-1 min-w-[200px] bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-slate-100 focus:outline-none focus:border-purple-500" />
+                <label className="flex items-center gap-1.5 text-xs text-slate-400">Starts
+                  <input type="datetime-local" value={startAt || toLocalInput(chosen?.start ?? voting.start)} onChange={e => setStartAt(e.target.value)}
+                    className={`h-9 bg-tint-0f0b17 border rounded-lg px-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 [color-scheme:dark] ${(chosen?.start || voting.start) ? 'border-slate-700' : 'border-amber-500/60'}`} />
+                </label>
+                <span className="text-xs text-slate-400">→ {fmt(chosen?.end ?? voting.end)}</span>
+              </div>
+            )}
+            <p className="text-xs text-slate-300">
+              This paste: {counts(voting)}
+            </p>
+            {voting.offers.map(o => (
+              <p key={o.id} className="text-xs text-slate-400">
+                <b className="text-white">{o.title}</b>: {o.options.map(opt => `${opt.name} (${opt.price} ${opt.currency})`).join(' vs ')}
+              </p>
+            ))}
+          </div>
+        )}
         <div className="mt-3 flex items-center gap-3 flex-wrap">
-          <Button onClick={save} loading={busy} disabled={!type.ready || (!pasteText.trim() ? !chosenSaved : (!p && !race && !burning && !burnLevels && !freon)) || (!!p && (!plan?.id || !!plan?.reason))}>
-            {!pasteText.trim() && chosenSaved ? 'Save pictures' : plan?.row ? 'Add to event' : 'Save event'}
+          <Button onClick={save} loading={busy} disabled={!type.ready || (!pasteText.trim() ? !chosenSaved : (!p && !race && !burning && !burnLevels && !freon && !voting)) || (!!p && (!plan?.id || !!plan?.reason))}>
+            {!pasteText.trim() && chosenSaved ? 'Save pictures' : (plan?.row || (voting && !voting.id)) ? 'Add to event' : 'Save event'}
           </Button>
           {parsed && 'err' in parsed && <span className="text-xs text-amber-300 flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" />{parsed.err}</span>}
           {done && <span className="text-xs text-green-400 flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5" />{done}</span>}

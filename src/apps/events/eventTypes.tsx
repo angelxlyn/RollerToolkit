@@ -44,7 +44,7 @@ const KINDS: EventKind[] = [
   { match: /race/i, label: 'Race', icon: Flag, tint: 'from-sky-500 to-indigo-600', Detail: lazy(() => import('./details/RaceDetail')) },
   // RollerCoin's API calls the puzzle event "spin_event"
   { match: /spin/i, label: 'Puzzle', icon: Puzzle, tint: 'from-emerald-500 to-teal-600', Detail: lazy(() => import('./details/PuzzleDetail')) },
-  { match: /voting/i, label: 'Voting', icon: Vote, tint: 'from-amber-500 to-orange-600' },
+  { match: /voting/i, label: 'Voting', icon: Vote, tint: 'from-amber-500 to-orange-600', Detail: lazy(() => import('./details/VotingDetail')) },
   { match: /season/i, label: 'Season', icon: Trophy, tint: 'from-yellow-500 to-amber-600' },
   { match: /expedition/i, label: 'Expedition', icon: PawPrint, tint: 'from-amber-500 to-orange-600' },
   { match: /freon/i, label: 'Freon', icon: Snowflake, tint: 'from-cyan-400 to-sky-600', background: FREON_BACKGROUND, Detail: lazy(() => import('./details/FreonDetail')) },

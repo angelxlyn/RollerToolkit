@@ -158,8 +158,8 @@ function EventDetail({ event, now }: { event: EventItem; now: number }) {
   const k = kindOf(event.type)
   const Detail = k.Detail
   const banner = bannerOf(event)
-  // the burning event lives on RollerCoin's special-event page
-  const link = k.label === 'Burning' ? `${RC}/special-event` : event.path ? `${RC}${event.path}` : null
+  // the burning and voting events have fixed pages when site_paths isn't present on the saved row
+  const link = event.path ? `${RC}${event.path}` : k.label === 'Burning' ? `${RC}/special-event` : k.label === 'Voting' ? `${RC}/voting-event` : null
   const end = event.end ? new Date(event.end).getTime() : null
   const when = (
     <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg bg-black/60 backdrop-blur-sm border border-white/15 px-3 py-1 text-xs text-white">
