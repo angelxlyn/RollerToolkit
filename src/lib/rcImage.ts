@@ -6,6 +6,13 @@ const RC_ASSET_HOSTS = new Set([
 
 const ASSET_EXT_RE = /\.(png|gif|webp|jpe?g|svg|avif)$/i
 
+/** short names for the hosts in a picture's address on this site: /rc/<name>/<path> */
+const HOST_KEY: Record<string, string> = {
+  'static.rollercoin.com': 'static',
+  'rollercoin.com': 'app',
+  'productionassets.rollercoin.com': 'assets',
+}
+
 /**
  * Route RollerCoin asset/image URLs through our same-origin Vercel-cached proxy (`/api/rc-img`),
  * so privacy blockers, browser tracking protection, and cross-origin checks cannot block them.
@@ -19,7 +26,12 @@ export function rcImg(url: string): string {
       RC_ASSET_HOSTS.has(parsed.hostname.toLowerCase()) &&
       (parsed.pathname.startsWith('/static/') || parsed.pathname.startsWith('/main-app/') || ASSET_EXT_RE.test(parsed.pathname))
     ) {
-      return `/api/rc-img?url=${encodeURIComponent(url)}`
+      // a readable address (opening a picture in a new tab shows it): RollerCoin's static/img folder is /img/…,
+      // anything else /rc/<host>/…; vercel.json (and the dev server) send both to /api/rc-img
+      const host = parsed.hostname.toLowerCase()
+      const pathAndQuery = parsed.pathname + parsed.search
+      if (host === 'static.rollercoin.com' && parsed.pathname.startsWith('/static/img/')) return `/img/${pathAndQuery.slice('/static/img/'.length)}`
+      return `/rc/${HOST_KEY[host]}${pathAndQuery}`
     }
   } catch {
     return url

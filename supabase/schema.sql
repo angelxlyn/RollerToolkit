@@ -327,7 +327,7 @@ on conflict (type) do update set
 -- ── Google Sheets links (admin only) ────────────────────────────────────────────────────
 create table if not exists public.sheets_config (
   id             uuid primary key default gen_random_uuid(),
-  table_name     text not null unique,            -- miners, merges, racks, sets, block_rewards, block_times
+  table_name     text not null unique,            -- miners, merges, racks, sets, block_rewards, block_times, expedition (hamster backup)
   sheet_id       text not null default '',        -- the spreadsheet's id (from its link)
   last_synced_at timestamptz,
   updated_at     timestamptz not null default now()
@@ -336,7 +336,7 @@ alter table public.sheets_config enable row level security;
 drop policy if exists "admins read sheets config" on public.sheets_config;
 create policy "admins read sheets config" on public.sheets_config for select using (public.is_admin());
 insert into public.sheets_config (table_name)
-values ('miners'), ('merges'), ('racks'), ('sets'), ('block_rewards'), ('block_times')
+values ('miners'), ('merges'), ('racks'), ('sets'), ('block_rewards'), ('block_times'), ('expedition')
 on conflict (table_name) do nothing;
 
 -- ── Change history (admin only) ─────────────────────────────────────────────────────────

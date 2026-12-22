@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { CheckCircle, AlertTriangle, Wrench } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { adminMutate } from '../lib/adminApi'
@@ -26,10 +26,14 @@ export function PartsCraftingCard() {
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // saving merges the paste into what's saved, so nothing is saved until that has loaded
+  const loaded = useRef(false)
   const load = async () => {
-    if (LOCAL_ADMIN) { setSaved(localRows<any>('event_data').find(r => r.id === CRAFTING_ID)?.data ?? null); return }
-    const { data } = await supabase.from('event_data').select('data').eq('id', CRAFTING_ID).maybeSingle()
+    if (LOCAL_ADMIN) { setSaved(localRows<any>('event_data').find(r => r.id === CRAFTING_ID)?.data ?? null); loaded.current = true; return }
+    const { data, error } = await supabase.from('event_data').select('data').eq('id', CRAFTING_ID).maybeSingle()
+    if (error) { loaded.current = false; return }
     setSaved((data?.data as any) ?? null)
+    loaded.current = true
   }
   useEffect(() => { load() }, [])
 
@@ -46,6 +50,7 @@ export function PartsCraftingCard() {
 
   const save = async () => {
     if (!p) return
+    if (!loaded.current) { setError("The saved data hasn't loaded yet (or failed to load): reload the page, then try again. Saving now could replace what's saved with only this paste."); return }
     setBusy(true); setError(null); setDone(null)
     // keep anything the paste didn't include
     const merged: Converters = { fan: {}, wire: {}, hashboard: {} }

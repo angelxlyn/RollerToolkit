@@ -34,8 +34,7 @@ export default function App() {
       <AuthProvider>
         <Suspense fallback={<PageLoader />}>
           <Routes>
-            {/* Public site: the desktop. Each app has its own address (/room-simulator…) that opens its window;
-                old page links (/merge, /simulator…) still work */}
+            {/* Public site: the desktop. Each app has its own address (/room-simulator…) that opens its window */}
             <Route path="/" element={<Desktop />} />
             {ALL_APP_SLUGS.map(slug => <Route key={slug} path={`/${slug}`} element={<Desktop initialApp={appForSlug(slug)} />} />)}
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { CheckCircle, AlertTriangle, Image as ImageIcon } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { adminMutate } from '../lib/adminApi'
@@ -19,10 +19,14 @@ export function RoomAppearancesCard() {
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // saving merges the paste into what's saved, so nothing is saved until that has loaded
+  const loaded = useRef(false)
   const load = async () => {
-    if (LOCAL_ADMIN) { setSaved(localRows<any>('event_data').find(r => r.id === APPEARANCES_ID)?.data ?? null); return }
-    const { data } = await supabase.from('event_data').select('data').eq('id', APPEARANCES_ID).maybeSingle()
+    if (LOCAL_ADMIN) { setSaved(localRows<any>('event_data').find(r => r.id === APPEARANCES_ID)?.data ?? null); loaded.current = true; return }
+    const { data, error } = await supabase.from('event_data').select('data').eq('id', APPEARANCES_ID).maybeSingle()
+    if (error) { loaded.current = false; return }
     setSaved((data?.data as any) ?? null)
+    loaded.current = true
   }
   useEffect(() => { load() }, [])
 
@@ -30,12 +34,16 @@ export function RoomAppearancesCard() {
     if (!text.trim()) return null
     try { return { ok: parseAppearanceOffers(text) } } catch (e: any) { return { err: String(e.message) } }
   }, [text])
-  const list: RoomAppearance[] = parsed && 'ok' in parsed ? parsed.ok : saved?.appearances ?? []
+  // a paste adds to the saved looks and updates them; looks it doesn't include are kept
+  const list: RoomAppearance[] = parsed && 'ok' in parsed
+    ? [...parsed.ok, ...(saved?.appearances ?? []).filter(a => !parsed.ok.some(n => n.id === a.id))]
+    : saved?.appearances ?? []
   const savedFolder = (id: string) => saved?.appearances.find(a => a.id === id)?.folder ?? null
   const folderOf = (a: RoomAppearance) => folders[a.id] ?? a.folder ?? savedFolder(a.id) ?? APPEARANCE_FOLDERS[a.id] ?? ''
 
   const save = async () => {
     if (!list.length) return
+    if (!loaded.current) { setError("The saved data hasn't loaded yet (or failed to load): reload the page, then try again. Saving now could replace what's saved with only this paste."); return }
     setBusy(true); setError(null); setDone(null)
     const appearances = list.map(a => ({ ...a, folder: folderOf(a).trim() || null }))
     const row = { id: APPEARANCES_ID, type: 'room_appearances', name: 'Room appearances', start_date: null, end_date: null,

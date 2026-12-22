@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { minersToSheet, findTab } from './_miners.js'
+import { pushHamsters } from './_hamsters.js'
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
@@ -225,7 +226,7 @@ async function pushBlockTimes(supabase: any, sheets: any, sheetId: string, sheet
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const { table } = req.body
+  const { table, remove } = req.body
   if (!table) return res.status(400).json({ error: 'table is required' })
 
   try {
@@ -253,6 +254,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       case 'sets': result = await pushSets(supabase, sheets, sheetId, sheetTitle); break
       case 'block_rewards': result = await pushBlockRewards(supabase, sheets, sheetId, sheetTitle); break
       case 'block_times': result = await pushBlockTimes(supabase, sheets, sheetId, sheetTitle); break
+      case 'expedition': result = await pushHamsters(supabase, sheets, sheetId, remove ?? {}); break
       default: return res.status(400).json({ error: `Unknown table: ${table}` })
     }
 

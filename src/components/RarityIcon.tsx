@@ -69,6 +69,12 @@ function artBox(img: HTMLImageElement): { x: number; y: number } | null | undefi
  * actually drawn and sits on that corner, not on the box's.
  */
 export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: number }) {
+  // common is the default: no badge for it on rewards (only the higher rarities stand out)
+  if (rarity.toLowerCase() === 'common') return null
+  return <RarityCornerBadge rarity={rarity} size={size} />
+}
+
+function RarityCornerBadge({ rarity, size }: { rarity: string; size: number }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   useEffect(() => {

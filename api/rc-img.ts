@@ -35,14 +35,42 @@ function sniffImageType(b: Buffer, path: string): string | null {
   return null
 }
 
+/** where a short address points: /img/<p> and /rc/<src>/<p> (see vercel.json) */
+const SHORT_BASE: Record<string, string> = {
+  img: 'https://static.rollercoin.com/static/img/',
+  static: 'https://static.rollercoin.com/',
+  app: 'https://rollercoin.com/',
+  assets: 'https://productionassets.rollercoin.com/',
+}
+
+function first(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v
+}
+
+/** the RollerCoin address asked for: ?url=… (old links), or ?src=…&p=… from a short address (any other query, like
+ *  RollerCoin's ?v=… version, goes along) */
+function requestedUrl(query: VercelRequest['query']): string | undefined {
+  const url = first(query.url)
+  if (url) return url
+  const base = SHORT_BASE[first(query.src) ?? '']
+  const p = Array.isArray(query.p) ? query.p.join('/') : query.p
+  if (!base || !p) return undefined
+  const rest = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) {
+    if (k === 'src' || k === 'p' || k === 'url') continue
+    for (const one of Array.isArray(v) ? v : [v]) if (one != null) rest.append(k, one)
+  }
+  const qs = rest.toString()
+  return base + p.split('/').map(seg => encodeURIComponent(decodeURIComponent(seg))).join('/') + (qs ? `?${qs}` : '')
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(405).json({ error: 'Method not allowed' })
   }
 
-  const raw = Array.isArray(req.query.url) ? req.query.url[0] : req.query.url
-  const target = parseAllowedUrl(raw)
+  const target = parseAllowedUrl(requestedUrl(req.query))
   if (!target) {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(400).json({ error: 'Invalid or disallowed image URL' })

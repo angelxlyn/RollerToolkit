@@ -76,6 +76,7 @@ const formatTableName = (name: string) => {
   if (name === 'block_rewards') return 'Block Rewards'
   if (name === 'block_times') return 'Block Times'
   if (name === 'merges') return 'Merges (Miner Recipes)'
+  if (name === 'expedition') return 'Expedition (hamster backup)'
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
@@ -466,6 +467,8 @@ function SheetsSyncTab() {
       )
       setConfigs(prev => prev.map(c => c.id === config.id ? { ...c, sheet_id: editValue } : c))
       setEditingId(null)
+      // the hamster backup fills itself as soon as its sheet is set (it never removes rows, so this is safe)
+      if (config.table_name === 'expedition' && editValue.trim()) handlePush('expedition')
     } catch (err: any) {
       alert(`Error saving sheet ID: ${err.message}`)
     }

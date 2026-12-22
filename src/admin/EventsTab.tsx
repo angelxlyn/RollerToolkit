@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { CalendarDays, CheckCircle, AlertTriangle, Trash2, Merge, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { adminMutate } from '../lib/adminApi'
@@ -84,17 +84,23 @@ export function EventsTab() {
   const [burningBox, setBurningBox] = useState('')                                  // burning: config?event_type=burning
   const [burnLevelsBox, setBurnLevelsBox] = useState('')                            // burning: its progression-event (levels)
   const [votingBox, setVotingBox] = useState({ event: '', list: '' })              // voting: progression-event + daily list
+  // voting: the two sides and what each unlocks if it wins (one perk per line)
+  const [sides, setSides] = useState([{ name: '', perks: '' }, { name: '', perks: '' }])
   const [prog, setProg] = useState({ event: '', tasks: '', multipliers: '' })   // progression: one box per response
   const [startAt, setStartAt] = useState('')          // progression: its start (RollerCoin's response only has the end), datetime-local
   const [addTo, setAddTo] = useState<string>('')       // saved event id a tasks-only paste goes into
   const [mergeInto, setMergeInto] = useState<Record<string, string>>({})
 
+  // saves merge the paste into the saved event, so nothing is saved until the saved events have loaded
+  const savedLoaded = useRef(false)
   const loadSaved = async () => {
-    if (LOCAL_ADMIN) { setSaved(localRows<SavedRow>('event_data').filter(r => r.type !== 'season_pass' && r.type !== 'parts_crafting' && r.type !== 'room_appearances')); return }
-    const { data } = await supabase.from('event_data').select('id, type, name, start_date, end_date, data, updated_at')
+    if (LOCAL_ADMIN) { setSaved(localRows<SavedRow>('event_data').filter(r => r.type !== 'season_pass' && r.type !== 'parts_crafting' && r.type !== 'room_appearances')); savedLoaded.current = true; return }
+    const { data, error } = await supabase.from('event_data').select('id, type, name, start_date, end_date, data, updated_at')
       .neq('type', 'season_pass').neq('type', 'parts_crafting').neq('type', 'room_appearances')
       .order('end_date', { ascending: false, nullsFirst: true })
+    if (error) { savedLoaded.current = false; return }
     setSaved((data as any) ?? [])
+    savedLoaded.current = true
   }
   useEffect(() => {
     loadSaved()
@@ -117,10 +123,15 @@ export function EventsTab() {
   useEffect(() => {
     const d = chosenSaved?.data ?? {}
     setBanner(d.banner ?? ''); setCardBanner(d.cardBanner ?? ''); setRewardIcon(d.rewardIcon ?? ''); setBoardImage(d.boardImage ?? '')
+    setSides([0, 1].map(i => ({ name: d.sides?.[i]?.name ?? '', perks: (d.sides?.[i]?.perks ?? []).join('\n') })))
   }, [chosenSaved?.id, chosenSaved?.updated_at]) // eslint-disable-line react-hooks/exhaustive-deps
   const resetPaste = () => { setPuz({ event: '', tasks: '', progress: '' }); setRaceBox({ tournament: '', rewards: '', tasks: '' }); setBurningBox(''); setBurnLevelsBox(''); setFreonBox(''); setVotingBox({ event: '', list: '' }); setProg({ event: '', tasks: '', multipliers: '' }); setStartAt(''); setBanner(''); setCardBanner(''); setRewardIcon(''); setBoardImage('') }
   // the pictures typed now, or the ones already saved with the event
+  /** the sides as saved: empty ones left out */
+  const sidesData = () => sides.map(sd => ({ name: sd.name.trim(), perks: sd.perks.split('\n').map(x => x.trim()).filter(Boolean) })).filter(sd => sd.name || sd.perks.length)
   const pictures = (old: any, fromPaste?: { banner?: string | null }) => ({
+    // typed sides, else the ones already saved (a new paste doesn't wipe them)
+    ...(kind === 'voting_event' ? { sides: sidesData().length ? sidesData() : old?.sides ?? [] } : {}),
     banner: banner.trim() || fromPaste?.banner || old?.banner || null,
     cardBanner: cardBanner.trim() || old?.cardBanner || null,
     rewardIcon: rewardIcon.trim() || old?.rewardIcon || null,
@@ -178,6 +189,7 @@ export function EventsTab() {
   }, [p, chosen, saved, addTo, running, name, startAt])
 
   const saveRow = async (row: Record<string, any>) => {
+    if (!savedLoaded.current) throw new Error("The saved data hasn't loaded yet (or failed to load): reload the page, then try again. Saving now could replace what's saved with only this paste.")
     if (LOCAL_ADMIN) return localUpsert('event_data', row, 'id')
     await adminMutate('upsert', 'event_data', row, { onConflict: 'id' })
   }
@@ -292,10 +304,11 @@ export function EventsTab() {
     try {
       const data = { ...(chosenSaved.data ?? {}), banner: banner.trim() || null, cardBanner: cardBanner.trim() || null,
         ...(kind === 'spin_event' || kind === 'burning_event' || kind === 'voting_event' ? { rewardIcon: rewardIcon.trim() || null } : {}),
-        ...(kind === 'spin_event' ? { boardImage: boardImage.trim() || null } : {}) }
+        ...(kind === 'spin_event' ? { boardImage: boardImage.trim() || null } : {}),
+        ...(kind === 'voting_event' ? { sides: sidesData() } : {}) }
       await saveRow({ ...chosenSaved, data, updated_at: new Date().toISOString() })
       log(chosenSaved.id, chosenSaved.name)
-      setDone(`Pictures of "${chosenSaved.name}" saved.`)
+      setDone(kind === 'voting_event' ? `Pictures and sides of "${chosenSaved.name}" saved.` : `Pictures of "${chosenSaved.name}" saved.`)
       loadSaved()
     } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
   }
@@ -511,6 +524,21 @@ export function EventsTab() {
                 {/^https:\/\/\S+$/.test(value.trim()) && <img src={value.trim()} alt="" className={imgCls} />}
               </label>
             ))}
+            {/* voting: the two sides (the same order as each day's two votes) and what each unlocks if it wins */}
+            {kind === 'voting_event' && (
+              <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                {sides.map((sd, i) => (
+                  <div key={i} className="space-y-1.5 rounded-lg border border-slate-700 bg-tint-0f0b17/60 p-2.5">
+                    <input value={sd.name} onChange={e => setSides(v => v.map((x, j) => j === i ? { ...x, name: e.target.value } : x))}
+                      placeholder={i === 0 ? 'Side 1 (left vote), e.g. Naughty Claus' : 'Side 2 (right vote), e.g. Krampus'}
+                      className="h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+                    <textarea value={sd.perks} onChange={e => setSides(v => v.map((x, j) => j === i ? { ...x, perks: e.target.value } : x))} rows={3}
+                      placeholder={'What it unlocks if it wins, one per line\ne.g. 🎮 5x Game Power for a limited time'}
+                      className="w-full resize-y bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-purple-500 placeholder:text-slate-600" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {race && (

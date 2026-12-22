@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { sheetToMiners, sheetToRecipes, findTab } from './_miners.js'
+import { syncHamsters } from './_hamsters.js'
 
 const LEAGUE_ORDER = [
   'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III',
@@ -349,6 +350,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       case 'sets':          result = await syncSets(supabase, sheets, sheetId, sheetTitle);   break
       case 'block_rewards': result = await syncBlockRewards(supabase, sheets, sheetId, sheetTitle); break
       case 'block_times':   result = await syncBlockTimes(supabase, sheets, sheetId, sheetTitle); break
+      case 'expedition':    result = await syncHamsters(supabase, sheets, sheetId); break
       default: return res.status(400).json({ error: `Unknown table: ${table}` })
     }
 

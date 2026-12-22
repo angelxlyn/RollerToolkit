@@ -21,7 +21,14 @@ export function devApi(): Plugin {
       for (const [k, v] of Object.entries(env)) if (process.env[k] === undefined) process.env[k] = v
 
       server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url ?? '/', 'http://localhost')
+        let url = new URL(req.url ?? '/', 'http://localhost')
+        // the short picture addresses, rewritten as vercel.json does on the live site
+        const short = url.pathname.match(/^\/img\/(.+)$/) ?? url.pathname.match(/^\/rc\/([^/]+)\/(.+)$/)
+        if (short) {
+          const [src, p] = short.length === 2 ? ['img', short[1]] : [short[1], short[2]]
+          const q = new URLSearchParams(url.search); q.set('src', src); q.set('p', p)
+          url = new URL(`/api/rc-img?${q}`, 'http://localhost')
+        }
         if (!url.pathname.startsWith('/api/')) return next()
         const file = path.join(server.config.root, `${url.pathname.replace(/\/+$/, '')}.ts`)
         // files starting with _ are shared helpers, not endpoints (same rule as Vercel)

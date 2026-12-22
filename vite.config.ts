@@ -17,6 +17,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    // never inline small pictures as data: addresses (opening one in a new tab showed "Not secure")
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks: {

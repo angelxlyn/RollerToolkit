@@ -18,15 +18,9 @@ export const APP_SLUG: Record<AppId, string> = {
   personalize: 'personalize',
 }
 
-/** older addresses that still open their app */
-const OLD_SLUG: Record<string, AppId> = { merge: 'merge', parts: 'merge', simulator: 'simulator', miners: 'miners' }
+const BY_SLUG: Record<string, AppId> = Object.fromEntries(Object.entries(APP_SLUG).map(([id, slug]) => [slug, id as AppId]))
 
-const BY_SLUG: Record<string, AppId> = {
-  ...OLD_SLUG,
-  ...Object.fromEntries(Object.entries(APP_SLUG).map(([id, slug]) => [slug, id as AppId])),
-}
-
-/** every address that opens an app (current and old ones) */
+/** every address that opens an app */
 export const ALL_APP_SLUGS = Object.keys(BY_SLUG)
 
 export const appForSlug = (slug: string): AppId | undefined => BY_SLUG[slug.toLowerCase()]

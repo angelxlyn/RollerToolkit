@@ -103,24 +103,18 @@ function expeditionToRow(expedition: Expedition, updatedAt: string) {
   }
 }
 
-async function saveRows(table: string, rows: Record<string, any>[]) {
+/**
+ * Saves (adds or updates) these rows. Only the rows named in `remove` are deleted: a row is never deleted just
+ * because it's missing from what's being saved, so a list that hadn't finished loading can't wipe the table.
+ */
+async function saveRows(table: string, rows: Record<string, any>[], remove: string[] = []) {
   if (LOCAL_ADMIN) {
-    const existingIds = localRows<{ id: string }>(table).map(row => row.id)
     for (const row of rows) localUpsert(table, row, 'id')
-    const currentIds = new Set(rows.map(row => row.id))
-    for (const id of existingIds) {
-      if (!currentIds.has(id)) localDelete(table, 'id', id)
-    }
+    for (const id of remove) localDelete(table, 'id', id)
     return
   }
-
-  const { data: existing, error } = await supabase.from(table).select('id')
-  if (error) throw new Error(`Could not read existing ${table} rows: ${error.message}`)
   if (rows.length > 0) await adminMutate('upsert', table, rows, { onConflict: 'id' })
-  const currentIds = new Set(rows.map(row => row.id))
-  await Promise.all((existing ?? [])
-    .filter(row => !currentIds.has(row.id))
-    .map(row => adminMutate('delete', table, undefined, { id: row.id })))
+  await Promise.all(remove.map(id => adminMutate('delete', table, undefined, { id })))
 }
 
 export async function loadHamsterDb(): Promise<HamsterDb> {
@@ -163,12 +157,13 @@ export async function loadHamsterDb(): Promise<HamsterDb> {
   }
 }
 
-export async function saveHamsterDb(db: HamsterDb) {
+/** saves the hamster data; `remove` lists what the admin deleted (nothing else is ever deleted) */
+export async function saveHamsterDb(db: HamsterDb, remove: { hamsters?: string[]; sets?: string[]; expeditions?: string[] } = {}) {
   const updatedAt = new Date().toISOString()
   await Promise.all([
-    saveRows(HAMSTERS_TABLE, Object.values(db.hamsters).map(hamster => hamsterToRow(hamster, updatedAt))),
-    saveRows(SETS_TABLE, db.sets.map(set => setToRow(set, updatedAt))),
-    saveRows(EXPEDITIONS_TABLE, db.expeditions.map(expedition => expeditionToRow(expedition, updatedAt))),
+    saveRows(HAMSTERS_TABLE, Object.values(db.hamsters).map(hamster => hamsterToRow(hamster, updatedAt)), remove.hamsters),
+    saveRows(SETS_TABLE, db.sets.map(set => setToRow(set, updatedAt)), remove.sets),
+    saveRows(EXPEDITIONS_TABLE, db.expeditions.map(expedition => expeditionToRow(expedition, updatedAt)), remove.expeditions),
   ])
   if (LOCAL_ADMIN) localDelete(LEGACY_TABLE, 'id', 'main')
   window.dispatchEvent(new Event(HAMSTER_DB_EVENT))

@@ -4,6 +4,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, STATS, bonusSign, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
 import { loadHamsterDb, saveHamsterDb } from '../lib/hamsterStore'
+import { pushTableToSheets } from '../lib/sheets'
 import { EMPTY_DB } from '../lib/rcHamsters'
 import { guessSkins, needsSkins } from '../lib/hamsterSkins'
 import { rcImg } from '../lib/rcImage'
@@ -19,11 +20,14 @@ export function HamstersTab() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // nothing can be saved until the saved hamsters have loaded (saving an empty or half-loaded list would lose data)
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     loadHamsterDb()
-      .then(setDb)
-      .catch(e => setError(e instanceof Error ? e.message : 'Could not load hamster database'))
+      // back up what's saved as soon as the tab opens, so the sheet is current even before anything is saved
+      .then(d => { setDb(d); setLoaded(true); pushTableToSheets('expedition') })
+      .catch(e => setError(`${e instanceof Error ? e.message : 'Could not load hamster database'}. Reload the page before saving anything.`))
   }, [])
 
   const parsed = useMemo(() => {
@@ -32,9 +36,14 @@ export function HamstersTab() {
   }, [text])
   const p = parsed && 'ok' in parsed ? parsed.ok : null
 
-  const save = async (next: HamsterDb, msg: string) => {
+  const save = async (next: HamsterDb, msg: string, remove: { hamsters?: string[] } = {}) => {
+    if (!loaded) { setError('The saved hamsters haven\'t loaded yet: wait a moment (or reload the page), then try again.'); return }
     setBusy(true); setError(null); setDone(null)
-    try { await saveHamsterDb(next); setDb(next); setDone(msg) } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
+    try {
+      await saveHamsterDb(next, remove); setDb(next); setDone(msg)
+      // keep the backup sheet up to date (in the background; does nothing until a sheet is set in Google Sheets settings)
+      pushTableToSheets('expedition', remove.hamsters?.length ? { hamsters: remove.hamsters } : undefined)
+    } catch (e: any) { setError(e.message ?? 'Could not save') } finally { setBusy(false) }
   }
   /** fill in the level skins of hamsters that only have their level 1 picture; how many were found */
   const withGuessedSkins = async (hamsters: Record<string, Hamster>) => {
@@ -83,7 +92,7 @@ export function HamstersTab() {
     const sp = db.hamsters[id]
     if (!window.confirm(`Delete ${sp.name} from the hamster list?`)) return
     const hamsters = { ...db.hamsters }; delete hamsters[id]
-    save({ ...db, hamsters, sets: withSet(db.sets, id, null) }, `Deleted ${sp.name}.`)
+    save({ ...db, hamsters, sets: withSet(db.sets, id, null) }, `Deleted ${sp.name}.`, { hamsters: [id] })
   }
   const addManual = (sp: Hamster) => {
     if (db.hamsters[sp.id]) { setError(`${sp.name} is already in the list.`); return }

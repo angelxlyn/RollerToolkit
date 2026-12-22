@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { Trophy, CheckCircle, AlertTriangle, Trash2, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { adminMutate } from '../lib/adminApi'
@@ -133,20 +133,25 @@ export function SeasonPassTab() {
   const [saved, setSaved] = useState<SavedSeasonRow[]>([])
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
+  // saves merge the paste into the saved season, so nothing is saved until the saved seasons have loaded
+  const savedLoaded = useRef(false)
   const loadSaved = async () => {
     if (LOCAL_ADMIN) {
+      savedLoaded.current = true
       const rows = localRows<SavedSeasonRow>('event_data')
         .filter(r => r.type === 'season_pass')
         .sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? ''))
       setSaved(rows)
       return
     }
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('event_data')
       .select('id, type, name, start_date, end_date, data, updated_at')
       .eq('type', 'season_pass')
       .order('end_date', { ascending: false, nullsFirst: true })
+    if (error) { savedLoaded.current = false; return }
     setSaved((data as SavedSeasonRow[] | null) ?? [])
+    savedLoaded.current = true
   }
 
   useEffect(() => { loadSaved() }, [])
@@ -188,6 +193,7 @@ export function SeasonPassTab() {
   }, [p, saved, addTo, banner, titleOverride])
 
   const saveRow = async (row: Record<string, any>) => {
+    if (!savedLoaded.current) throw new Error("The saved data hasn't loaded yet (or failed to load): reload the page, then try again. Saving now could replace what's saved with only this paste.")
     if (LOCAL_ADMIN) return localUpsert('event_data', row, 'id')
     await adminMutate('upsert', 'event_data', row, { onConflict: 'id' })
   }

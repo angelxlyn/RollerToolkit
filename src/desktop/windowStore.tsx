@@ -51,13 +51,21 @@ export function clampRect(r: Rect): Rect {
   return { x, y, w, h }
 }
 
+/** fully above the taskbar (moved up, and only made shorter if it's taller than the space) */
+function aboveTaskbar(r: Rect): Rect {
+  const d = deskSize()
+  const h = Math.min(r.h, d.h)
+  return { ...r, h, y: Math.max(0, Math.min(r.y, d.h - h)) }
+}
+
 function defaultRect(id: AppId, openCount: number): Rect {
   const d = deskSize()
   const { w: pw, h: ph } = APP_BY_ID[id].size
   const w = Math.min(pw, d.w - 24), h = Math.min(ph, d.h - 24)
   const step = (openCount % 6) * 28
-  const x = Math.max(8, Math.round((d.w - w) / 2) + step - 70)
-  const y = Math.max(8, Math.round((d.h - h) / 2) + step - 40)
+  const x = Math.max(8, Math.min(Math.round((d.w - w) / 2) + step - 70, d.w - w - 8))
+  // a new window opens fully above the taskbar (the cascade step never pushes its bottom under it)
+  const y = Math.max(8, Math.min(Math.round((d.h - h) / 2) + step - 40, d.h - h - 8))
   return clampRect({ x, y, w, h })
 }
 
@@ -108,7 +116,7 @@ function loadState(): State {
     if (Array.isArray(raw?.windows)) {
       const windows: WinState[] = raw.windows
         .filter((w: WinState) => isAppId(w?.id) && w.rect && Number.isFinite(w.rect.x))
-        .map((w: WinState, i: number) => ({ id: w.id, rect: clampRect(w.rect), minimized: !!w.minimized, maximized: !!w.maximized, z: i + 1 }))
+        .map((w: WinState, i: number) => ({ id: w.id, rect: aboveTaskbar(clampRect(w.rect)), minimized: !!w.minimized, maximized: !!w.maximized, z: i + 1 }))
       return { windows, activeId: topVisible(windows), zTop: windows.length }
     }
   } catch { /* first visit or storage unavailable */ }

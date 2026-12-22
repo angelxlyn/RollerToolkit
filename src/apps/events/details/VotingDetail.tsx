@@ -2,9 +2,9 @@ import { Clock, Gift, Vote } from 'lucide-react'
 import { RarityCorner } from '../../../components/RarityIcon'
 import type { EventReward } from '../../../lib/rcEvents'
 import { rcImg } from '../../../lib/rcImage'
-import type { VotingData, VotingOffer, VotingOption } from '../../../lib/rcVoting'
+import type { VotingData, VotingOffer, VotingOption, VotingSide } from '../../../lib/rcVoting'
 import { formatHashrate, RC } from '../../../lib/utils'
-import rltIcon from '../../../assets/rewards/rlt.png'
+import { useElementWidth } from '../../../hooks/useElementWidth'
 import type { DetailProps } from '../eventTypes'
 
 const REWARD_ICONS = Object.fromEntries(
@@ -61,95 +61,113 @@ function LevelReward({ r }: { r: EventReward }) {
   )
 }
 
-function OptionCard({ opt, side }: { opt: VotingOption; side: 'left' | 'right' }) {
-  const accent = side === 'left'
-    ? 'border-rose-500/45 bg-gradient-to-b from-rose-500/10 to-tint-1d1730'
-    : 'border-sky-500/45 bg-gradient-to-b from-sky-500/10 to-tint-1d1730'
-  return (
-    <div className={`rounded-xl border p-3 flex flex-col items-center text-center gap-2 ${accent}`}>
-      <div className="space-y-0.5">
-        <p className="font-display text-base font-bold text-white leading-tight">{opt.name}</p>
-        <p className="text-xs font-semibold tabular-nums text-yellow-300">
-          {formatHashrate(opt.power)}
-          {opt.bonus > 0 && <span className="text-cyan-300"> | {pct(opt.bonus)}</span>}
+/** the two sides' colours, the same red and blue as the VS between them */
+const SIDE_CLS = [
+  { tag: 'border-rose-400/40 bg-rose-500/15 text-rose-200', card: 'border-rose-400/35 bg-gradient-to-b from-rose-500/10 to-transparent', name: 'text-rose-200', border: 'border-rose-500/80' },
+  { tag: 'border-sky-400/40 bg-sky-500/15 text-sky-200', card: 'border-sky-400/35 bg-gradient-to-b from-sky-500/10 to-transparent', name: 'text-sky-200', border: 'border-sky-500/80' },
+]
+
+/** one miner to vote for, laid out like RollerCoin's vote card: its name, power and what a vote takes on one side,
+ *  the miner with the day's time left on the other (mirrored for the right-hand side), in its side's colour */
+function OptionCard({ opt, sideIndex, mirror }: {
+  opt: VotingOption; side?: VotingSide; sideIndex: number; mirror?: boolean
+}) {
+  // two columns: the vote's name, power and cost · the miner with its craft time under it
+  const info = (
+    <div className="flex min-w-0 flex-col items-center justify-center gap-2 text-center">
+      <div className="min-w-0 max-w-full">
+        <p className="truncate text-sm text-slate-300" title={opt.name}>{opt.name}</p>
+        <p className="font-display text-base font-bold tabular-nums text-white">
+          {formatHashrate(opt.power)}{opt.bonus > 0 && <span className="text-sm font-semibold text-cyan-300"> | {pct(opt.bonus)}</span>}
         </p>
       </div>
-
-      <div className="relative flex h-20 w-full items-center justify-center">
-        {opt.filename && (
-          <img
-            src={RC.minerImage(opt.filename)}
-            alt={opt.name}
-            loading="lazy"
-            className="max-h-20 max-w-[130px] object-contain"
-            style={{ imageRendering: 'pixelated' }}
-          />
-        )}
-        <RarityCorner rarity={RARITY_BY_LEVEL[opt.level] ?? 'common'} />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-1.5 w-full pt-1">
+      {/* what one vote takes: the ticket(s) and the price in one row */}
+      <div className="flex w-full flex-wrap gap-2">
         {opt.tickets.map((t, i) => (
-          <span
-            key={t.itemId || i}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-black/35 border border-white/10 px-2.5 py-1 text-xs font-semibold text-white tabular-nums"
-          >
-            {t.image && <img src={rcImg(t.image)} alt="" className="h-4 w-7 object-contain" style={{ imageRendering: 'pixelated' }} />}
+          <span key={t.itemId || i} title={`${t.count} ticket${t.count === 1 ? '' : 's'} a vote`}
+            className="inline-flex min-w-[120px] flex-[2] items-center justify-center gap-2.5 rounded-lg bg-black/30 px-3 py-2 text-lg font-bold tabular-nums text-white">
+            {t.image && <img src={rcImg(t.image)} alt="" className="h-14 w-28 object-contain" style={{ imageRendering: 'pixelated' }} />}
             ×{t.count}
           </span>
         ))}
         {opt.price > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-black/35 border border-white/10 px-2.5 py-1 text-xs font-semibold text-white tabular-nums">
-            {opt.currency.toUpperCase() === 'RLT' && <img src={rltIcon} alt="RLT" className="h-4 w-4 object-contain" />}
-            {fmt(opt.price)} {opt.currency.toUpperCase() === 'RLT' ? '' : opt.currency}
-          </span>
-        )}
-        {opt.craftSeconds > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-purple-500/15 border border-purple-400/25 px-2.5 py-1 text-xs font-semibold text-purple-200 tabular-nums">
-            <Clock className="h-3.5 w-3.5" /> {durationText(opt.craftSeconds)}
+          <span title={`${fmt(opt.price)} ${opt.currency.toUpperCase()} a vote`}
+            className="inline-flex min-w-[72px] flex-1 items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2 text-lg font-bold tabular-nums text-white">
+            <img src={RC.currencyIcon(opt.currency)} alt="" className="h-5 w-5 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />
+            {fmt(opt.price)}
           </span>
         )}
       </div>
     </div>
   )
+  const picture = (
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1.5">
+      <div className="flex w-full items-center justify-center">
+        {opt.filename && <img src={RC.minerImage(opt.filename)} alt={opt.name} loading="lazy" className="max-h-28 w-full max-w-[220px] object-contain" style={{ imageRendering: 'pixelated' }} />}
+      </div>
+      {opt.craftSeconds > 0 && (
+        <span className="inline-flex items-center gap-1 rounded-lg border border-purple-400/25 bg-purple-500/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-purple-200">
+          <Clock className="h-3.5 w-3.5" /> {durationText(opt.craftSeconds)}
+        </span>
+      )}
+    </div>
+  )
+  return (
+    // two equal halves that fill the card (one column when it gets too narrow)
+    <div className={`grid min-w-0 grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-stretch gap-3 rounded-xl border-2 bg-tint-14111f p-3 ${SIDE_CLS[sideIndex % 2].border}`}>
+      {mirror ? <>{picture}{info}</> : <>{info}{picture}</>}
+    </div>
+  )
 }
 
-function OfferMatchup({ offer, now }: { offer: VotingOffer; now: number }) {
+/** the big VS between the two votes (the same red-to-blue as the two sides) */
+const BigVs = () => (
+  <span className="select-none bg-gradient-to-b from-rose-400 via-white to-sky-400 bg-clip-text px-2 font-display text-5xl font-black italic tracking-wider text-transparent">VS</span>
+)
+
+/** a day's votes in the same order as the sides: each vote goes under the side whose name it shares a word with
+ *  ("Claus Vote" → Naughty Claus), so the first side is always on the left */
+function inSideOrder(options: VotingOption[], sides: VotingSide[]): VotingOption[] {
+  if (sides.length < 2) return options
+  const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && w !== 'vote')
+  const sideOf = (o: VotingOption) => sides.findIndex(sd => words(sd.name).some(w => words(o.name).includes(w)))
+  const ranked = options.map((o, i) => ({ o, i, side: sideOf(o) }))
+  if (ranked.some(r => r.side < 0)) return options
+  return ranked.sort((a, b) => a.side - b.side || a.i - b.i).map(r => r.o)
+}
+
+function OfferMatchup({ offer, now, wide, sides }: { offer: VotingOffer; now: number; wide: boolean; sides: VotingSide[] }) {
   const endMs = offer.end ? new Date(offer.end).getTime() : null
   const active = endMs != null && endMs > now
-  const [left, right, ...rest] = offer.options
+  const [left, right, ...rest] = inSideOrder(offer.options, sides)
+  const card = (opt: VotingOption, i: number, mirror = false) =>
+    <OptionCard key={opt.id} opt={opt} side={sides[i]} sideIndex={i} mirror={mirror} />
   return (
-    <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-3.5 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="font-display text-base font-bold text-white">{offer.title}</h4>
+    <div className="space-y-3 rounded-xl border border-slate-700 bg-tint-1d1730 p-3.5">
+      {/* the day's title in the middle, its time left in the box's top-right corner */}
+      <div className="relative flex min-h-[28px] items-center justify-center">
+        <h4 className={`font-display text-lg font-bold text-white ${wide ? 'px-28 text-center' : 'w-full pr-28 text-left'}`}>{offer.title}</h4>
         {endMs != null && (
-          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-            active ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300' : 'bg-slate-700/60 text-slate-400'
-          }`}>
-            <Clock className="h-3 w-3" /> {active ? `${countdown(endMs - now)} left` : 'ended'}
+          <span className={`absolute right-0 top-0 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold tabular-nums ${active ? 'bg-purple-500/25 text-white' : 'bg-slate-700/60 text-slate-400'}`}>
+            <Clock className="h-3.5 w-3.5" />{active ? countdown(endMs - now) : 'ended'}
           </span>
         )}
       </div>
-
       {left && right ? (
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center">
-          <OptionCard opt={left} side="left" />
-          <div className="flex items-center justify-center">
-            <span className="font-display text-xl font-black italic tracking-wider px-2 bg-gradient-to-b from-rose-400 via-white to-sky-400 bg-clip-text text-transparent select-none">
-              VS
-            </span>
-          </div>
-          <OptionCard opt={right} side="right" />
+        // the two side by side with VS between them (the right one mirrored); stacked in a narrow window
+        <div className="grid items-center gap-3" style={{ gridTemplateColumns: wide ? 'minmax(0,1fr) auto minmax(0,1fr)' : 'minmax(0,1fr)' }}>
+          {card(left, 0)}
+          <div className="flex items-center justify-center"><BigVs /></div>
+          {card(right, 1, wide)}
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {offer.options.map((opt, i) => <OptionCard key={opt.id} opt={opt} side={i % 2 === 0 ? 'left' : 'right'} />)}
+        <div className="grid gap-3" style={{ gridTemplateColumns: wide ? 'repeat(2, minmax(0,1fr))' : 'minmax(0,1fr)' }}>
+          {offer.options.map((opt, i) => card(opt, i))}
         </div>
       )}
-
       {rest.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {rest.map((opt, i) => <OptionCard key={opt.id} opt={opt} side={i % 2 === 0 ? 'left' : 'right'} />)}
+        <div className="grid gap-3" style={{ gridTemplateColumns: wide ? 'repeat(2, minmax(0,1fr))' : 'minmax(0,1fr)' }}>
+          {rest.map((opt, i) => card(opt, i + 2))}
         </div>
       )}
     </div>
@@ -157,9 +175,12 @@ function OfferMatchup({ offer, now }: { offer: VotingOffer; now: number }) {
 }
 
 export default function VotingDetail({ event, now }: DetailProps) {
+  // the matchups go side by side when the window has room (by its width, not the screen's)
+  const [rootRef, rootW] = useElementWidth<HTMLDivElement>()
   const data = (event.data as (VotingData & { rewardIcon?: string | null }) | null) ?? null
   const levels = data?.levels ?? []
   const offers = data?.offers ?? []
+  const sides = (data?.sides ?? []).filter(sd => sd.name || sd.perks?.length)
 
   if (!data || (!levels.length && !offers.length)) {
     return <p className="text-sm text-slate-400">The levels and votes for this voting event aren't added yet.</p>
@@ -169,7 +190,7 @@ export default function VotingDetail({ event, now }: DetailProps) {
   const IconImg = ({ cls }: { cls: string }) => icon ? <img src={icon} alt="" className={`${cls} object-contain`} /> : <Vote className={`${cls} text-amber-300`} />
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       {/* Progression levels track (Puzzle style) */}
       {levels.length > 0 && (
         <div className="thin-scroll overflow-x-auto rounded-xl border border-slate-700 bg-tint-1d1730 px-3 pt-3 pb-3">
@@ -182,7 +203,7 @@ export default function VotingDetail({ event, now }: DetailProps) {
                 <div key={l.level} className="relative flex justify-end min-w-0">
                   <div className="flex flex-col items-center gap-1 w-full max-w-[120px] min-w-0 text-center">
                     <span className="inline-flex items-center gap-1 text-xs text-slate-300 tabular-nums h-5" title={`Level ${l.level}: ${l.xp} votes`}>
-                      <IconImg cls="h-4 w-4" />{l.xp}
+                      <IconImg cls="h-4 w-4" />{l.xp.toLocaleString()}
                     </span>
                     <span title={`Level ${l.level}`} className="grid place-items-center h-[68px] w-full max-w-[120px] rounded-lg border border-slate-600 bg-tint-2b2541">
                       {r ? <LevelReward r={r} /> : null}
@@ -205,10 +226,34 @@ export default function VotingDetail({ event, now }: DetailProps) {
         </div>
       )}
 
+      {/* what each side unlocks if it wins (typed in admin) */}
+      {sides.length > 0 && (
+        <div className="rounded-xl border border-slate-700 bg-tint-1d1730 p-3.5">
+          <h4 className="mb-1 font-display text-base font-bold text-white">{sides.map(sd => sd.name).join(' vs. ')}</h4>
+          <p className="mb-3 text-xs text-slate-400">
+            {sides.length === 2
+              ? `${sides[0].name} and ${sides[1].name} are competing to decide who brings the better holiday bonuses!`
+              : 'The winning side unlocks all its bonuses.'}
+          </p>
+          <div className="grid gap-3" style={{ gridTemplateColumns: rootW >= 560 ? `repeat(${Math.min(sides.length, 2)}, minmax(0,1fr))` : 'minmax(0,1fr)' }}>
+            {sides.map((sd, i) => (
+              <div key={i} className={`rounded-xl border p-3 ${SIDE_CLS[i % 2].card}`}>
+                <p className={`font-display text-base font-bold ${SIDE_CLS[i % 2].name}`}>{sd.name}</p>
+                {sd.perks.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-sm text-slate-200">
+                    {sd.perks.map((perk, j) => <li key={j} className="leading-snug">{perk}</li>)}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Daily voting matchups (newest day on top, earlier days still shown below) */}
       {offers.length > 0 && (
         <div className="space-y-3">
-          {offers.map(o => <OfferMatchup key={o.id} offer={o} now={now} />)}
+          {offers.map(o => <OfferMatchup key={o.id} offer={o} now={now} wide={rootW >= 560} sides={sides} />)}
         </div>
       )}
     </div>

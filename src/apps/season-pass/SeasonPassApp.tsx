@@ -510,7 +510,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
                   {miner.image && <img src={miner.image} alt="" loading="lazy" className="max-h-10 max-w-12 object-contain" style={{ imageRendering: 'pixelated' }} />}
                   {/* rarity, and beside it whether the miner can be sold */}
                   <span className="absolute -left-1 -top-1 flex items-center gap-0.5">
-                    <RarityIcon rarity={RARITY_BY_LEVEL[miner.level] ?? 'common'} size={11} />
+                    {miner.level > 0 && <RarityIcon rarity={RARITY_BY_LEVEL[miner.level] ?? 'common'} size={11} />}
                     {minerSell(miner) != null && <SellIcon sellable={minerSell(miner)!} size={11} />}
                   </span>
                 </span>

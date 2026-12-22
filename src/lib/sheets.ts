@@ -1,7 +1,11 @@
 import { supabase } from './supabase'
 
 /** Pushes a table to its Google Sheet. Never throws: resolves true when the push worked. */
-async function pushTableToSheets(tableName: 'miners' | 'merges' | 'racks' | 'sets' | 'block_rewards' | 'block_times'): Promise<boolean> {
+async function pushTableToSheets(
+  tableName: 'miners' | 'merges' | 'racks' | 'sets' | 'block_rewards' | 'block_times' | 'expedition',
+  /** expedition (the hamster backup) only: the ids the admin deleted, per table (other rows missing from the database stay in the sheet) */
+  remove?: Record<string, string[]>,
+): Promise<boolean> {
   try {
     const sessionRes = await supabase.auth.getSession()
     const token = sessionRes.data.session?.access_token
@@ -11,7 +15,7 @@ async function pushTableToSheets(tableName: 'miners' | 'merges' | 'racks' | 'set
     const res = await fetch('/api/sheets/push', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ table: tableName }),
+      body: JSON.stringify({ table: tableName, remove }),
     })
 
     if (!res.ok) {

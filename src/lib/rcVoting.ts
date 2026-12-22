@@ -40,6 +40,13 @@ export interface VotingOffer {
   options: VotingOption[]
 }
 
+/** one side of the vote and what it unlocks if it wins (typed in admin: RollerCoin's data doesn't have it) */
+export interface VotingSide {
+  name: string
+  /** one perk per line, e.g. "🎮 5x Game Power for a limited time" */
+  perks: string[]
+}
+
 export interface VotingData {
   id: string | null
   name: string | null
@@ -48,6 +55,8 @@ export interface VotingData {
   maxLevel: number | null
   levels: EventLevel[]
   offers: VotingOffer[]
+  /** the two sides, in the same order as each day's two votes (admin) */
+  sides?: VotingSide[]
 }
 
 type Obj = Record<string, any>
