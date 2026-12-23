@@ -1098,7 +1098,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     const racks = [...current, ...fillers]
     if (racks.length === 0 || allMiners.length === 0) return
     setBusy(true); setSelectedUid(null)
-    const job = { id: Date.now(), racks, miners: allMiners, capGh, goal, sets: setCatalog, withSets: setsOn }
+    // the layout on screen (rack by rack, in the same order as the racks sent): the result is never worse than it
+    const startRows = racks.map((_, i) => (i < work.racks.length ? work.rows[work.racks[i].id] ?? [] : []))
+    const job = { id: Date.now(), racks, miners: allMiners, capGh, goal, sets: setCatalog, withSets: setsOn, startRows }
     const label = `${GOALS.find(g => g.id === goal)?.label.toLowerCase()}${job.withSets ? ' with sets' : ''}${rackMode === 'plain' ? ', 0% racks' : ''} · ${targetLeague ?? 'no limit'}`
     const done = (r: OptimizeResult) => {
       // keep your own racks; new racks only where the optimizer put miners
@@ -1118,10 +1120,10 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     try {
       const worker = new Worker(new URL('./optimizer.worker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e) => { worker.terminate(); if (e.data.result) done(e.data.result); else setBusy(false) }
-      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal, job.withSets)) }
+      worker.onerror = () => { worker.terminate(); done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal, job.withSets, job.startRows)) }
       worker.postMessage(job)
     } catch {
-      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal, job.withSets)), 0)
+      setTimeout(() => done(optimizeLayout(job.racks, job.miners, job.capGh, job.goal, job.withSets, job.startRows)), 0)
     }
   }
   // two ways back: the last saved edit, or your real room

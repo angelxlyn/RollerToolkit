@@ -356,6 +356,9 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
     if (!cur) return
     if (cur.rack) { flushRack(cur); cur = null; return }
     if (!hasStats(cur)) { cur = null; return } // stray text, not a miner
+    // a name with only a count before it and no power, size or bonus is page text from a whole-page copy (Ctrl+A):
+    // "minersMiners" 1202, "info img", "About us"… unless the miner database knows the name
+    if (cur.power == null && cur.cells == null && cur.bonus == null && !dbMiners.some(d => normName(d.name) === normName(cur!.name))) { cur = null; return }
     let { power, bonus, cells } = cur
     let fromDatabase = false
     const db = dbMiners.find(d => normName(d.name) === normName(cur!.name))
@@ -904,13 +907,13 @@ const EPS = 1e-6
 // Time budget: the searches stop when it runs out and keep the best layout found so far,
 // so a big room or inventory still answers in a few seconds.
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
-const BUDGET_MS = 4000
+const BUDGET_MS = 4500   // each of the two searches (normal and wide): about 9-10 s at most in all
 let DEADLINE = Infinity
 const outOfTime = () => now() > DEADLINE
 /** a share of what's left of the budget, for one exact search (its fallback stands if it runs out) */
 const shareOfBudget = (part: number) => Math.min(DEADLINE, now() + Math.max(300, (DEADLINE - now()) * part))
 function goalBetter(goal: OptimizeGoal, a: Score, b: Score): boolean {
-  if (goal === 'raw') return a.raw > b.raw + EPS || (Math.abs(a.raw - b.raw) <= EPS && a.total < b.total - EPS)
+  if (goal === 'raw') return a.raw > b.raw + EPS || (Math.abs(a.raw - b.raw) <= EPS && a.total > b.total + EPS)
   if (goal === 'total') return a.total > b.total + EPS || (Math.abs(a.total - b.total) <= EPS && a.raw > b.raw + EPS)
   return a.bp > b.bp + 1e-9 || (Math.abs(a.bp - b.bp) <= 1e-9 && a.total > b.total + EPS)
 }
@@ -1513,8 +1516,17 @@ export interface OptimizeResult extends Layout {
 export function optimizeLayout(
   racks: RoomRack[], miners: OwnedMiner[], capGh: number = Infinity,
   goal: OptimizeGoal = 'raw', withSets = false,
+  /** the layout on screen, rack by rack (miner uids per shelf, racks in the same order): never return worse */
+  startRows?: string[][][],
 ): OptimizeResult {
-  const finish = (l0: Layout): OptimizeResult => {
+  const finish = (lIn: Layout): OptimizeResult => {
+    // under a league limit, whatever path got here: fill the empty cells that still fit, and (miner power) use
+    // the league power left for bonus where that costs no miner power
+    let l0 = lIn
+    if (Number.isFinite(capGh)) {
+      l0 = fillFreeCells(l0, racks, miners, capGh)
+      if (goal === 'raw') l0 = topUpToCap(l0, racks, miners, capGh)
+    }
     // sets: put set miners on their set's racks (for raw power this trades some raw power for the set bonus)
     let l = l0
     if (withSets && SET_CATALOG) {
@@ -1538,8 +1550,61 @@ export function optimizeLayout(
   const cur = currentLayout(racks, miners)
   const curFits = cur.placed.length > 0 && cur.totalPower <= capGh + EPS
 
-  const rawBest = bestRawLayout(racks, miners, capGh)
-  const found = goal === 'raw' ? rawBest : optimizeForGoal(goal, racks, miners, capGh, rawBest, curFits ? cur : null)
+  // most miner power first; then the league power left is filled with bonus where that costs no miner power
+  let rawBest = fillFreeCells(bestRawLayout(racks, miners, capGh), racks, miners, capGh)
+  // With every cell taken, the search gets boxed in early (a run with more rooms often finds more miner power and
+  // leaves the extra rooms nearly empty). So also search with twice the racks, keep the strongest miners that fit
+  // the real racks, and fill what's left.
+  if (Number.isFinite(capGh) && goal !== 'bonus') {
+    DEADLINE = now() + BUDGET_MS
+    const virt: RoomRack[] = racks.map((r, i) => ({ ...r, id: `__wide${i}`, room: undefined, pos: undefined }))
+    const wide = bestRawLayout([...racks, ...virt], miners, capGh)
+    const cells = racks.reduce((n, r) => n + r.rows * 2, 0)
+    const kept: OwnedMiner[] = []
+    let used = 0
+    for (const m of [...wide.placed].sort(strongest)) {
+      const c = Math.min(2, m.cells)
+      if (used + c > cells) continue
+      kept.push(m); used += c
+    }
+    let trimmed = layoutCapped(racks, kept, miners)
+    if (trimmed.totalPower <= capGh + EPS) {
+      trimmed = fillFreeCells(trimmed, racks, miners, capGh)
+      const imp = layoutCapped(racks, improveCapped(racks, miners, trimmed.placed, capGh), miners)
+      if (imp.totalPower <= capGh + EPS && better(imp, trimmed)) trimmed = imp
+      if (trimmed.totalPower <= capGh + EPS && trimmed.rawPower > rawBest.rawPower + EPS) rawBest = trimmed
+    }
+  }
+  let found = goal === 'raw' ? rawBest : optimizeForGoal(goal, racks, miners, capGh, rawBest, curFits ? cur : null)
+  // the layout on screen (e.g. kept from a run with more rooms): a better start than the search found? use it,
+  // with small exchanges on top for miner power
+  if (startRows?.length) {
+    const byUid = new Map(miners.map(m => [m.uid, m]))
+    const seen = new Set<string>()
+    const rows = new Map(racks.map((r, i) => [r.id, Array.from({ length: r.rows }, (_, ri) => {
+      const row: OwnedMiner[] = []
+      for (const uid of startRows[i]?.[ri] ?? []) {
+        const m = byUid.get(uid)
+        if (!m || seen.has(uid) || row.reduce((n, x) => n + Math.min(2, x.cells), 0) + Math.min(2, m.cells) > 2) continue
+        seen.add(uid); row.push(m)
+      }
+      return row
+    })]))
+    let st = buildLayout(racks, rows, miners)
+    if (st.placed.length && st.totalPower <= capGh + EPS) {
+      if (goal === 'raw' && Number.isFinite(capGh)) {
+        const imp = layoutCapped(racks, improveCapped(racks, miners, st.placed, capGh), miners)
+        if (imp.totalPower <= capGh + EPS && goalBetter('raw', scoreOf(imp), scoreOf(st))) st = imp
+      }
+      if (goalBetter(goal, scoreOf(st), scoreOf(found))) found = st
+    }
+  }
+  // Max power under a limit: hitting the limit exactly with far fewer miners isn't worth it. When the most miner
+  // power comes within 0.01% of the limit too, take it (freon and the hamster multiply miner power, not bonus).
+  if (goal === 'total' && Number.isFinite(capGh)) {
+    const rawFull = topUpToCap(rawBest, racks, miners, capGh)
+    if (rawFull.totalPower >= found.totalPower - capGh * 1e-4 && rawFull.rawPower > found.rawPower + EPS) found = rawFull
+  }
   if (!curFits || !goalBetter(goal, scoreOf(cur), scoreOf(found))) return finish(found)
 
   // The shortcuts under a league limit can miss what you already have: start from your room instead.
@@ -1549,6 +1614,94 @@ export function optimizeLayout(
     if (improved.totalPower <= capGh + EPS && goalBetter('raw', scoreOf(improved), scoreOf(cur))) return finish(improved)
   }
   return finish(cur)
+}
+
+/**
+ * Miner power under a league limit, then the power left: with the raw power at its most, the league power often
+ * stops short of the limit. Swap placed miners for ones that are at least as strong but add bonus (a model not
+ * placed yet), so the raw power never drops and the league power comes as close to the limit as it can.
+ */
+function topUpToCap(start: Layout, racks: RoomRack[], all: OwnedMiner[], cap: number): Layout {
+  if (!Number.isFinite(cap) || start.totalPower >= cap - EPS) return start
+  const rows = new Map(start.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
+  const rackOf = new Map<string, RoomRack>(racks.map(r => [r.id, r]))
+  const count = new Map<string, number>()
+  for (const m of start.placed) count.set(m.key, (count.get(m.key) ?? 0) + 1)
+  const placedIds = new Set(start.placed.map(m => m.uid))
+  // one candidate per model (the strongest unplaced copy of each), and only models that would add bonus
+  const spareByKey = new Map<string, OwnedMiner>()
+  for (const m of all) {
+    if (placedIds.has(m.uid) || m.bonus <= 0) continue
+    const b = spareByKey.get(m.key)
+    if (!b || m.power > b.power) spareByKey.set(m.key, m)
+  }
+  let raw = start.rawPower, bp = start.bpPercent, rackPow = start.rackBonusPower
+  let total = totalOf(raw, bp, rackPow) + start.setPower
+  for (let round = 0; round < 200 && total < cap - EPS && !outOfTime(); round++) {
+    type Swap = { rackId: string; row: number; at: number; out: OwnedMiner; inn: OwnedMiner; total: number; raw: number; bp: number; rackPow: number }
+    let found: Swap | null = null as Swap | null
+    for (const [rackId, rr] of rows) {
+      const rb = (rackOf.get(rackId)?.bonus ?? 0) / 100
+      rr.forEach((row, ri) => row.forEach((out, at) => {
+        const outBp = (count.get(out.key) ?? 0) === 1 ? out.bonus : 0
+        for (const inn of spareByKey.values()) {
+          if (Math.min(2, inn.cells) !== Math.min(2, out.cells) || inn.power < out.power - EPS) continue
+          if (inn.key === out.key || (count.get(inn.key) ?? 0) > 0) continue
+          const nRaw = raw - out.power + inn.power
+          const nBp = bp - outBp + inn.bonus
+          const nRack = rackPow + (inn.power - out.power) * rb
+          const nTotal = totalOf(nRaw, nBp, nRack) + start.setPower
+          if (nTotal > cap + EPS || nTotal <= total + EPS) continue
+          if (!found || nTotal > found.total + EPS || (Math.abs(nTotal - found.total) <= EPS && nRaw > found.raw)) {
+            found = { rackId, row: ri, at, out, inn, total: nTotal, raw: nRaw, bp: nBp, rackPow: nRack }
+          }
+        }
+      }))
+    }
+    if (!found) break
+    const best: Swap = found
+    rows.get(best.rackId)![best.row][best.at] = best.inn
+    count.set(best.out.key, (count.get(best.out.key) ?? 1) - 1)
+    count.set(best.inn.key, 1)
+    spareByKey.delete(best.inn.key)
+    if (best.out.bonus > 0) { const b = spareByKey.get(best.out.key); if (!b || best.out.power > b.power) spareByKey.set(best.out.key, best.out) }
+    raw = best.raw; bp = best.bp; rackPow = best.rackPow; total = best.total
+  }
+  const next = buildLayout(racks, rows, all)
+  // sets can change with the swaps: keep the result only if it's really better and still fits
+  return next.totalPower <= cap + EPS && next.rawPower >= start.rawPower - EPS && next.totalPower > start.totalPower + EPS ? next : start
+}
+
+/**
+ * Empty cells left with league power to spare: put the strongest unplaced miners that still fit under the limit
+ * into them (a copy of a model already placed adds no bonus, so it costs only its power). The searches can stop
+ * short of this on a big inventory (time), leaving whole racks empty.
+ */
+function fillFreeCells(start: Layout, racks: RoomRack[], all: OwnedMiner[], cap: number): Layout {
+  const rows = new Map(start.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
+  const used = (row: OwnedMiner[]) => row.reduce((n, m) => n + Math.min(2, m.cells), 0)
+  // the lowest-bonus racks first: rack % counts toward the limit too
+  const shelves = racks.slice().sort((a, b) => a.bonus - b.bonus)
+    .flatMap(rack => (rows.get(rack.id) ?? []).map((row, ri) => ({ rack, row, ri })))
+  if (!shelves.some(s => used(s.row) < 2)) return start
+  const keys = new Set(start.placed.map(m => m.key))
+  const placedIds = new Set(start.placed.map(m => m.uid))
+  let raw = start.rawPower, bp = start.bpPercent, rackPow = start.rackBonusPower
+  const extra = start.setPower
+  let added = 0
+  for (const m of all.filter(x => !placedIds.has(x.uid)).sort(strongest)) {
+    const cells = Math.min(2, m.cells)
+    const shelf = shelves.find(s => used(s.row) + cells <= 2 && (cells === 2 || used(s.row) === 1)) ?? shelves.find(s => used(s.row) + cells <= 2)
+    if (!shelf) { if (cells === 2 && !shelves.some(s => used(s.row) < 2)) break; continue }
+    const nBp = bp + (keys.has(m.key) ? 0 : m.bonus)
+    const nRaw = raw + m.power
+    const nRack = rackPow + m.power * (shelf.rack.bonus / 100)
+    if (totalOf(nRaw, nBp, nRack) + extra > cap + EPS) continue
+    shelf.row.push(m); keys.add(m.key); raw = nRaw; bp = nBp; rackPow = nRack; added++
+  }
+  if (!added) return start
+  const next = buildLayout(racks, rows, all)
+  return next.totalPower <= cap + EPS && next.rawPower > start.rawPower ? next : start
 }
 
 /** Most raw power under the cap, then the lowest BP. */
