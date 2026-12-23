@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TASKBAR_H } from './windowStore'
-import { useIconSize } from './prefs'
-import { DESK_PAD, setWidgetRect, onWidgetMove, hitsWidget, appAt, moveApp, type GridCell, type GridRect } from './deskGrid'
+import { useIconSize, CARD_INSET } from './prefs'
+import { DESK_PAD, setWidgetRect, setWidgetPx, overlapsWidget, onWidgetMove, appAt, moveApp, setDeskDragging, type GridCell, type GridRect } from './deskGrid'
 
 export type Pos = { x: number; y: number }
 
@@ -33,16 +33,31 @@ const read = (key: string, fallback: Pos): Home => {
  */
 export function useWidgetDrag(storageKey: string, size: { w: number; h: number }, fallback: () => Pos, onClick?: () => void, grid?: { id: string; active: boolean }) {
   const { cellW, cellH } = useIconSize()
+  // a pinned card snaps to the fine (half) cells, like the phone home screen; a widget's icon to whole cells, like the shortcuts
+  const fine = !!grid?.id.endsWith(':card')
   // its real size as drawn (the size passed in is only a guess until then): a card shorter than a row takes one row
   const [drawn, setDrawn] = useState<{ w: number; h: number } | null>(null)
   const w = drawn?.w ?? size.w, h = drawn?.h ?? size.h
+  // the size passed in changed (a card resized with the icon size): measure again rather than wait for the observer
+  const lastSize = useRef(size)
+  useEffect(() => {
+    if (lastSize.current.w === size.w && lastSize.current.h === size.h) return
+    lastSize.current = size
+    setDrawn(null)
+  }, [size.w, size.h]) // eslint-disable-line react-hooks/exhaustive-deps
   const keepOnScreen = useCallback((p: Pos): Pos => ({
     x: Math.min(Math.max(8, p.x), window.innerWidth - w - 8),
     y: Math.min(Math.max(8, p.y), window.innerHeight - TASKBAR_H - h - 8),
   }), [w, h])
   // `home` is where the user put it; `pos` is where it's drawn: home, moved only as much as needed to stay on
   // screen. A smaller screen (devtools, a resized window) moves it in, and it goes back home when there's room again.
-  const home = useRef<Home>(read(storageKey, fallback()))
+  const home = useRef<Home>((() => {
+    const saved = read(storageKey, null as unknown as Home)
+    if (saved) return saved
+    // never moved: its starting spot, kept as a distance from the right edge when it starts on the right half
+    const fb = fallback()
+    return fb.x + size.w / 2 > window.innerWidth / 2 ? { ...fb, r: Math.max(0, window.innerWidth - size.w - fb.x) } : fb
+  })())
   const homePos = useCallback((): Pos => {
     const hm = home.current
     return { x: hm.r != null ? window.innerWidth - w - hm.r : hm.x, y: hm.y }
@@ -60,23 +75,25 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     observer.current = new ResizeObserver(read)
     observer.current.observe(el)
   }, [])
-  useEffect(() => () => observer.current?.disconnect(), [])
-  /** snap to a grid column and row — or to the right edge of the screen when that's closer (the screen isn't a
-   *  whole number of columns wide, so a widget could never sit flush right otherwise) */
+  // (no disconnect on unmount here: the ref is called with null when the element goes, which disconnects it; an
+  // effect cleanup would also run on the development double-mount and leave the size unwatched)
+  /** snap to the grid (the cells fill the screen exactly, so the right edge is a grid line too) */
   const snap = useCallback((p: Pos): Pos => {
     const q = keepOnScreen(p)
-    const gx = DESK_PAD + Math.round((q.x - DESK_PAD) / cellW) * cellW
-    const rx = window.innerWidth - w - 8
-    const x = gx > rx || Math.abs(q.x - rx) < Math.abs(q.x - gx) ? rx : gx
-    return keepOnScreen({ x, y: DESK_PAD + Math.round((q.y - DESK_PAD) / cellH) * cellH })
-  }, [keepOnScreen, cellW, cellH, w])
+    const sw = fine ? cellW / 2 : cellW, sh = fine ? cellH / 2 : cellH
+    const inset = CARD_INSET   // inside its cell, like the shortcuts
+    return keepOnScreen({
+      x: DESK_PAD + Math.round((q.x - DESK_PAD - inset) / sw) * sw + inset,
+      y: DESK_PAD + Math.round((q.y - DESK_PAD - inset) / sh) * sh + inset,
+    })
+  }, [keepOnScreen, cellW, cellH, fine])
   /** the cells it covers where it is (a little slack, so one that just fits a cell takes one) */
   const rectOf = useCallback((p: Pos): GridRect => {
     const c = Math.max(0, Math.floor((p.x - DESK_PAD + 6) / cellW)), r = Math.max(0, Math.floor((p.y - DESK_PAD + 6) / cellH))
     const c2 = Math.ceil((p.x + w - DESK_PAD - 6) / cellW), r2 = Math.ceil((p.y + h - DESK_PAD - 6) / cellH)
     return { c, r, w: Math.max(1, c2 - c), h: Math.max(1, r2 - r) }
   }, [cellW, cellH, w, h])
-  const posOf = useCallback((c: GridCell): Pos => keepOnScreen({ x: DESK_PAD + c.c * cellW, y: DESK_PAD + c.r * cellH }), [cellW, cellH, keepOnScreen])
+  const posOf = useCallback((c: GridCell): Pos => keepOnScreen({ x: DESK_PAD + c.c * cellW + CARD_INSET, y: DESK_PAD + c.r * cellH + CARD_INSET }), [cellW, cellH, keepOnScreen])
   const save = (p: Pos) => {
     const onRight = p.x + w / 2 > window.innerWidth / 2
     home.current = onRight ? { x: p.x, y: p.y, r: Math.max(0, Math.round(window.innerWidth - w - p.x)) } : { x: p.x, y: p.y }
@@ -89,8 +106,9 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
   useEffect(() => {
     if (!gridId) return
     setWidgetRect(gridId, gridOn ? rectOf(pos) : null)
-  }, [gridId, gridOn, pos, rectOf])
-  useEffect(() => () => { if (gridId) setWidgetRect(gridId, null) }, [gridId])
+    setWidgetPx(gridId, gridOn ? { x: pos.x, y: pos.y, w, h } : null)
+  }, [gridId, gridOn, pos, rectOf, w, h])
+  useEffect(() => () => { if (gridId) { setWidgetRect(gridId, null); setWidgetPx(gridId, null) } }, [gridId])
   // a shortcut dropped on it: it takes the shortcut's old cell
   useEffect(() => {
     if (!gridId || !gridOn) return
@@ -117,26 +135,28 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
       const d = drag.current
       if (!d) return
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return
+      if (!d.moved) setDeskDragging(true)
       d.moved = true
       setPos(keepOnScreen({ x: e.clientX - d.dx, y: e.clientY - d.dy }))
     },
     onPointerUp: () => {
       const d = drag.current
       drag.current = null
+      setDeskDragging(false)
       if (!d) return
       if (!d.moved) { onClick?.(); return }
       if (!gridId || !gridOn) { setPos(p => { save(p); return p }); return }
       // drop into the grid: onto another widget goes back; a 1-cell widget swaps with a shortcut there
       const next = snap(pos)
       const rect = rectOf(next)
-      if (hitsWidget(rect, gridId)) { setPos(d.from); return }
+      if (overlapsWidget({ x: next.x, y: next.y, w, h }, gridId)) { setPos(d.from); return }
       if (rect.w === 1 && rect.h === 1) {
         const app = appAt(rect), from = rectOf(d.from)
         if (app && (rect.c !== from.c || rect.r !== from.r)) moveApp(app, { c: from.c, r: from.r })
       }
       setPos(next); save(next)
     },
-    onPointerCancel: () => { drag.current = null },
+    onPointerCancel: () => { drag.current = null; setDeskDragging(false) },
   }
   /** put it somewhere (kept on screen) and remember that spot */
   const moveTo = (p: Pos) => {

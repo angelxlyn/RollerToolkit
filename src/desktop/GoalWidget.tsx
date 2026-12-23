@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Target, X, Pin, PinOff, EyeOff } from 'lucide-react'
 import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
 import { useWindowManager } from './windowStore'
-import { useIconSize, useShowIcons } from './prefs'
+import { useIconSize, useShowIcons, cardPx } from './prefs'
 import { useWidgetOpen, useGoalVisible } from './widgets'
 import { usePrices } from '../hooks/usePrices'
 import { CURRENCY_CONFIG } from '../constants'
@@ -41,7 +41,9 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const [state, setState] = useState<GoalState>(readState)
   const [visible, setVisible] = useGoalVisible()   // switched on in the Earnings Calculator
   const [open, setOpen] = useState(false)
-  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
+  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
+  // pinned on the desktop: the phone's stacked card, 6 × 4 fine (half) cells, snapped to the grid
+  const CARD_PX = cardPx(half, 6, 4)
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -57,7 +59,9 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const defaultPos = () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 + BTN_H + 12 }) // under the promo icon
   const icon = useWidgetDrag('rollertoolkit_goal_pos', { w: BTN_W, h: BTN_H }, defaultPos, () => setOpen(o => !o), { id: 'goal:icon', active: !inline && visible && !state.pinned })
   const barW = Math.min(BAR_W, window.innerWidth - 16) // never wider than the screen
-  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: barW, h: BAR_H }, defaultPos, undefined, { id: 'goal:card', active: !inline && visible && state.pinned })
+  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: CARD_PX.width, h: CARD_PX.height }, defaultPos, undefined, { id: 'goal:card', active: !inline && visible && state.pinned })
+  // a steady ref (a new one each render would measure the card again on every render)
+  const cardElRef = useCallback((el: HTMLDivElement | null) => { cardRef.current = el; card.measure(el) }, [card.measure]) // eslint-disable-line react-hooks/exhaustive-deps
   useWidgetOpen('goal', () => { if (state.pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !state.pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, barW, cardRef)
   const wm = useWindowManager()
@@ -137,8 +141,8 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   // pin where it is now: the card takes the open popup's spot; unpinning puts the icon just above the card's right end (where it was)
   const togglePin = () => {
     // the card takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
-    if (!state.pinned) card.moveTo(cardAt(icon.pos, BTN_W, barW))
-    else icon.moveTo(iconAt(card.pos, barW, BTN_W))
+    if (!state.pinned) card.moveTo(cardAt(icon.pos, BTN_W, CARD_PX.width))
+    else icon.moveTo(iconAt(card.pos, CARD_PX.width, BTN_W))
     update({ pinned: !state.pinned }); setOpen(false)
   }
   const pinButton = (
@@ -226,58 +230,68 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
         ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
       </>
   )
+  /** the stacked card (the phone home screen, and pinned on the desktop): fills its cells exactly, tighter spacing,
+   *  the ≈ estimates beside the labels, the progress at the bottom */
+  const stacked = (extraCls = '', extra: React.HTMLAttributes<HTMLDivElement> & { ref?: React.Ref<HTMLDivElement>; style?: React.CSSProperties } = {}) => {
+    return (
+      <div className={`${barCls} h-full overflow-hidden !py-2 ${extraCls}`} {...extra}>
+        <div className="flex h-full flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          {goalIcon ? <img src={goalIcon} alt="" className="h-4 w-4 object-contain" /> : <Target className="h-4 w-4 text-fuchsia-300" />}
+          <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Goal</p>
+          <span className="ml-auto flex items-center gap-0.5">
+            {!inline && pinButton}
+            <button type="button" data-no-drag onClick={() => { setOpen(false); setVisible(false) }} title={inline ? 'Hide the goal' : 'Remove from the desktop (show it again from the Earnings Calculator)'} className="p-1 rounded text-slate-400 hover:text-white">
+              <EyeOff className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        </div>
+        <div data-no-drag>{coinPicker}</div>
+        <div data-no-drag className="grid grid-cols-2 gap-2">
+          <label className="min-w-0">
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}{goalHint && <span className="text-slate-500"> {goalHint}</span>}</span>
+            <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+          </label>
+          <label className="min-w-0">
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Balance ({cfg.symbol}){balanceHint && <span className="text-slate-500"> {balanceHint}</span>}</span>
+            {balanceInput}
+          </label>
+        </div>
+        {goalCoins > 0 ? (
+          <div className="mt-auto space-y-1">
+            <div className="flex items-baseline gap-2 text-[11px]">
+              <span className="min-w-0 flex-1 truncate text-slate-400">{etaText}</span>
+              <span className="font-semibold text-white">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
+            </div>
+            {progressBar}
+            {rateLine && <div className="truncate leading-4">{rateLine}</div>}
+          </div>
+        ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
+        </div>
+      </div>
+    )
+  }
   if (inline) {
     // the phone: stacked, full width (it's hidden until turned on, here or in the Earnings Calculator)
     if (!visible) {
       return (
         <button type="button" onClick={() => setVisible(true)}
-          className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-fuchsia-400/40 bg-tint-1b1033/70 p-3 text-left backdrop-blur-md">
-          {goalIcon ? <img src={goalIcon} alt="" className="h-8 w-8 object-contain" /> : <Target className="h-7 w-7 text-fuchsia-300" />}
-          <span className="text-sm font-semibold text-fuchsia-100">Set a savings goal</span>
+          className="flex h-full w-full items-center rounded-2xl border border-dashed border-fuchsia-400/40 bg-tint-1b1033/70 p-3 text-left backdrop-blur-md">
+          <span className="flex items-center gap-3">
+            {goalIcon ? <img src={goalIcon} alt="" className="h-8 w-8 object-contain" /> : <Target className="h-7 w-7 text-fuchsia-300" />}
+            <span className="text-sm font-semibold text-fuchsia-100">Set a savings goal</span>
+          </span>
         </button>
       )
     }
-    return (
-      <div className={barCls}>
-        <div className="flex items-center gap-2">
-          {goalIcon ? <img src={goalIcon} alt="" className="h-4 w-4 object-contain" /> : <Target className="h-4 w-4 text-fuchsia-300" />}
-          <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Goal</p>
-          <button type="button" onClick={() => setVisible(false)} title="Hide the goal" className="ml-auto p-1 rounded text-slate-400 hover:text-white">
-            <EyeOff className="h-3.5 w-3.5" />
-          </button>
-        </div>
-        {coinPicker}
-        <div className="grid grid-cols-2 gap-2">
-          <label className="min-w-0">
-            <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
-            <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
-            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{goalHint}</span>
-          </label>
-          <label className="min-w-0">
-            <span className="block text-[10px] leading-4 text-slate-400 truncate">Balance ({cfg.symbol})</span>
-            {balanceInput}
-            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{balanceHint}</span>
-          </label>
-        </div>
-        {goalCoins > 0 ? (
-          <div className="space-y-1">
-            <div className="flex items-baseline gap-2 text-[11px]">
-              <span className="min-w-0 flex-1 text-slate-400">{etaText}</span>
-              <span className="font-semibold text-white">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
-            </div>
-            {progressBar}
-            {rateLine && <div className="truncate">{rateLine}</div>}
-          </div>
-        ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
-      </div>
-    )
+    return stacked()
   }
   if (!visible) return null
   if (state.pinned) {
     return (
-      <div ref={el => { cardRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: barW }}
-        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${barCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
-        {barInner}
+      <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ position: 'absolute', left: card.pos.x, top: card.pos.y, ...CARD_PX }}
+        className={`z-10 touch-none cursor-grab active:cursor-grabbing ${flash ? 'rounded-2xl ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+        {stacked('cursor-auto')}
       </div>
     )
   }

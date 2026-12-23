@@ -12,32 +12,96 @@ import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, re
 import type { AppId } from '../apps/registry'
 import { pathForApp } from '../lib/appRoutes'
 import MobileShell from '../mobile/MobileShell'
+import { DESK_PAD, onDeskDragging } from './deskGrid'
+import { useIconSize } from './prefs'
 
 /**
  * The desktop: four independent layers, bottom to top —
  * wallpaper, desktop icons, app windows, taskbar (+ Start menu).
  */
 export default function Desktop({ initialApp }: { initialApp?: AppId }) {
-  // phones get their own home screen and full-screen apps (src/mobile); everything else, the desktop
-  const phone = useCompact()
+  // phones and tablets get their own home screen and full-screen apps (src/mobile); everything else, the desktop
+  const { phone, offer, accept, keep } = useLayoutChoice()
   return (
     <WindowManagerProvider>
       {phone ? <MobileShell initialApp={initialApp} /> : <DesktopShell initialApp={initialApp} />}
+      {offer && (
+        <div role="alertdialog" aria-label="Switch layout" className="fixed inset-x-0 top-3 z-[2000] flex justify-center px-3">
+          <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
+            <p className="min-w-0 flex-1">
+              {offer === 'desktop'
+                ? 'A mouse or trackpad is connected. Switch to the desktop layout?'
+                : 'This looks like a touch screen now. Switch to the touch layout?'}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={keep} className="rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-white/10">Keep</button>
+              <button type="button" onClick={accept} className="rounded-lg bg-purple-500 px-3 py-1.5 font-semibold text-white hover:bg-purple-600">Switch</button>
+            </div>
+          </div>
+        </div>
+      )}
     </WindowManagerProvider>
   )
 }
 
-/** a phone: a narrow screen, or a phone turned sideways (a touch screen that's not very tall) */
-function useCompact() {
-  const q = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)'
-  const [compact, setCompact] = useState(() => window.matchMedia(q).matches)
+function useMedia(q: string) {
+  const [on, setOn] = useState(() => window.matchMedia(q).matches)
   useEffect(() => {
     const m = window.matchMedia(q)
-    const on = () => setCompact(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
-  return compact
+    const change = () => setOn(m.matches)
+    m.addEventListener('change', change)
+    return () => m.removeEventListener('change', change)
+  }, [q])
+  return on
+}
+
+/** the device's main input is a finger: it can't hover and isn't precise (phones and tablets, but not touchscreen
+ *  laptops, whose main input is the trackpad or mouse) */
+const TOUCH_Q = '(hover: none) and (pointer: coarse)'
+
+/**
+ * Which layout: the phone/tablet one on a narrow screen or a touch device, else the desktop. A narrow window
+ * switches straight away; when the input changes (a mouse connected to a tablet, or taken off) the site asks first,
+ * so the layout doesn't change under someone by surprise.
+ */
+function useLayoutChoice() {
+  const narrow = useMedia('(max-width: 767px)')
+  const touch = useMedia(TOUCH_Q)
+  const [touchUsed, setTouchUsed] = useState(touch)          // the input the layout follows now
+  const [declined, setDeclined] = useState<boolean | null>(null)  // "Keep" for this input
+  const offerNow = touch !== touchUsed && declined !== touch && !narrow
+  return {
+    phone: narrow || touchUsed,
+    offer: (offerNow ? (touch ? 'phone' : 'desktop') : null) as 'phone' | 'desktop' | null,
+    accept: () => { setTouchUsed(touch); setDeclined(null) },
+    keep: () => setDeclined(touch),
+  }
+}
+
+/** a narrow window (the windows fill the screen) */
+function useCompact() {
+  return useMedia('(max-width: 767px)')
+}
+
+/** while testing: show the desktop's grid while an icon or widget is dragged (turn off before release) */
+const SHOW_DESK_GRID = true
+
+/** the cells icons and widgets snap to, drawn while something is being dragged */
+function DeskGridGuide() {
+  const [on, setOn] = useState(false)
+  const { cellW, rows } = useIconSize()
+  useEffect(() => onDeskDragging(setOn), [])
+  if (!SHOW_DESK_GRID || !on) return null
+  // the fine (half) cells widget cards snap to, at exactly the spots things snap to; icons take 2 × 2 of them
+  const half = cellW / 2
+  const cols = Math.round((window.innerWidth - DESK_PAD * 2) / cellW) * 2
+  return (
+    <div aria-hidden className="pointer-events-none absolute z-[5] grid" style={{ left: DESK_PAD, top: DESK_PAD, gridTemplateColumns: `repeat(${cols}, ${half}px)`, gridTemplateRows: `repeat(${rows * 2}, ${half}px)` }}>
+      {Array.from({ length: cols * rows * 2 }, (_, k) => (
+        <div key={k} className="shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" />
+      ))}
+    </div>
+  )
 }
 
 function DesktopShell({ initialApp }: { initialApp?: AppId }) {
@@ -94,6 +158,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
     >
       <div key={refreshKey} className={refreshKey ? 'absolute inset-0 animate-fade-in' : 'absolute inset-0'}>
         <WallpaperLayer />
+        <DeskGridGuide />
         <DesktopIcons onOpen={wm.open} />
         {/* widgets: icons you can drag anywhere (bonus quest and goal can also be pinned as cards) */}
         <BonusQuestWidget />

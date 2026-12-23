@@ -36,6 +36,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { useRcLeague } from '../../lib/rcLeague'
 import { fetchLatestBlockRewardUpdate, type BlockRewardChange } from '../../lib/blockRewardUpdates'
+import { useOptionalWindowManager } from '../../desktop/windowStore'
 import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
 import { SortMenu, type EarningsSort } from './SortMenu'
@@ -274,7 +275,8 @@ function formatTs(ts: number) {
 }
 
 // ── Source badge ──────────────────────────────
-function SourceBadge({ source, isStale }: { source: string; isStale: boolean }) {
+/** `compact`: only the signal icon (the source's name on hover), for very narrow windows */
+function SourceBadge({ source, isStale, compact = false }: { source: string; isStale: boolean; compact?: boolean }) {
   const colors: Record<string, string> = {
     binance: 'text-yellow-400 border-yellow-700/50 bg-yellow-900/20',
     coingecko: 'text-green-400 border-green-700/50 bg-green-900/20',
@@ -283,9 +285,9 @@ function SourceBadge({ source, isStale }: { source: string; isStale: boolean }) 
     fallback: 'text-red-400 border-red-700/50 bg-red-900/20',
   }
   return (
-    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium ${colors[source] ?? colors.fallback}`}>
+    <div title={`Prices: ${isStale ? 'stale' : source}`} className={`flex items-center gap-1.5 rounded-full border text-xs font-medium ${compact ? 'p-1' : 'px-2.5 py-1'} ${colors[source] ?? colors.fallback}`}>
       {isStale ? <WifiOff className="h-3 w-3" /> : <Wifi className="h-3 w-3" />}
-      {isStale ? 'Stale' : source.charAt(0).toUpperCase() + source.slice(1)}
+      {!compact && (isStale ? 'Stale' : source.charAt(0).toUpperCase() + source.slice(1))}
     </div>
   )
 }
@@ -449,6 +451,10 @@ export default function EarningsCalculator() {
   // leagues folded in the reward-change popup (side-by-side leagues fold together)
   const [foldedLeagues, setFoldedLeagues] = useState<Set<string>>(() => new Set())
   // the latest report, kept so the popup can be opened again after it's closed
+  // the block reward popup covers the whole page, so it only shows while the calculator is the window in front
+  // (it waits while you're in another app or the calculator is minimized, and shows when you come back)
+  const wm = useOptionalWindowManager()
+  const calculatorInFront = !wm || (wm.activeId === 'earnings' && wm.windows.some(w => w.id === 'earnings' && !w.minimized))
   const [lastBlockUpdate, setLastBlockUpdate] = useState<NonNullable<typeof blockNotice> | null>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -502,8 +508,13 @@ export default function EarningsCalculator() {
     setSelectedLeague(league.name)
   }, [leagueByName])
 
+  // the results wait until the user gives something to work with (a username, a league, their power or a paste):
+  // before that the table would only show a made-up power in the first league
+  const [started, setStarted] = useState(false)
+
   // Username lookup: set league + current power from the player's public profile
   const applyProfile = (data: RcUserLookup) => {
+    setStarted(true)
     const title = data.profile.leagueTitle?.toUpperCase()
     const profileLeague = title ? leagueByName.get(title)?.name : undefined
     pendingProfileLeagueRef.current = profileLeague ? null : title ?? null
@@ -548,6 +559,32 @@ export default function EarningsCalculator() {
   }
   const customDays = periodDays(periodParts)
   const customLabel = periodLabel(periodParts)
+  // a narrow window: instead of hiding columns that don't fit, one earnings column with a switch for which one it
+  // shows (Daily / Weekly / …; Per Block joins the switch too when it's very narrow), so every column can be seen
+  const [periodPick, setPeriodPick] = useState<string>('perDay')
+  const tinyTable = boxW > 0 && boxW < 480
+  const compactTable = boxW > 0 && boxW < 900
+  const periodOptions = ([
+    ...(tinyTable ? [['perBlock', 'Per Block']] : []),
+    ['perDay', 'Daily'], ['perWeek', 'Weekly'], ['perMonth', 'Monthly'], ['perYear', 'Yearly'], ['perCustom', `Per ${customLabel}`],
+  ] as [string, string][]).filter(([k]) => visibleCols.includes(k))
+  const switching = compactTable && periodOptions.length > 1
+  const pickedPeriod = periodOptions.some(([k]) => k === periodPick) ? periodPick : periodOptions[0]?.[0]
+  /** whether a period column (or Per Block) is in the table */
+  const colOn = (key: string) => visibleCols.includes(key) && (!switching || (key === 'perBlock' && !tinyTable) || key === pickedPeriod)
+  /** a column's heading; the switching column's heading is a menu of the columns it can show */
+  const periodHead = (key: string, label: string) => {
+    if (!switching || key !== pickedPeriod) return label
+    return (
+      <span className="relative inline-flex items-center justify-end">
+        <select value={pickedPeriod} onChange={e => setPeriodPick(e.target.value)} aria-label="Which earnings to show"
+          className={`cursor-pointer appearance-none rounded-md border border-slate-700 bg-tint-0f0b17 py-1 text-right font-semibold uppercase tracking-wide text-purple-200 focus:border-purple-400 focus:outline-none ${tinyTable ? 'pl-1.5 pr-5 text-[11px]' : 'pl-2 pr-6 text-xs'}`}>
+          {periodOptions.map(([k, l]) => <option key={k} value={k} className="normal-case">{l}</option>)}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-purple-300" />
+      </span>
+    )
+  }
 
   // Input: Automatic (fetch by username) or Manual (league + power); collapsible
   const [inputMode, setInputModeState] = useState<'auto' | 'manual'>(() => (localStorage.getItem(LS_MODE) === 'manual' ? 'manual' : 'auto'))
@@ -617,6 +654,7 @@ export default function EarningsCalculator() {
 
     skipPasteClearRef.current = true   // prevent useEffect from resetting overrides/paste
     setSelectedLeague(detectedLeague)
+    setStarted(true)
 
     setPasteResult(parsed)
     setPasteCount(count)
@@ -645,6 +683,7 @@ export default function EarningsCalculator() {
   const handleApplyHistoryEntry = (entry: PasteHistoryEntry) => {
     skipPasteClearRef.current = true   // prevent useEffect from clearing paste
     setSelectedLeague(entry.league)
+    setStarted(true)
     setPasteResult(entry.data)
     setPasteCount(entry.count)
     setPasteApplied(true)
@@ -923,24 +962,25 @@ export default function EarningsCalculator() {
       {/* ── First container (Consists ONLY of: League, Your Mining Power, and Network Power) ── */}
       <Card padding="none">
         {/* Automatic (fetch by RollerCoin name) or Manual (league + power); folds away after a fetch */}
-        <div className="flex flex-wrap items-center gap-3 px-3 py-2">
-          <div role="tablist" aria-label="How to enter your power" className="inline-flex gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
-            {([['auto', 'Automatic', 'username', User], ['manual', 'Manual', 'power', SlidersHorizontal]] as const).map(([id, label, hint, Icon]) => (
+        {/* one row at any width: the switch shrinks (smaller padding, then icons only) before the collapse button wraps */}
+        <div className={`flex items-center px-3 py-2 ${tinyTable ? 'gap-1.5' : 'gap-3'}`}>
+          <div role="tablist" aria-label="How to enter your power" className="inline-flex min-w-0 gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+            {([['auto', 'Username', User], ['manual', 'Power', SlidersHorizontal]] as const).map(([id, label, Icon]) => (
               <button
                 key={id} type="button" role="tab" aria-selected={inputMode === id}
                 onClick={() => setInputMode(id)}
-                className={`flex items-center gap-2 whitespace-nowrap px-3 py-1 rounded-lg text-sm font-medium transition-all ${inputMode === id
+                title={id === 'auto' ? 'Fetch your power by RollerCoin username' : 'Choose the league and type your power'}
+                className={`flex items-center gap-2 whitespace-nowrap py-1 rounded-lg text-sm font-medium transition-all ${boxW > 0 && boxW < 330 ? 'px-2' : tinyTable ? 'px-2' : 'px-3'} ${inputMode === id
                   ? 'bg-purple-500/20 text-white border border-purple-400/50'
                   : 'text-slate-400 hover:text-white border border-transparent'}`}
               >
-                <Icon className="h-4 w-4" />{label}
-                {!narrow && <span className="text-[11px] text-slate-500">({hint})</span>}
+                <Icon className="h-4 w-4 shrink-0" />{label}
               </button>
             ))}
           </div>
           <button
             type="button" onClick={() => setInputOpen(o => !o)} aria-expanded={inputOpen}
-            className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
+            className="ml-auto shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
           >
             {inputOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
@@ -951,14 +991,16 @@ export default function EarningsCalculator() {
           // the username doesn't need the whole row: the league's network power sits beside it, as in Manual
           <div className={`grid gap-4 px-4 pb-4 pt-2 ${narrow ? 'grid-cols-1' : 'grid-cols-2'}`}>
             <div>
-              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">RollerCoin Username</label>
+              <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Username</label>
               <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
             </div>
             {networkPower}
           </div>
         )}
         {inputMode === 'manual' && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 px-4 pb-4 pt-2">
+        // by the window's width (sm: followed the whole screen, so a narrow window got three squeezed columns):
+        // three side by side when there's room, else league and power side by side with network power below, else stacked
+        <div className={`grid gap-4 px-4 pb-4 pt-2 ${boxW === 0 || boxW >= 760 ? 'grid-cols-3' : boxW >= 520 ? 'grid-cols-2 [&>*:last-child]:col-span-2' : 'grid-cols-1'}`}>
           <>
           {/* 1. League */}
           <div className="relative">
@@ -1002,6 +1044,7 @@ export default function EarningsCalculator() {
                         onClick={() => {
                           setSelectedLeague(name);
                           setLeagueDropdownOpen(false);
+                          setStarted(true);
                         }}
                         className={`w-full text-left px-4 py-2 flex items-center gap-3 transition-colors ${isSelected
                           ? 'bg-purple-500/10 text-purple-400 font-bold'
@@ -1030,11 +1073,11 @@ export default function EarningsCalculator() {
 
           {/* 2. Mining power */}
           <div>
-            <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Your Mining Power</label>
+            <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Power</label>
             <div className="flex gap-2">
               <input
                 type="number" min="0" step="any" value={power}
-                onChange={e => setPower(e.target.value)}
+                onChange={e => { setPower(e.target.value); setStarted(true) }}
                 placeholder="100"
                 className="flex-1 min-w-0 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white px-4 py-2.5 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 placeholder:text-slate-500"
               />
@@ -1324,6 +1367,20 @@ export default function EarningsCalculator() {
 
       {/* between the two boxes: what the results box shows (the table or the withdrawal timer), and the Goal
           widget, as tabs like Achievements'; in a narrow window the row scrolls sideways */}
+      {/* before anything is entered: every league's rewards (picking one starts the calculator) */}
+      {!started && !isLoading && (
+        <Card padding="none">
+          <div className="border-b border-slate-700/50 p-4">
+            <h3 className="flex items-center gap-2 font-display font-semibold text-white"><Trophy className="h-4 w-4 text-amber-300" />All Leagues</h3>
+          </div>
+          <AllLeagues rewards={rewards} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}}
+            leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current=""
+            onPick={league => { setSelectedLeague(league); setTab('earnings'); setStarted(true) }} />
+        </Card>
+      )}
+
+      {/* the tabs and the results wait until something is entered (a username, a league, the power or a paste) */}
+      {started && <>
       <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
         {([['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['leagues', 'All Leagues', Trophy]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
@@ -1347,7 +1404,8 @@ export default function EarningsCalculator() {
       ) : (
         <Card padding="none">
           <div data-split-bounds className="p-4 border-b border-slate-700/50 flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-3">
+            {/* your league and power (not on All Leagues, which is about every league) */}
+            <div className={`flex items-center gap-3 ${tab === 'leagues' ? 'hidden' : ''}`}>
               {selectedLeagueImage ? (
                 <img
                   src={selectedLeagueImage}
@@ -1367,10 +1425,10 @@ export default function EarningsCalculator() {
             </div>
 
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}
-            <div className={`flex items-center ${narrow ? 'gap-1' : 'gap-2.5'}`}>
+            <div className={`ml-auto flex items-center ${tinyTable ? 'gap-0' : narrow ? 'gap-1' : 'gap-2.5'}`}>
               {priceData && (
-                <div className="flex items-center gap-2 bg-tint-0f0b17 px-2.5 py-1.5 rounded-xl border border-slate-800">
-                  <SourceBadge source={priceData.source} isStale={priceData.isStale} />
+                <div className={`flex items-center rounded-xl border border-slate-800 bg-tint-0f0b17 ${tinyTable ? 'gap-0.5 px-1 py-1' : 'gap-2 px-2.5 py-1.5'}`}>
+                  <SourceBadge source={priceData.source} isStale={priceData.isStale} compact={tinyTable} />
                   <button onClick={() => fetchPrices(true)} disabled={pricesLoading} title="Refresh prices"
                     className="p-1 rounded-lg text-slate-400 hover:text-white disabled:opacity-50 transition-colors">
                     <RefreshCw className={`h-3.5 w-3.5 ${pricesLoading ? 'animate-spin' : ''}`} />
@@ -1439,7 +1497,7 @@ export default function EarningsCalculator() {
           {tab === 'leagues' ? (
             <AllLeagues rewards={rewards} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}}
               leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current={selectedLeague}
-              onPick={league => { setSelectedLeague(league); setTab('earnings') }} />
+              onPick={league => { setSelectedLeague(league); setTab('earnings'); setStarted(true) }} />
           ) : tab === 'goal' ? (
             <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : tab === 'withdraw' ? (
@@ -1447,34 +1505,34 @@ export default function EarningsCalculator() {
           ) : (
           <div className="overflow-x-auto">
             {/* a narrow window: tighter columns, so the table fits without scrolling sideways */}
-            <table className={`w-full ${narrow ? '[&_td]:px-2 [&_th]:px-2' : ''}`}>
+            <table className={`w-full ${tinyTable ? '[&_td]:px-1.5 [&_th]:px-1.5' : narrow ? '[&_td]:px-2 [&_th]:px-2' : ''}`}>
               <thead>
                 <tr className="border-b border-slate-700/50">
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Currency</th>
 
                   <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Network Power</th>
 
-                  {visibleCols.includes('perBlock') && (
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Per Block</th>
+                  {colOn('perBlock') && (
+                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">{periodHead('perBlock', 'Per Block')}</th>
                   )}
-                  {visibleCols.includes('perDay') && (
-                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Daily</th>
+                  {colOn('perDay') && (
+                    <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">{periodHead('perDay', 'Daily')}</th>
                   )}
-                  {visibleCols.includes('perWeek') && (
-                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Weekly</th>
+                  {colOn('perWeek') && (
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${switching || show.sm ? '' : 'hidden'}`}>{periodHead('perWeek', 'Weekly')}</th>
                   )}
-                  {visibleCols.includes('perMonth') && (
-                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.md ? '' : 'hidden'}`}>Monthly</th>
+                  {colOn('perMonth') && (
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${switching || show.md ? '' : 'hidden'}`}>{periodHead('perMonth', 'Monthly')}</th>
                   )}
-                  {visibleCols.includes('perYear') && (
-                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.lg ? '' : 'hidden'}`}>Yearly</th>
+                  {colOn('perYear') && (
+                    <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${switching || show.lg ? '' : 'hidden'}`}>{periodHead('perYear', 'Yearly')}</th>
                   )}
-                  {visibleCols.includes('perCustom') && (
+                  {colOn('perCustom') && (
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">
-                      Per {customLabel}
+                      {periodHead('perCustom', `Per ${customLabel}`)}
                     </th>
                   )}
-                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide" title="Time to reach the minimum withdrawal from zero, at these earnings">Withdraw in</th>
+                  <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide" title="Time to reach the minimum withdrawal from zero, at these earnings">{tinyTable ? 'Withdraw' : 'Withdraw in'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1490,11 +1548,20 @@ export default function EarningsCalculator() {
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <img src={RC.currencyIcon(row.currency)} alt="" className="h-5 w-5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                          <img src={RC.currencyIcon(row.currency)} alt="" className="h-5 w-5 shrink-0" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
+                          {narrow ? (
+                            // narrow: the price (and the network power, when its column is hidden) under the coin
+                            <div className="min-w-0 leading-tight">
+                              <span className="block text-sm font-medium text-white" title={cfg.label}>{cfg.symbol}</span>
+                              <span className="block text-[11px]"><CoinPrice coin={row.currency} /></span>
+                              {!show.sm && <span className="block whitespace-nowrap font-mono text-[10px] text-slate-500">{npVal.toFixed(3)} {npUnit}</span>}
+                            </div>
+                          ) : <>
                           <span className="w-12 shrink-0 text-sm font-medium text-white" title={cfg.label}>{cfg.symbol}</span>
                           <CoinPrice coin={row.currency} />
+                          </>}
                           {row.hasOverride && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30">Override</span>}
-                          {cfg.inGame && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
+                          {cfg.inGame && !narrow && <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-400 border border-purple-500/30 hidden sm:inline">In-Game</span>}
                         </div>
                       </td>
 
@@ -1502,41 +1569,41 @@ export default function EarningsCalculator() {
                         <span className="text-xs font-mono text-slate-400">{npVal.toFixed(3)} {npUnit}</span>
                       </td>
 
-                      {visibleCols.includes('perBlock') && (
+                      {colOn('perBlock') && (
                         <td className="py-3 px-4 text-right">
                           <span className="text-sm text-slate-300 font-mono">{formatCrypto(row.perBlock, row.currency)}</span>
                         </td>
                       )}
 
-                      {visibleCols.includes('perDay') && (
+                      {colOn('perDay') && (
                         <td className="py-3 px-4 text-right">
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perDay, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay)}</p>}
                         </td>
                       )}
 
-                      {visibleCols.includes('perWeek') && (
-                        <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
+                      {colOn('perWeek') && (
+                        <td className={`py-3 px-4 text-right ${switching || show.sm ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perWeek, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 7)}</p>}
                         </td>
                       )}
 
-                      {visibleCols.includes('perMonth') && (
-                        <td className={`py-3 px-4 text-right ${show.md ? '' : 'hidden'}`}>
+                      {colOn('perMonth') && (
+                        <td className={`py-3 px-4 text-right ${switching || show.md ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perMonth, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 30)}</p>}
                         </td>
                       )}
 
-                      {visibleCols.includes('perYear') && (
-                        <td className={`py-3 px-4 text-right ${show.lg ? '' : 'hidden'}`}>
+                      {colOn('perYear') && (
+                        <td className={`py-3 px-4 text-right ${switching || show.lg ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perYear, row.currency)}</p>
                           {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 365)}</p>}
                         </td>
                       )}
 
-                      {visibleCols.includes('perCustom') && (
+                      {colOn('perCustom') && (
                         <td className="py-3 px-4 text-right">
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perCustom, row.currency)}</p>
                           {usdPerDay != null && (
@@ -1565,11 +1632,12 @@ export default function EarningsCalculator() {
 
         </Card>
       )}
+      </>}
 
       {/* on the page body: the window has a transform, which would keep a fixed overlay inside the window.
           (the portal goes outside AnimatePresence, which only keeps plain elements and would drop a portal) */}
       {createPortal(<AnimatePresence>
-        {blockNotice && (
+        {blockNotice && calculatorInFront && (
           <div key="block-notice" className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 p-3 sm:p-5" role="presentation">
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: 8 }}

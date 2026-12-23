@@ -4,8 +4,9 @@ import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, usePref, type W
 import { TASKBAR_H } from './windowStore'
 import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 
-/** Bottom layer: only the picture. Nothing else on the desktop depends on it. */
-export const WallpaperLayer = memo(function WallpaperLayer() {
+/** Bottom layer: only the picture. Nothing else on the desktop depends on it.
+ *  `cover`: always fill the area, whatever the Fit setting (the phone home screen, where it spans the pages). */
+export const WallpaperLayer = memo(function WallpaperLayer({ cover = false }: { cover?: boolean }) {
   const [id] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
   const [fit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
   const [focus] = usePref<Record<string, FocusPoint>>(PREF_WALLPAPER_POS, {})
@@ -20,7 +21,7 @@ export const WallpaperLayer = memo(function WallpaperLayer() {
   return (
     <div className="absolute inset-0 z-0 overflow-hidden bg-tint-140a2e" aria-hidden="true">
       {wp.url
-        ? fit === 'fill'
+        ? fit === 'fill' || cover
           ? <img src={wp.url} alt="" draggable={false} className="h-full w-full object-cover select-none"
               style={focusStyle(focus[id])} />
           : (

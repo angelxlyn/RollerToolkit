@@ -2,9 +2,9 @@ import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as RPoint
 import { cn } from '../lib/utils'
 import { APPS, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
-import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, PREF_APP_TIME, ICON_SIZES, readPref, usePref, useIconSize, useShowIcons, type IconSize } from './prefs'
+import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_APP_OPENS, PREF_APP_TIME, readPref, usePref, useIconSize, useShowIcons, deskCellSide, deskRows, CARD_INSET, type IconSize } from './prefs'
 import { TASKBAR_H } from './windowStore'
-import { DESK_PAD, useWidgetRects, widgetAt, moveWidget, setApps, inRect, type GridRect } from './deskGrid'
+import { DESK_PAD, useWidgetRects, widgetAt, moveWidget, setApps, inRect, setDeskDragging, type GridRect } from './deskGrid'
 
 /**
  * Desktop shortcuts on a snap grid. Drag (mouse/pen) to rearrange; positions are saved.
@@ -51,8 +51,7 @@ function layoutCells(saved: Partial<Record<AppId, Cell>>, rows: number, widgets:
 
 /** shortcuts in this order, filling columns top to bottom */
 function cellsInOrder(sorted: typeof DESKTOP_APPS): Partial<Record<AppId, Cell>> {
-  const cellH = (ICON_SIZES[readPref<IconSize>(PREF_ICON_SIZE, 'medium')] ?? ICON_SIZES.medium).cellH
-  const rows = Math.max(1, Math.floor((window.innerHeight - TASKBAR_H - PAD * 2) / cellH))
+  const rows = deskRows(deskCellSide(readPref<IconSize>(PREF_ICON_SIZE, 'medium')))
   return Object.fromEntries(sorted.map((a, i) => [a.id, { c: Math.floor(i / rows), r: i % rows }]))
 }
 const byName = (a: typeof DESKTOP_APPS[number], b: typeof DESKTOP_APPS[number]) => (a.label ?? a.title).localeCompare(b.label ?? b.title)
@@ -101,7 +100,7 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
     setSelected(id)
     if (e.pointerType === 'touch') return // tap opens; no dragging on touch screens
     const cell = cells[id]
-    press.current = { id, sx: e.clientX, sy: e.clientY, ox: PAD + cell.c * CELL_W, oy: PAD + cell.r * CELL_H, moved: false }
+    press.current = { id, sx: e.clientX, sy: e.clientY, ox: PAD + cell.c * CELL_W + CARD_INSET, oy: PAD + cell.r * CELL_H + CARD_INSET, moved: false }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onPointerMove = (e: RPointerEvent) => {
@@ -110,11 +109,13 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
     const dx = e.clientX - p.sx, dy = e.clientY - p.sy
     if (!p.moved && Math.hypot(dx, dy) < 5) return
     p.moved = true
+    setDeskDragging(true)
     setDrag({ id: p.id, x: p.ox + dx, y: p.oy + dy })
   }
   const onPointerUp = (e: RPointerEvent, id: AppId) => {
     const p = press.current
     press.current = null
+    setDeskDragging(false)
     if (e.pointerType === 'touch') { onOpen(id); return }
     if (p?.moved && drag) {
       const maxCol = Math.max(0, Math.floor((window.innerWidth - PAD * 2) / CELL_W) - 1)
@@ -149,8 +150,9 @@ export const DesktopIcons = memo(function DesktopIcons({ onOpen }: { onOpen: (id
       {DESKTOP_APPS.map(app => {
         const cell = cells[app.id]
         const isDrag = drag?.id === app.id
-        const left = isDrag ? drag.x : PAD + cell.c * CELL_W
-        const top = isDrag ? drag.y : PAD + cell.r * CELL_H
+        // inside its cell, with the same small margin as the widget cards
+        const left = isDrag ? drag.x : PAD + cell.c * CELL_W + CARD_INSET
+        const top = isDrag ? drag.y : PAD + cell.r * CELL_H + CARD_INSET
         const isSel = selected === app.id
         return (
           <button

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { serverNow, syncServerTime } from '../lib/serverTime'
 import { Sparkles, X, Pin, PinOff } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -6,7 +6,7 @@ import { rewardText, rewardParts, questTitle, type BonusQuest, type QuestReward 
 import { LOCAL_ADMIN, localRows } from '../lib/localAdmin'
 import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
-import { useIconSize, useShowIcons } from './prefs'
+import { useIconSize, cardPx, useShowIcons } from './prefs'
 import { useWidgetOpen } from './widgets'
 
 // icon: src/assets/desktop-icons/bonus_quest.png (or .webp/.svg/.gif); falls back to a drawn icon
@@ -42,7 +42,9 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const [loaded, setLoaded] = useState(false)
   const [now, setNow] = useState(serverNow())
   const [open, setOpen] = useState(false)
-  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
+  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
+  // pinned on the desktop: 5 × 2 fine (half) cells, snapped to the grid like the phone home screen
+  const CARD_PX = cardPx(half, 5, 2)
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -50,16 +52,20 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const [pinned, setPinnedState] = useState(() => { try { return localStorage.getItem(LS_PINNED) !== '0' } catch { return true } })
   const setPinned = (v: boolean) => {
     // the card takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
-    if (v) card.moveTo(cardAt(icon.pos, BTN_W, CARD_W))
-    else icon.moveTo(iconAt(card.pos, CARD_W, BTN_W))
+    if (v) card.moveTo(cardAt(icon.pos, BTN_W, CARD_PX.width))
+    else icon.moveTo(iconAt(card.pos, CARD_PX.width, BTN_W))
     setPinnedState(v); setOpen(false)
     try { localStorage.setItem(LS_PINNED, v ? '1' : '0') } catch { /* ignore */ }
   }
   const cardRef = useRef<HTMLDivElement | null>(null)
+  /** a card with a fixed size (the phone home screen, or pinned on the desktop): a little tighter */
+  const fit = inline || pinned
 
   // icon top right; the pinned card where the old fixed card was
   const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o), { id: 'bonus_quest:icon', active: !inline && !pinned })
-  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }), undefined, { id: 'bonus_quest:card', active: !inline && pinned })
+  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_PX.width, h: CARD_PX.height }, () => ({ x: window.innerWidth - 16 - CARD_PX.width, y: 16 }), undefined, { id: 'bonus_quest:card', active: !inline && pinned })
+  // a steady ref (a new one each render would measure the card again on every render)
+  const cardElRef = useCallback((el: HTMLDivElement | null) => { cardRef.current = el; card.measure(el) }, [card.measure]) // eslint-disable-line react-hooks/exhaustive-deps
   useWidgetOpen('bonus_quest', () => { if (pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, CARD_W, cardRef)
 
@@ -98,7 +104,7 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const live = quest && ends > now ? quest : null
 
   const header = (
-    <div className="flex items-center gap-2 mb-1.5">
+    <div className={`flex items-center gap-2 ${fit ? 'mb-1' : 'mb-1.5'}`}>
       {questIcon ? <img src={questIcon} alt="" className="h-4 w-4 object-contain" /> : <Sparkles className="h-4 w-4 text-fuchsia-300" />}
       <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Bonus Quest</p>
       {!inline && <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'}
@@ -114,13 +120,13 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   )
   const body = live ? (
     <>
-      <p className="text-sm font-semibold text-white leading-snug">{questTitle(live.bonus)}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <p className={`text-sm font-semibold text-white leading-snug ${fit ? 'truncate' : ''}`} title={questTitle(live.bonus)}>{questTitle(live.bonus)}</p>
+      <div className={`flex items-center gap-2 ${fit ? 'mt-1.5' : 'mt-2 flex-wrap'}`}>
         {live.bonus.rewards.map((r, i) => {
           const src = rewardIcon(r)
           return src ? (
-            <span key={i} title={rewardText(r)} className="inline-flex items-center gap-1.5 text-sm font-semibold px-2 py-1 rounded-lg bg-white/10 text-white">
-              <img src={src} alt={rewardParts(r).name} className="h-6 w-6 object-contain" />{rewardParts(r).amount}
+            <span key={i} title={rewardText(r)} className={`inline-flex items-center gap-1.5 text-sm font-semibold px-2 rounded-lg bg-white/10 text-white ${fit ? 'py-0.5' : 'py-1'}`}>
+              <img src={src} alt={rewardParts(r).name} className={`object-contain ${fit ? 'h-5 w-5' : 'h-6 w-6'}`} />{rewardParts(r).amount}
             </span>
           ) : <span key={i} className="text-sm px-2 py-1 rounded-lg bg-white/10 text-slate-100">{rewardText(r)}</span>
         })}
@@ -130,12 +136,14 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   ) : <p className="text-sm text-slate-400">Today's bonus quest isn't posted yet. Check back later.</p>
   const cardCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/90 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
 
-  if (inline) return <div className={cardCls}>{header}{body}</div>
+  // the phone home screen: the card fills its grid cells; data-measure is its natural height (how many rows it needs)
+  // the phone home screen: the card fills its 2 grid rows exactly (a little tighter than on the desktop)
+  if (inline) return <div className={`${cardCls} h-full overflow-hidden !py-2.5`}>{header}{body}</div>
 
   if (pinned) {
     return (
-      <div ref={el => { cardRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: CARD_W }}
-        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+      <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, ...CARD_PX }}
+        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing overflow-hidden !py-2.5 ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {header}
         <div data-no-drag className="cursor-auto">{body}</div>
       </div>

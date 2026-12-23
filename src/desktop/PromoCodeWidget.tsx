@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowRight, X, History, Trash2, Pin, PinOff } from 'lucide-react'
 import promoIcon from '../assets/desktop-icons/promocode.png'
 import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
-import { useIconSize, useShowIcons } from './prefs'
+import { useIconSize, useShowIcons, cardPx } from './prefs'
 import { useWidgetOpen } from './widgets'
 
 const PROMO_URL = 'https://rollercoin.com/sign-in?promocode='
@@ -23,7 +24,9 @@ const write = (key: string, value: unknown) => { try { localStorage.setItem(key,
  */
 /** `inline`: a plain card in the page (the phone home screen), not a widget on the desktop */
 export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
-  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
+  const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
+  // pinned on the desktop: 5 × 2 fine (half) cells, snapped to the grid like the phone home screen
+  const PANEL_PX = cardPx(half, 5, 2)
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -32,15 +35,39 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   const setPinned = (v: boolean) => {
     // the box takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
-    if (v) card.moveTo(cardAt(pos, BTN_W, PANEL_W))
-    else moveIcon(iconAt(card.pos, PANEL_W, BTN_W))
+    if (v) card.moveTo(cardAt(pos, BTN_W, PANEL_PX.width))
+    else moveIcon(iconAt(card.pos, PANEL_PX.width, BTN_W))
     setPinnedState(v); setOpen(false); setShowHistory(false); write(LS_PINNED, v)
   }
-  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }), undefined, { id: 'promocode:card', active: !inline && pinned })
+  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_PX.width, h: PANEL_PX.height }, () => ({ x: pos.x + BTN_W - PANEL_PX.width, y: pos.y }), undefined, { id: 'promocode:card', active: !inline && pinned })
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // a steady ref (a new one each render would measure the card again on every render)
+  const cardElRef = useCallback((el: HTMLDivElement | null) => { panelRef.current = el; card.measure(el) }, [card.measure]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the recent codes open like a small menu under the history button, as wide as the longest code, over everything
+  // (drawn on the page body, so no card or grid around it can clip or cover it)
+  const historyBtnRef = useRef<HTMLButtonElement | null>(null)
+  const dropRef = useRef<HTMLDivElement | null>(null)
+  const [dropAt, setDropAt] = useState<{ right: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!showHistory) { setDropAt(null); return }
+    const place = () => {
+      const r = historyBtnRef.current?.getBoundingClientRect()
+      // its right edge under the button's (kept on screen); its width follows the codes
+      if (r) setDropAt({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement
+      if (!dropRef.current?.contains(t) && !t.closest('[data-promo-history]')) setShowHistory(false)
+    }
+    window.addEventListener('pointerdown', onDown)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); window.removeEventListener('pointerdown', onDown) }
+  }, [showHistory])
   const clean = code.trim()
 
   useWidgetOpen('promocode', () => { if (pinned) flashCard(); else setOpen(true) })
@@ -49,7 +76,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   // close on Escape, or on a click elsewhere when nothing is typed (a pinned box stays)
   useEffect(() => {
     if (!open || pinned) return
-    const onDown = (e: PointerEvent) => { if (!panelRef.current?.contains(e.target as Node) && !code.trim()) setOpen(false) }
+    const onDown = (e: PointerEvent) => { if (!panelRef.current?.contains(e.target as Node) && !dropRef.current?.contains(e.target as Node) && !code.trim()) setOpen(false) }
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     window.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey)
@@ -72,7 +99,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
         <img src={promoIcon} alt="" className="h-4 w-4 object-contain" />
         <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Promo code</p>
         <button
-          type="button" data-no-drag onClick={() => setShowHistory(h => !h)} disabled={history.length === 0}
+          type="button" ref={historyBtnRef} data-no-drag data-promo-history onClick={() => setShowHistory(h => !h)} disabled={history.length === 0}
           title={history.length ? 'Recent codes' : 'No recent codes yet'} aria-pressed={showHistory}
           className={`ml-auto p-0.5 rounded disabled:opacity-30 ${showHistory ? 'text-fuchsia-200' : 'text-slate-400 hover:text-white'}`}
         >
@@ -109,8 +136,10 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
         </button>
       </form>
 
-      {showHistory && history.length > 0 && (
-        <div data-no-drag className="mt-2 border-t border-white/10 pt-2">
+      {showHistory && history.length > 0 && dropAt && createPortal(
+        <div ref={dropRef} data-no-drag role="listbox" aria-label="Recent codes"
+          style={{ position: 'fixed', right: dropAt.right, top: dropAt.top, maxWidth: 'calc(100vw - 16px)' }}
+          className="z-[1200] w-max min-w-[140px] max-h-56 overflow-y-auto rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 p-2 text-white shadow-2xl backdrop-blur-xl">
           <div className="flex items-center mb-1">
             <p className="text-[10px] uppercase tracking-wider text-slate-500">Recent</p>
             <button
@@ -127,23 +156,25 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
                   type="button" onClick={() => openCode(h)} title="Open RollerCoin with this code"
                   className="w-full flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm font-mono text-slate-200 hover:bg-white/10"
                 >
-                  <span className="truncate">{h}</span>
+                  <span className="truncate pr-3">{h}</span>
                   <ArrowRight className="ml-auto h-3 w-3 shrink-0 text-slate-500" />
                 </button>
               </li>
             ))}
           </ul>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )
 
-  if (inline) return <div className={panelCls}>{panelBody}</div>
+  // the phone home screen: the card fills its 2 grid rows exactly (recent codes open as a dropdown under the box)
+  if (inline) return <div className={`${panelCls} relative h-full !py-2.5`}>{panelBody}</div>
 
   if (pinned) {
     return (
-      <div ref={el => { panelRef.current = el; card.measure(el) }} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, width: PANEL_W }}
-        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+      <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, ...PANEL_PX }}
+        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing !py-2.5 ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {panelBody}
       </div>
     )

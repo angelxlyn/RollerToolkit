@@ -52,3 +52,27 @@ export function appAt(cell: GridCell): AppId | null {
   return null
 }
 export const moveApp = (id: AppId, cell: GridCell) => appMover?.(id, cell)
+
+// ── while testing: the grid's cells are drawn on the desktop while an icon or widget is being dragged ──
+const DRAG_EVENT = 'rt-desk-drag'
+let dragging = false
+/** an icon or widget started (true) or stopped (false) being dragged */
+export function setDeskDragging(on: boolean) {
+  if (dragging === on) return
+  dragging = on
+  window.dispatchEvent(new CustomEvent(DRAG_EVENT, { detail: on }))
+}
+export function onDeskDragging(fn: (on: boolean) => void) {
+  const h = (e: Event) => fn((e as CustomEvent<boolean>).detail)
+  window.addEventListener(DRAG_EVENT, h)
+  return () => window.removeEventListener(DRAG_EVENT, h)
+}
+
+// ── where each widget is drawn, in pixels: cards sit on half cells, so two can share a whole cell without touching;
+// a drop is refused only when the cards really overlap ──
+export type PxRect = { x: number; y: number; w: number; h: number }
+const pxRects = new Map<string, PxRect>()
+export function setWidgetPx(id: string, r: PxRect | null) { if (r) pxRects.set(id, r); else pxRects.delete(id) }
+/** whether a widget drawn here would overlap another one (a pixel of slack, so neighbours can touch) */
+export const overlapsWidget = (r: PxRect, except: string) => [...pxRects].some(([id, o]) =>
+  id !== except && r.x < o.x + o.w - 1 && o.x < r.x + r.w - 1 && r.y < o.y + o.h - 1 && o.y < r.y + r.h - 1)
