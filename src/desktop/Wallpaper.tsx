@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from './assets'
-import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, usePref, type WallpaperFit, type FocusPoint, focusStyle } from './prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, PREF_WALLPAPER_POS_PHONE, usePref, type WallpaperFit, type FocusPoint, focusStyle } from './prefs'
 import { TASKBAR_H } from './windowStore'
 import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 
@@ -9,7 +9,9 @@ import { USER_PREFIX, useUserWallpapers } from './userWallpapers'
 export const WallpaperLayer = memo(function WallpaperLayer({ cover = false }: { cover?: boolean }) {
   const [id] = usePref(PREF_WALLPAPER, DEFAULT_WALLPAPER_ID)
   const [fit] = usePref<WallpaperFit>(PREF_WALLPAPER_FIT, 'fit')
-  const [focus] = usePref<Record<string, FocusPoint>>(PREF_WALLPAPER_POS, {})
+  const [deskFocus] = usePref<Record<string, FocusPoint>>(PREF_WALLPAPER_POS, {})
+  const [phoneFocus] = usePref<Record<string, FocusPoint>>(PREF_WALLPAPER_POS_PHONE, {})
+  const focus = cover ? phoneFocus : deskFocus
   const user = useUserWallpapers()
   const isUser = id.startsWith(USER_PREFIX)
   // an uploaded wallpaper (kept in this browser), or one of the included ones

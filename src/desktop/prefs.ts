@@ -109,6 +109,8 @@ export function countAppOpen(id: string) {
 
 /** Fill-screen wallpaper: which part of each picture shows (CSS object-position, in %), by wallpaper id */
 export const PREF_WALLPAPER_POS = 'rt_desktop_wallpaper_pos'
+/** the phone / tablet home screen's own choice of which part shows (its wallpaper spans the pages), by wallpaper id */
+export const PREF_WALLPAPER_POS_PHONE = 'rt_phone_wallpaper_pos'
 /** x, y: which part shows (CSS object-position, %); zoom: 1 = just covers the screen, 2 = twice as big */
 export type FocusPoint = { x: number; y: number; zoom?: number }
 

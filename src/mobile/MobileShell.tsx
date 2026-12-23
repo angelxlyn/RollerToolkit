@@ -8,7 +8,8 @@ import { useWindowManager } from '../desktop/windowStore'
 import { BonusQuestWidget } from '../desktop/BonusQuestWidget'
 import { PromoCodeWidget } from '../desktop/PromoCodeWidget'
 import { GoalWidget } from '../desktop/GoalWidget'
-import { sortApps, useAppOrder } from '../desktop/prefs'
+import { sortApps, useAppOrder, readPref, PREF_SHOW_WELCOME } from '../desktop/prefs'
+import { InPhoneShell } from './shellContext'
 import { pathForApp } from '../lib/appRoutes'
 import { flow, inReadingOrder, rowsUsed, settle, type Placed, type Size } from './homeGrid'
 
@@ -76,10 +77,11 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   const now = useClock()
   const started = useRef(false)
 
-  // startup: only the app from the address (no Welcome window on a phone)
+  // startup: About (unless turned off in Personalize), then the app from the address on top of it
   useEffect(() => {
     if (started.current) return
     started.current = true
+    if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome', { silent: true })
     if (initialApp) wm.open(initialApp)
   }, [initialApp, wm])
 
@@ -447,6 +449,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   // how far the wallpaper reaches: half a screen more for each extra page (at most two and a half screens)
   const wallSpan = Math.min(2.5, 1 + 0.5 * (pageCount - 1))
   const wallStep = pageCount > 1 ? ((wallSpan - 1) * screenW) / (pageCount - 1) : 0
+  const shellInfo = useMemo(() => ({ wallSpan, pageCount }), [wallSpan, pageCount])
 
   const time = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const date = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -715,7 +718,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
             </button>
           </header>
           <div className="min-h-0 flex-1 select-text overflow-y-auto overflow-x-hidden overscroll-contain p-2.5" style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}>
-            <AppBody id={w.id} />
+            <InPhoneShell.Provider value={shellInfo}><AppBody id={w.id} /></InPhoneShell.Provider>
           </div>
         </section>
       ))}
