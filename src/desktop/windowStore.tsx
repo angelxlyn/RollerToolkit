@@ -34,8 +34,10 @@ type Action =
   | { type: 'clampAll' }
 
 const LS_WINDOWS = 'rt_desktop_windows'
-export const MIN_W = 320
-export const MIN_H = 220
+// the smallest a window can be resized to: room for every app's narrowest layout (the Earnings Calculator's
+// switch, chart and collapse buttons on one row, for example)
+export const MIN_W = 420
+export const MIN_H = 400
 
 export function deskSize() {
   return { w: window.innerWidth, h: Math.max(200, window.innerHeight - TASKBAR_H) }

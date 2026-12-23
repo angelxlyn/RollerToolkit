@@ -5,7 +5,7 @@ import { ICON_URL } from './assets'
 export type WidgetId = 'bonus_quest' | 'promocode' | 'goal'
 export const WIDGETS: { id: WidgetId; title: string; keywords: string; icon?: string }[] = [
   { id: 'bonus_quest', title: 'Bonus quest', keywords: 'daily quest reward', icon: ICON_URL.bonus_quest },
-  { id: 'promocode', title: 'Promo code', keywords: 'promocode code redeem', icon: ICON_URL.promocode },
+  { id: 'promocode', title: 'Promocode', keywords: 'promocode code redeem', icon: ICON_URL.promocode },
   { id: 'goal', title: 'Goal', keywords: 'goal target balance earnings', icon: ICON_URL.goal },
 ]
 

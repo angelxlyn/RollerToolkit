@@ -42,6 +42,7 @@ import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './
 import { SortMenu, type EarningsSort } from './SortMenu'
 import { WithdrawalTimer } from './WithdrawalTimer'
 import { AllLeagues } from './AllLeagues'
+import { LeagueComparison } from './LeagueComparison'
 import { useGoalVisible } from '../../desktop/widgets'
 import { formatEta, etaDate, LS_EARNINGS_DAILY, EARNINGS_DAILY_EVENT } from '../../lib/eta'
 import type { RcUserLookup } from '../../lib/rcProfile'
@@ -604,10 +605,10 @@ export default function EarningsCalculator() {
 
   // Screenshot
   // the results card's tabs: the earnings table, or the withdrawal timer
-  type ResultTab = 'earnings' | 'withdraw' | 'goal' | 'leagues'
+  type ResultTab = 'earnings' | 'withdraw' | 'goal' | 'placement' | 'leagues'
   const [tab, setTabState] = useState<ResultTab>(() => {
     const t = localStorage.getItem('rollertoolkit_earnings_tab')
-    return t === 'withdraw' || t === 'goal' || t === 'leagues' ? t : 'earnings'
+    return t === 'withdraw' || t === 'goal' || t === 'placement' || t === 'leagues' ? t : 'earnings'
   })
   const setTab = (t: ResultTab) => { setTabState(t); try { localStorage.setItem('rollertoolkit_earnings_tab', t) } catch { /* ignore */ } }
   const [goalVisible, setGoalVisible] = useGoalVisible()
@@ -964,7 +965,7 @@ export default function EarningsCalculator() {
         {/* Automatic (fetch by RollerCoin name) or Manual (league + power); folds away after a fetch */}
         {/* one row at any width: the switch shrinks (smaller padding, then icons only) before the collapse button wraps */}
         <div className={`flex items-center px-3 py-2 ${tinyTable ? 'gap-1.5' : 'gap-3'}`}>
-          <div role="tablist" aria-label="How to enter your power" className="inline-flex min-w-0 gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
+          <div role="tablist" aria-label="How to enter your power" className="inline-flex shrink-0 gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
             {([['auto', 'Username', User], ['manual', 'Power', SlidersHorizontal]] as const).map(([id, label, Icon]) => (
               <button
                 key={id} type="button" role="tab" aria-selected={inputMode === id}
@@ -978,9 +979,17 @@ export default function EarningsCalculator() {
               </button>
             ))}
           </div>
+          {/* the latest block reward changes (the popup, opened again) */}
+          {lastBlockUpdate && (
+            <button type="button" onClick={() => setBlockNotice(lastBlockUpdate)} title="Latest Block Reward Changes"
+              className={`ml-auto inline-flex shrink-0 items-center gap-2 rounded-lg text-sm font-medium text-slate-300 hover:text-white ${narrow ? 'p-1.5 hover:bg-slate-800' : 'border border-slate-700 px-2.5 py-1.5 hover:border-purple-400/60'}`}>
+              <BarChart3 className="h-4 w-4 text-purple-300" />
+              {!narrow && <span>Block Reward Changes</span>}
+            </button>
+          )}
           <button
             type="button" onClick={() => setInputOpen(o => !o)} aria-expanded={inputOpen}
-            className="ml-auto shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" title={inputOpen ? 'Collapse' : 'Expand'}
+            className={`${lastBlockUpdate ? '' : 'ml-auto'} shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800`} title={inputOpen ? 'Collapse' : 'Expand'}
           >
             {inputOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </button>
@@ -1382,7 +1391,7 @@ export default function EarningsCalculator() {
       {/* the tabs and the results wait until something is entered (a username, a league, the power or a paste) */}
       {started && <>
       <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
-        {([['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['leagues', 'All Leagues', Trophy]] as const).map(([id, label, Icon]) => (
+        {([['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['placement', 'Rank Up', TrendingUp], ['leagues', 'All Leagues', Trophy]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition ${tab === id ? 'bg-purple-500/25 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
             <Icon className="h-4 w-4" />{label}
@@ -1445,13 +1454,6 @@ export default function EarningsCalculator() {
                 </button>
               )}
 
-              {/* the latest block reward changes (the popup, opened again) */}
-              {lastBlockUpdate && (tab === 'earnings' || tab === 'leagues') && (
-                <button onClick={() => setBlockNotice(lastBlockUpdate)} title="Latest block reward changes"
-                  className="p-1.5 text-slate-400 hover:text-white transition-colors">
-                  <BarChart3 className="h-5 w-5" />
-                </button>
-              )}
 
               {/* the earnings table's own tools: only on its tab */}
               {tab === 'earnings' && <>
@@ -1498,6 +1500,10 @@ export default function EarningsCalculator() {
             <AllLeagues rewards={rewards} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}}
               leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current={selectedLeague}
               onPick={league => { setSelectedLeague(league); setTab('earnings'); setStarted(true) }} />
+          ) : tab === 'placement' ? (
+            <LeagueComparison leagues={leagues} current={selectedLeague} powerGh={userPowerGh}
+              prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} rewards={rewards} times={times}
+              minWithdrawals={MIN_WITHDRAWALS} onPick={league => { setSelectedLeague(league); setTab('earnings') }} />
           ) : tab === 'goal' ? (
             <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : tab === 'withdraw' ? (

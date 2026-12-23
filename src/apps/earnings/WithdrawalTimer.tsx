@@ -13,15 +13,20 @@ import type { CurrencyKey } from '../../types'
 
 const LS_BALANCES = 'rollertoolkit_withdraw_balances'   // { [coin]: { v: "0.0012", at: ms } }
 const LS_TARGETS = 'rollertoolkit_goal_targets'         // Goal tab: { [coin]: "0.05" }
+const LS_TARGET_USD = 'rollertoolkit_goal_targets_usd'  // Goal tab: the coins whose target is typed in USD: { [coin]: true }
 type Saved = Record<string, { v: string; at: number }>
 const read = (): Saved => { try { return JSON.parse(localStorage.getItem(LS_BALANCES) || '{}') } catch { return {} } }
 const num = (s: string) => { const x = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(x) && x > 0 ? x : 0 }
+
+/** a coin amount without the zeros that add nothing (5.0000 → 5, 0.014000 → 0.014) */
+const amount = (v: number, coin: string) => { const t = formatCrypto(v, coin); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t }
 
 export interface TimerRow { currency: CurrencyKey; perDay: number; minWithdraw: number | null }
 
 /**
  * mode 'withdraw': how long until each coin reaches its minimum withdrawal.
- * mode 'goal': the same, but up to a target you type per coin (in coins); the balances are shared.
+ * mode 'goal': the same, but up to a target you type per coin, in the coin or in USD (worked out at today's price);
+ * the balances are shared.
  */
 export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: TimerRow[]; prices: Record<string, number>; mode?: 'withdraw' | 'goal' }) {
   const goal = mode === 'goal'
@@ -31,6 +36,13 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
     const next = { ...prev }
     if (v.trim()) next[coin] = v; else delete next[coin]
     try { localStorage.setItem(LS_TARGETS, JSON.stringify(next)) } catch { /* ignore */ }
+    return next
+  })
+  const [inUsd, setInUsd] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(LS_TARGET_USD) || '{}') } catch { return {} } })
+  const setTargetUnit = (coin: string, usd: boolean) => setInUsd(prev => {
+    const next = { ...prev }
+    if (usd) next[coin] = true; else delete next[coin]
+    try { localStorage.setItem(LS_TARGET_USD, JSON.stringify(next)) } catch { /* ignore */ }
     return next
   })
   const [editing, setEditing] = useState<{ coin: string; text: string } | null>(null)
@@ -44,37 +56,49 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
     return next
   })
   // a goal can be set for every coin of the league (even with no power yet); the withdrawal timer only for coins with a minimum
-  const list = goal ? rows : rows.filter(r => r.minWithdraw != null)
+  // the withdrawal timer: the coin that can be withdrawn soonest first (ready ones first, then by time left; coins
+  // earning nothing last)
+  const daysLeft = (r: TimerRow) => {
+    const s = saved[r.currency]
+    const typed = s ? num(s.v) : 0
+    const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
+    const left = Math.max(0, (r.minWithdraw ?? 0) - have)
+    return left <= 0 ? 0 : r.perDay > 0 ? left / r.perDay : Infinity
+  }
+  const list = goal ? rows : rows.filter(r => r.minWithdraw != null).sort((a, b) => daysLeft(a) - daysLeft(b))
 
-  const inputCls = 'w-full h-8 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none placeholder:text-slate-600'
+  const inputCls = 'w-full h-10 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none placeholder:text-slate-600'
 
   return (
     // a tab of the Earnings Calculator's results card: one card per coin
-    <div className="grid gap-3 p-3 sm:p-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+    <div className="grid gap-4 p-3 sm:p-4 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
       {list.map(r => {
         const cfg = CURRENCY_CONFIG[r.currency]
         const s = saved[r.currency]
         const typed = s ? num(s.v) : 0
         // balance now = what was typed + earnings since then
         const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
-        const target = goal ? num(targets[r.currency] ?? '') : 0
+        const price = cfg.inGame ? 0 : prices[r.currency] ?? 0
+        // a target in USD counts in coins at today's price (in-game coins have no price: always in coins)
+        const usdTarget = goal && !!inUsd[r.currency] && !cfg.inGame
+        const typedTarget = goal ? num(targets[r.currency] ?? '') : 0
+        const target = usdTarget ? (price > 0 ? typedTarget / price : 0) : typedTarget
         const min = goal ? target : r.minWithdraw!
         const left = Math.max(0, min - have)
         const pct = min > 0 ? Math.min(100, (have / min) * 100) : 0
         const days = left > 0 && r.perDay > 0 ? left / r.perDay : null
         const shown = editing?.coin === r.currency ? editing.text : s ? (have > typed ? formatCrypto(have, r.currency) : s.v) : ''
-        const price = cfg.inGame ? 0 : prices[r.currency] ?? 0
         return (
-          <div key={r.currency} className={`rounded-xl border p-3 flex flex-col gap-2.5 ${left <= 0 && min > 0 ? 'border-green-500/40 bg-green-500/5' : 'border-slate-700/60 bg-slate-800/30'}`}>
+          <div key={r.currency} className={`rounded-xl border p-4 flex flex-col gap-3 ${left <= 0 && min > 0 ? 'border-green-500/40 bg-green-500/5' : 'border-slate-700/60 bg-slate-800/30'}`}>
             {/* coin + time left */}
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
-                <img src={RC.currencyIcon(r.currency)} alt="" className="h-5 w-5" onError={e => { e.currentTarget.style.display = 'none' }} />
-                <span className="text-sm font-semibold text-white" title={cfg.label}>{cfg.symbol}</span>
+                <img src={RC.currencyIcon(r.currency)} alt="" className="h-7 w-7" onError={e => { e.currentTarget.style.display = 'none' }} />
+                <span className="text-base font-semibold text-white" title={cfg.label}>{cfg.symbol}</span>
               </div>
               <div className="text-right leading-tight">
                 {goal && !min
-                  ? <span className="text-xs text-slate-600">no target</span>
+                  ? null
                   : left <= 0
                   ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-green-400"><Check className="h-4 w-4" />{goal ? 'Reached' : 'Ready'}</span>
                   : days != null
@@ -87,7 +111,7 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
             </div>
 
             {/* balance (and target) */}
-            <div className={goal ? 'grid grid-cols-2 gap-2' : ''}>
+            <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="text-[10px] uppercase tracking-wide text-slate-500">Balance</span>
                 <input value={shown} inputMode="decimal" placeholder="0"
@@ -97,13 +121,31 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
                   className={`${inputCls} focus:border-sky-500`} />
                 {have > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(have * price)}</span>}
               </label>
+              {/* the withdrawal timer: the coin's minimum withdrawal beside the balance */}
+              {!goal && (
+                <div className="order-first">
+                  <span className="text-[10px] uppercase tracking-wide text-slate-500">Minimum</span>
+                  <div className="flex h-10 items-center rounded-lg border border-slate-800 bg-tint-0f0b17/60 px-2.5 font-mono text-sm text-slate-300">{min}</div>
+                  {price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(min * price)}</span>}
+                </div>
+              )}
               {goal && (
                 <label className="block">
                   <span className="text-[10px] uppercase tracking-wide text-slate-500">Target</span>
-                  <input value={targets[r.currency] ?? ''} inputMode="decimal" placeholder="0" aria-label={`${cfg.symbol} target`}
-                    onChange={e => setTarget(r.currency, e.target.value)}
-                    className={`${inputCls} focus:border-fuchsia-400`} />
-                  {target > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(target * price)}</span>}
+                  {/* the unit sits inside the box: tap it to type the target in the coin or in USD */}
+                  <span className="relative block">
+                    <input value={targets[r.currency] ?? ''} inputMode="decimal" placeholder="0" aria-label={`${cfg.symbol} target${usdTarget ? ' in USD' : ''}`}
+                      onChange={e => setTarget(r.currency, e.target.value)}
+                      className={`${inputCls} focus:border-fuchsia-400 ${cfg.inGame ? '' : 'pr-12'}`} />
+                    {!cfg.inGame && (
+                      <button type="button" onClick={e => { e.preventDefault(); setTargetUnit(r.currency, !usdTarget) }}
+                        title={usdTarget ? `Type the target in ${cfg.symbol}` : 'Type the target in USD'}
+                        className="absolute inset-y-1 right-1 rounded-md bg-slate-700/60 px-1.5 text-[10px] font-semibold text-slate-200 hover:bg-fuchsia-500/60 hover:text-white">
+                        {usdTarget ? 'USD' : cfg.symbol}
+                      </button>
+                    )}
+                  </span>
+                  {target > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {usdTarget ? `${formatCrypto(target, r.currency)} ${cfg.symbol}` : formatUSD(target * price)}</span>}
                 </label>
               )}
             </div>
@@ -111,13 +153,12 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
             {/* progress */}
             <div className="mt-auto">
               <div className="flex items-baseline justify-between text-[11px] mb-1 gap-2">
-                <span className="text-slate-400 font-mono truncate">{goal && !min ? 'type a target' : left > 0 ? `${formatCrypto(left, r.currency)} left` : `${goal ? 'target' : 'min'} ${min} ${cfg.symbol}${price > 0 ? ` · ≈ ${formatUSD(min * price)}` : ''}`}</span>
+                <span className="text-slate-400 font-mono truncate">{goal && !min ? '' : left > 0 ? `${amount(left, r.currency)} left` : `${goal ? 'target' : 'min'} ${goal ? formatCrypto(min, r.currency) : min} ${cfg.symbol}${price > 0 ? ` · ≈ ${formatUSD(min * price)}` : ''}`}</span>
                 <span className="text-white font-semibold">{pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div className={`h-full rounded-full ${left <= 0 ? 'bg-green-400' : 'bg-gradient-to-r from-sky-500 to-cyan-300'}`} style={{ width: `${pct}%` }} />
               </div>
-              {!goal && left > 0 && <p className="text-[10px] text-slate-500 mt-1">min {min} {cfg.symbol}{price > 0 && <> · ≈ {formatUSD(min * price)}</>}</p>}
             </div>
           </div>
         )

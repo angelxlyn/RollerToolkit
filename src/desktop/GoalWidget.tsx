@@ -42,8 +42,10 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const [visible, setVisible] = useGoalVisible()   // switched on in the Earnings Calculator
   const [open, setOpen] = useState(false)
   const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
-  // pinned on the desktop: the phone's stacked card, 6 × 4 fine (half) cells, snapped to the grid
-  const CARD_PX = cardPx(half, 6, 4)
+  // pinned on the desktop: the wide bar (a header, the controls on one row, the progress below), about 470 × 136 px; on a narrow screen
+  // the phone's stacked card instead, about 360 × 200 px. Either way in whole fine (half) cells, snapped to the grid
+  const wideCard = window.innerWidth >= 760
+  const CARD_PX = wideCard ? cardPx(half, 470, 136) : cardPx(half, 360, 200)
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -190,11 +192,24 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const barCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/90 backdrop-blur-md px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text space-y-2'
   const barInner = (
       <>
+        {/* pinned: a header like the other cards (icon and name, pin and hide on the right) */}
+        {state.pinned && (
+          <div className="flex items-center gap-2">
+            {goalIcon ? <img src={goalIcon} alt="" className="h-4 w-4 object-contain" /> : <Target className="h-4 w-4 text-fuchsia-300" />}
+            <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Goal</p>
+            <span className="ml-auto flex items-center gap-0.5">
+              {pinButton}
+              <button type="button" data-no-drag onClick={() => { setOpen(false); setVisible(false) }} title="Remove from the desktop (show it again from the Earnings Calculator)" className="p-0.5 rounded text-slate-400 hover:text-white">
+                <EyeOff className="h-3.5 w-3.5" />
+              </button>
+            </span>
+          </div>
+        )}
         <div className="flex items-start gap-2.5">
           {/* each column: 16px label · 36px control · 16px estimate, so the controls line up */}
-          <div className="pt-4 shrink-0">
+          {!state.pinned && <div className="pt-4 shrink-0">
             {goalIcon ? <img src={goalIcon} alt="" className="h-9 w-9 object-contain" /> : <span className="h-9 w-9 flex items-center justify-center"><Target className="h-6 w-6 text-fuchsia-300" /></span>}
-          </div>
+          </div>}
           <div data-no-drag className="w-[200px] shrink-0 pt-4">{coinPicker}</div>
           <label data-no-drag className="flex-1 min-w-0">
             <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
@@ -206,17 +221,15 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
             {balanceInput}
             <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{balanceHint}</span>
           </label>
-          <div className="pt-4 h-[52px] flex items-center gap-0.5">
+          {!state.pinned && <div className="pt-4 h-[52px] flex items-center gap-0.5">
             {pinButton}
             <button type="button" data-no-drag onClick={() => { setOpen(false); setVisible(false) }} title="Remove from the desktop (show it again from the Earnings Calculator)" className="p-0.5 rounded text-slate-400 hover:text-white">
               <EyeOff className="h-3.5 w-3.5" />
             </button>
-            {!state.pinned && (
-              <button type="button" data-no-drag onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+            <button type="button" data-no-drag onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>}
         </div>
         {goalCoins > 0 ? (
           <div>
@@ -291,7 +304,9 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
     return (
       <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ position: 'absolute', left: card.pos.x, top: card.pos.y, ...CARD_PX }}
         className={`z-10 touch-none cursor-grab active:cursor-grabbing ${flash ? 'rounded-2xl ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
-        {stacked('cursor-auto')}
+        {wideCard
+          ? <div className={`${barCls} relative flex h-full flex-col justify-center overflow-hidden`}>{barInner}</div>
+          : stacked('cursor-auto')}
       </div>
     )
   }

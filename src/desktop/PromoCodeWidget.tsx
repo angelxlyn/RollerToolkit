@@ -25,8 +25,8 @@ const write = (key: string, value: unknown) => { try { localStorage.setItem(key,
 /** `inline`: a plain card in the page (the phone home screen), not a widget on the desktop */
 export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
-  // pinned on the desktop: 5 × 2 fine (half) cells, snapped to the grid like the phone home screen
-  const PANEL_PX = cardPx(half, 5, 2)
+  // pinned on the desktop: about 330 × 76 px (as wide as Bonus Quest), in whole fine (half) cells, snapped to the grid
+  const PANEL_PX = cardPx(half, 330 - half.w, 76)   // one fine cell narrower than ~330 (as wide as Bonus Quest)
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -97,7 +97,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
     <>
       <div className="flex items-center gap-2 mb-2">
         <img src={promoIcon} alt="" className="h-4 w-4 object-contain" />
-        <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Promo code</p>
+        <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Promocode</p>
         <button
           type="button" ref={historyBtnRef} data-no-drag data-promo-history onClick={() => setShowHistory(h => !h)} disabled={history.length === 0}
           title={history.length ? 'Recent codes' : 'No recent codes yet'} aria-pressed={showHistory}
@@ -174,7 +174,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   if (pinned) {
     return (
       <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, ...PANEL_PX }}
-        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing !py-2.5 ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+        className={`absolute z-10 flex flex-col justify-center touch-none cursor-grab active:cursor-grabbing !py-2.5 ${panelCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {panelBody}
       </div>
     )
@@ -184,7 +184,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
     <>
       <button
         type="button" data-desktop-widget
-        title="Promo code (drag to move)" aria-label="Enter a RollerCoin promo code"
+        title="Promocode (drag to move)" aria-label="Enter a RollerCoin promo code"
         ref={measureIcon}
         {...handlers}
         onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(o => !o) } }}
@@ -194,7 +194,7 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
         <img src={promoIcon} alt="" draggable={false} style={{ width: ICON, height: ICON }} className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.5)]" />
         {/* label, same style as the desktop icons */}
         <span style={{ fontSize: LABEL }} className="leading-tight font-semibold text-white text-center [text-shadow:0_1px_2px_rgba(0,0,0,0.9),0_0_6px_rgba(0,0,0,0.6)]">
-          Promo Code
+          Promocode
         </span>
       </button>
 

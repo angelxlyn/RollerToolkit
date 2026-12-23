@@ -59,14 +59,17 @@ function useWindowSize() {
 }
 /** the side of a desktop grid cell: square (at least as big as the icon size's cell), stretched a little so a whole
  *  number of cells fills the screen's width exactly; what's left at the bottom (less than a cell) stays empty */
+/** the smallest square each icon size needs (the icon and a label line or two) */
+const SQUARE: Record<IconSize, number> = { small: 84, medium: 100, large: 108 }
 export function deskCellSide(size: IconSize, winW = window.innerWidth) {
-  const s = ICON_SIZES[size] ?? ICON_SIZES.medium
-  const base = Math.max(s.cellW, s.cellH)
+  const base = SQUARE[size] ?? SQUARE.medium
   const availW = Math.max(base, winW - DESK_EDGE * 2)
   return availW / Math.max(1, Math.floor(availW / base))
 }
 /** how many rows of cells fit above the taskbar */
 export const deskRows = (side: number, winH = window.innerHeight) => Math.max(1, Math.floor((winH - BAR_H - DESK_EDGE * 2) / side))
+/** how many rows of fine (half) cells fit above the taskbar (one more than twice the rows when half a cell is left) */
+export const deskHalfRows = (side: number, winH = window.innerHeight) => Math.max(2, Math.floor((winH - BAR_H - DESK_EDGE * 2) / (side / 2)))
 /** the current desktop icon size, and the grid's square cells (`cellW` = `cellH`); `half` is the fine cell widget
  *  cards snap to and are sized in, like the phone home screen */
 export function useIconSize() {
@@ -74,11 +77,17 @@ export function useIconSize() {
   const s = ICON_SIZES[size] ?? ICON_SIZES.medium
   const win = useWindowSize()
   const side = deskCellSide(size, win.w)
-  return { ...s, cellW: side, cellH: side, half: { w: side / 2, h: side / 2 }, rows: deskRows(side, win.h), btnW: side - 8, btnH: s.cellH - 20 }
+  return { ...s, cellW: side, cellH: side, half: { w: side / 2, h: side / 2 }, rows: deskRows(side, win.h), halfRows: deskHalfRows(side, win.h), btnW: side - 8, btnH: s.cellH - 20 }
 }
-/** a widget card's size on the desktop, in fine (half) cells: a little smaller than its cells, so a gap shows */
+/** a widget card's size on the desktop: about the size asked (in px), rounded to whole fine (half) cells (the width to
+ *  the nearest, the height up, so the content always fits), a little smaller than its cells so a gap shows. So a card
+ *  is about the same size whatever the icon size, and still sits exactly on the grid */
 export const CARD_INSET = 4
-export const cardPx = (half: { w: number; h: number }, w: number, h: number) => ({ width: w * half.w - CARD_INSET * 2, height: h * half.h - CARD_INSET * 2 })
+export const cardPx = (half: { w: number; h: number }, wantW: number, wantH: number) => {
+  const w = Math.max(2, Math.round((wantW + CARD_INSET * 2) / half.w))
+  const h = Math.max(1, Math.ceil((wantH + CARD_INSET * 2) / half.h))
+  return { width: w * half.w - CARD_INSET * 2, height: h * half.h - CARD_INSET * 2 }
+}
 export function useShowIcons() { return usePref<boolean>(PREF_SHOW_ICONS, true)[0] }
 
 /** how many seconds each app has been used: its window in front, not minimized, with the tab showing

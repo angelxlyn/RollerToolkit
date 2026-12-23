@@ -30,7 +30,7 @@ const MAX_PAGES = 6
 const SHOW_GRID = true
 const WIDGET_IDS = ['bonus_quest', 'promocode', 'goal'] as const
 type WidgetId = typeof WIDGET_IDS[number]
-const WIDGET_NAME: Record<WidgetId, string> = { bonus_quest: 'Bonus Quest', promocode: 'Promo Code', goal: 'Goal' }
+const WIDGET_NAME: Record<WidgetId, string> = { bonus_quest: 'Bonus Quest', promocode: 'Promocode', goal: 'Goal' }
 const WIDGET_EL: Record<WidgetId, () => JSX.Element> = {
   bonus_quest: () => <BonusQuestWidget inline />,
   promocode: () => <PromoCodeWidget inline />,

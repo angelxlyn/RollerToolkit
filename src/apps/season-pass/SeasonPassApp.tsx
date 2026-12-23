@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Ticket, Clock, Gift, Package } from 'lucide-react'
+import { Ticket, Clock, Gift, Package, RotateCcw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
 import { serverNow } from '../../lib/serverTime'
@@ -58,10 +58,15 @@ interface SavedSeasonRow {
   updated_at: string
 }
 
-type Plan = { dailyDay?: string }
+/** `daily`: the streak day the player picked, and the day (UTC day number) they picked it, when it differs from the
+ *  automatic one (e.g. they missed a login); `dailyDay` is the old manual pick, no longer used */
+type Plan = { dailyDay?: string; daily?: { day: number; at: number } }
 const LS_PLAN = 'rollertoolkit_season_pass_plan'
 const EMPTY_PLAN: Plan = {}
 const DAILY_BONUS_XP = [8, 12, 16, 20, 24, 28, 32]
+const DAY_MS = 86_400_000
+/** the UTC day a moment falls on (RollerCoin's daily reset is at 00:00 UTC) */
+const utcDay = (ms: number) => Math.floor(ms / DAY_MS)
 
 const REWARD_ICONS = Object.fromEntries(
   Object.entries(import.meta.glob('../../assets/rewards/*.{png,webp,svg,gif}', { eager: true, import: 'default' }) as Record<string, string>)
@@ -265,12 +270,25 @@ export default function SeasonPassApp() {
 
   const planKey = season?.id ?? 'default'
   const plan = { ...EMPTY_PLAN, ...(plans[planKey] ?? {}) }
-  const setPlanField = (k: keyof Plan, v: string) =>
+  const setPlanField = <K extends keyof Plan>(k: K, v: Plan[K]) =>
     setPlans(prev => {
       const next = { ...prev, [planKey]: { ...EMPTY_PLAN, ...(prev[planKey] ?? {}), [k]: v } }
       writeJson(LS_PLAN, next)
       return next
     })
+
+  // the daily bonus streak: today's day moves on by itself at each reset (00:00 UTC), counted from the season's start
+  // (day 1 on its first day, then round the 7 days again); a day the player picks (they missed a login) is where it
+  // counts on from instead, until they pick it again to go back to automatic
+  const today = utcDay(now)
+  const seasonStartDay = season?.start_date ? utcDay(new Date(season.start_date).getTime()) : null
+  const autoDay = seasonStartDay != null && today >= seasonStartDay ? ((today - seasonStartDay) % 7) + 1 : 0
+  const pickedDay = plan.daily ? ((((plan.daily.day - 1 + today - plan.daily.at) % 7) + 7) % 7) + 1 : 0
+  // a pick that comes out the same as automatic counts as none (so no "back to automatic" icon)
+  const dailyPick = plan.daily && pickedDay !== autoDay ? plan.daily : undefined
+  const streakDay = dailyPick ? pickedDay : autoDay
+  // tapping today's automatic day goes back to automatic; any other day is where it counts on from
+  const pickDay = (day: number) => setPlanField('daily', day === autoDay ? undefined : { day, at: today })
 
   const endMs = season?.end_date ? new Date(season.end_date).getTime() : null
   const msLeft = endMs != null ? Math.max(0, endMs - now) : null
@@ -341,16 +359,23 @@ export default function SeasonPassApp() {
       )}
 
       {/* Daily Bonus XP */}
-      <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-4 space-y-3">
+      <div className="relative rounded-xl border border-slate-800 bg-tint-1d1730 p-4 space-y-3">
         <div className="text-center space-y-0.5">
           <h3 className="font-display text-base font-bold text-cyan-400">Daily Bonus</h3>
         </div>
+        {/* a day picked by hand: back to counting from the season's start */}
+        {dailyPick && (
+          <button type="button" onClick={() => setPlanField('daily', undefined)} title="Back to automatic (counted from the season's start)"
+            aria-label="Back to automatic" className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-cyan-300">
+            <RotateCcw className="h-4 w-4" />
+          </button>
+        )}
         {/* the 7 days keep a minimum width and scroll sideways in a narrow window */}
         <div className="overflow-x-auto pb-1">
         <div className="grid min-w-[560px] grid-cols-7 gap-2">
           {DAILY_BONUS_XP.map((xp, idx) => {
             const day = idx + 1
-            const activeDay = Math.floor(num(plan.dailyDay ?? ''))
+            const activeDay = streakDay
             const isCurrent = activeDay === day
             const isPast = activeDay > 0 && day < activeDay
             const isDimmed = activeDay > 0 && day > activeDay
@@ -358,8 +383,8 @@ export default function SeasonPassApp() {
               <button
                 key={day}
                 type="button"
-                onClick={() => setPlanField('dailyDay', isCurrent ? '' : String(day))}
-                title={`Day ${day}: +${xp} XP (click to mark current streak day)`}
+                onClick={() => pickDay(day)}
+                title={`Day ${day}: +${xp} XP${isCurrent ? '' : ' (click if today is this day for you)'}`}
                 className={`flex flex-col items-center gap-1.5 text-center transition ${isDimmed ? 'opacity-45 hover:opacity-80' : ''}`}
               >
                 <span className={`text-xs font-semibold ${isDimmed ? 'text-slate-400' : 'text-white'}`}>Day {day}</span>

@@ -43,8 +43,8 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const [now, setNow] = useState(serverNow())
   const [open, setOpen] = useState(false)
   const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL, half } = useIconSize()
-  // pinned on the desktop: 5 × 2 fine (half) cells, snapped to the grid like the phone home screen
-  const CARD_PX = cardPx(half, 5, 2)
+  // pinned on the desktop: about 330 × 76 px, in whole fine (half) cells, snapped to the grid
+  const CARD_PX = cardPx(half, 330 - half.w, 76)   // one fine cell narrower than ~330
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
@@ -60,6 +60,8 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const cardRef = useRef<HTMLDivElement | null>(null)
   /** a card with a fixed size (the phone home screen, or pinned on the desktop): a little tighter */
   const fit = inline || pinned
+  /** pinned on the desktop with small icons the card is shorter: tighter still (the reset time on one line) */
+  const tight = !inline && pinned && CARD_PX.height < 88
 
   // icon top right; the pinned card where the old fixed card was
   const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o), { id: 'bonus_quest:icon', active: !inline && !pinned })
@@ -104,7 +106,7 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   const live = quest && ends > now ? quest : null
 
   const header = (
-    <div className={`flex items-center gap-2 ${fit ? 'mb-1' : 'mb-1.5'}`}>
+    <div className={`flex items-center gap-2 ${tight ? 'mb-0.5' : fit ? 'mb-1' : 'mb-1.5'}`}>
       {questIcon ? <img src={questIcon} alt="" className="h-4 w-4 object-contain" /> : <Sparkles className="h-4 w-4 text-fuchsia-300" />}
       <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Bonus Quest</p>
       {!inline && <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'}
@@ -120,8 +122,8 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   )
   const body = live ? (
     <>
-      <p className={`text-sm font-semibold text-white leading-snug ${fit ? 'truncate' : ''}`} title={questTitle(live.bonus)}>{questTitle(live.bonus)}</p>
-      <div className={`flex items-center gap-2 ${fit ? 'mt-1.5' : 'mt-2 flex-wrap'}`}>
+      <p className={`text-sm font-semibold text-white ${fit ? 'truncate' : ''} ${tight ? 'leading-tight' : 'leading-snug'}`} title={questTitle(live.bonus)}>{questTitle(live.bonus)}</p>
+      <div className={`flex items-center gap-2 ${tight ? 'mt-1' : fit ? 'mt-1.5' : 'mt-2 flex-wrap'}`}>
         {live.bonus.rewards.map((r, i) => {
           const src = rewardIcon(r)
           return src ? (
@@ -130,7 +132,8 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
             </span>
           ) : <span key={i} className="text-sm px-2 py-1 rounded-lg bg-white/10 text-slate-100">{rewardText(r)}</span>
         })}
-        <span className="ml-auto flex flex-col items-end text-[11px] leading-tight text-slate-400 whitespace-nowrap" title="Until the daily reset"><span>Resets in</span><span className="text-slate-200 font-semibold">{left(ends - now)}</span></span>
+        {/* the short card (small icons): on one line, so this row is no taller than the rewards */}
+        <span className={`ml-auto flex items-end text-[11px] leading-tight text-slate-400 whitespace-nowrap ${tight ? 'gap-1' : 'flex-col'}`} title="Until the daily reset"><span>Resets in</span><span className="text-slate-200 font-semibold">{left(ends - now)}</span></span>
       </div>
     </>
   ) : <p className="text-sm text-slate-400">Today's bonus quest isn't posted yet. Check back later.</p>
@@ -143,7 +146,7 @@ export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) 
   if (pinned) {
     return (
       <div ref={cardElRef} data-desktop-widget {...card.handlers} style={{ left: card.pos.x, top: card.pos.y, ...CARD_PX }}
-        className={`absolute z-10 touch-none cursor-grab active:cursor-grabbing overflow-hidden !py-2.5 ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
+        className={`absolute z-10 flex flex-col justify-center touch-none cursor-grab active:cursor-grabbing overflow-hidden ${tight ? '!py-2' : '!py-2.5'} ${cardCls} ${flash ? 'ring-2 ring-fuchsia-300 animate-pulse' : ''}`}>
         {header}
         <div data-no-drag className="cursor-auto">{body}</div>
       </div>

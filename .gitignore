@@ -44,3 +44,5 @@ Thumbs.db
 service-account*.json
 
 .vercel
+
+_to_delete/

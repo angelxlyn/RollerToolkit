@@ -89,15 +89,15 @@ const SHOW_DESK_GRID = true
 /** the cells icons and widgets snap to, drawn while something is being dragged */
 function DeskGridGuide() {
   const [on, setOn] = useState(false)
-  const { cellW, rows } = useIconSize()
+  const { cellW, halfRows } = useIconSize()
   useEffect(() => onDeskDragging(setOn), [])
   if (!SHOW_DESK_GRID || !on) return null
   // the fine (half) cells widget cards snap to, at exactly the spots things snap to; icons take 2 × 2 of them
   const half = cellW / 2
   const cols = Math.round((window.innerWidth - DESK_PAD * 2) / cellW) * 2
   return (
-    <div aria-hidden className="pointer-events-none absolute z-[5] grid" style={{ left: DESK_PAD, top: DESK_PAD, gridTemplateColumns: `repeat(${cols}, ${half}px)`, gridTemplateRows: `repeat(${rows * 2}, ${half}px)` }}>
-      {Array.from({ length: cols * rows * 2 }, (_, k) => (
+    <div aria-hidden className="pointer-events-none absolute z-[5] grid" style={{ left: DESK_PAD, top: DESK_PAD, gridTemplateColumns: `repeat(${cols}, ${half}px)`, gridTemplateRows: `repeat(${halfRows}, ${half}px)` }}>
+      {Array.from({ length: cols * halfRows }, (_, k) => (
         <div key={k} className="shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" />
       ))}
     </div>

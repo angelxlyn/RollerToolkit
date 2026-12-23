@@ -1430,6 +1430,8 @@ function patchToggles(ids: string[], patch: Partial<Toggle>): Record<string, Par
 /** how many hamsters can be compared side by side */
 /** the narrowest a Compare column gets; past that the table scrolls sideways */
 const COMPARE_COL_MIN = 170
+/** the widest a Compare column gets: with only 2 or 3 hamsters they don't stretch across a wide window */
+const COMPARE_COL_MAX = 300
 const COMPARE_MAX = 4
 
 /**
@@ -1743,8 +1745,9 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   // every part uses the same exact column width (the window's share, never under the minimum), so the
   // hamsters and each section stay lined up while they scroll
   const n = Math.max(1, selected.length)
-  const colW = Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n))
-  const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, 1fr)`})` }
+  const colW = Math.min(COMPARE_COL_MAX, Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n)))
+  // (centred when the columns don't fill the width)
+  const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, ${COMPARE_COL_MAX}px)`})`, justifyContent: 'center' }
 
   return (
     <div ref={box}>

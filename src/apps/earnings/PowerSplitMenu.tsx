@@ -120,7 +120,7 @@ function CoinRows({ rows, options, onChange }: {
             <input
               type="number" min={0} max={100} step="any" value={r.pct || ''} placeholder="0"
               onChange={e => update(r.id, { pct: clean(parseFloat(e.target.value)) })}
-              className="w-14 bg-tint-0f0b17 border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500"
+              className="w-[4.5rem] bg-tint-0f0b17 border border-slate-700 rounded-lg text-sm text-white px-2 py-1.5 text-right focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
             <span className="text-xs text-slate-400">%</span>
           </div>
@@ -158,7 +158,8 @@ export function PowerSplitMenu({ options, split, onChange }: {
   onChange: (next: PowerSplitState) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [alignLeft, setAlignLeft] = useState(false)
+  // where the panel opens, from the button's left edge, and how wide (kept inside the results card)
+  const [place, setPlace] = useState<{ left: number; width: number }>({ left: 0, width: 320 })
   const ref = useRef<HTMLDivElement>(null)
   const [fromList, setFromList] = useState<Row[]>(() => toRows(split.from))
   const [toList, setToList] = useState<Row[]>(() => toRows(split.to))
@@ -190,9 +191,14 @@ export function PowerSplitMenu({ options, split, onChange }: {
       <button
         type="button" aria-expanded={open}
         onClick={e => {
-          // open toward the side with room
-          const box = e.currentTarget.closest('[data-split-bounds]') ?? document.body
-          setAlignLeft(e.currentTarget.getBoundingClientRect().right - box.getBoundingClientRect().left < 330)
+          // under the button, its right edge lined up with the button's, but kept inside the results card (narrower
+          // than usual when the card is narrow)
+          const box = (e.currentTarget.closest('[data-split-bounds]') ?? document.body).getBoundingClientRect()
+          const wrap = ref.current!.getBoundingClientRect()
+          const btn = e.currentTarget.getBoundingClientRect()
+          const width = Math.min(320, Math.max(220, box.width - 16))
+          const x = Math.max(box.left + 8, Math.min(btn.right - width, box.right - 8 - width))
+          setPlace({ left: x - wrap.left, width })
           setOpen(o => !o)
         }}
         className={`relative p-1.5 transition-colors ${active ? 'text-indigo-300 hover:text-indigo-200' : 'text-slate-400 hover:text-white'}`}
@@ -203,7 +209,7 @@ export function PowerSplitMenu({ options, split, onChange }: {
       </button>
 
       {open && (
-        <div className={`absolute ${alignLeft ? 'left-0' : 'right-0'} top-full mt-2 z-40 w-[320px] rounded-xl border border-slate-700 bg-tint-1a1328 p-3 shadow-2xl`}>
+        <div style={{ left: place.left, width: place.width }} className="absolute top-full mt-2 z-40 rounded-xl border border-slate-700 bg-tint-1a1328 p-3 shadow-2xl">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-semibold text-white">Simulate a power split</span>
             {active && (
