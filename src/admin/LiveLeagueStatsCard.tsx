@@ -29,8 +29,9 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('league_live_stats').select('league, captured_at')
-    setSaved(Object.fromEntries((data ?? []).map((r: { league: string; captured_at: string }) => [r.league, r.captured_at])))
+    // only your uploads (the site also keeps the last daily average here, for when RollerCoin is down)
+    const { data } = await supabase.from('league_live_stats').select('*')
+    setSaved(Object.fromEntries((data ?? []).filter((r: { basis?: string }) => !r.basis || r.basis === 'live').map((r: { league: string; captured_at: string }) => [r.league, r.captured_at])))
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -58,7 +59,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
     setMessage(null)
     try {
       const now = new Date().toISOString()
-      const rows = Object.entries(p.leagues).map(([league, currencies]) => ({ league, currencies, captured_at: p.capturedAt, updated_at: now }))
+      const rows = Object.entries(p.leagues).map(([league, currencies]) => ({ league, currencies, captured_at: p.capturedAt, updated_at: now, basis: 'live' }))
       await adminMutate('upsert', 'league_live_stats', rows, { onConflict: 'league' })
       await adminMutate('insert', 'change_history', {
         table_name: 'league_live_stats', action: 'update', record_id: 'all_leagues', record_name: `${count} leagues`,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RotateCcw } from 'lucide-react'
 import { CURRENCY_CONFIG } from '../../constants'
 import { fetchRcLeague, type RcLeagueStats } from '../../lib/rcLeague'
@@ -28,13 +28,20 @@ const inUnit = (gh: number): { value: string; unit: string } => {
   return { value: String(Math.round((gh / mult) * 1000) / 1000), unit }
 }
 
-/** a league's stats: the copy kept in this browser while it's fresh, else from RollerCoin */
+/** a league's stats: the copy kept in this browser while it's fresh, else from RollerCoin; when RollerCoin can't be
+ *  reached (maintenance), the last copy kept, however old */
 async function leagueStats(league: string): Promise<RcLeagueStats> {
+  let kept: RcLeagueStats | null = null
   try {
-    const v = JSON.parse(localStorage.getItem(LS_LEAGUE + league) || 'null') as RcLeagueStats | null
-    if (v?.currencies && Date.now() - new Date(v.fetchedAt).getTime() < FRESH_MS) return v
+    kept = JSON.parse(localStorage.getItem(LS_LEAGUE + league) || 'null') as RcLeagueStats | null
+    if (kept?.currencies && Date.now() - new Date(kept.fetchedAt).getTime() < FRESH_MS) return kept
   } catch { /* fetch it */ }
-  return fetchRcLeague(league)
+  try {
+    return await fetchRcLeague(league)
+  } catch (e) {
+    if (kept?.currencies) return { ...kept, cached: true }
+    throw e
+  }
 }
 
 interface Earn { coin: CurrencyKey; perDay: number; usd: number }
@@ -53,6 +60,15 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
   minWithdrawals: Partial<Record<CurrencyKey, number | null>>
   onPick?: (league: string) => void
 }) {
+  // the box's width (a callback ref: the box can appear after the leagues load)
+  const [boxW, setBoxW] = useState(0)
+  const boxObs = useRef<ResizeObserver | null>(null)
+  const boxRef = useCallback((el: HTMLDivElement | null) => {
+    boxObs.current?.disconnect()
+    if (!el) return
+    boxObs.current = new ResizeObserver(() => setBoxW(el.clientWidth))
+    boxObs.current.observe(el); setBoxW(el.clientWidth)
+  }, [])
   const ordered = useMemo(() => [...leagues].sort((a, b) => a.sort_order - b.sort_order), [leagues])
   const from = ordered.findIndex(l => l.name.toUpperCase() === current.toUpperCase())
   const shown = from < 0 ? [] : ordered.slice(from)
@@ -144,9 +160,36 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
     </div>
   ) : <span className="block text-right text-slate-600">—</span>
 
+  // the coins: the ones you mine first; on a narrow box one row that scrolls sideways (with a fade at its edge)
+  const coinOrder = [...COINS].sort((a, b) => (mining.includes(b) ? 1 : 0) - (mining.includes(a) ? 1 : 0))
+  const coinBtn = (c: CurrencyKey) => (
+    <button key={c} type="button" onClick={() => toggleMining(c)} aria-pressed={mining.includes(c)}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${mining.includes(c) ? 'border-purple-400/60 bg-purple-500/25 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+      <img src={RC.currencyIcon(c)} alt="" className="h-3.5 w-3.5" onError={ev => { ev.currentTarget.style.display = 'none' }} />{CURRENCY_CONFIG[c].symbol}
+    </button>
+  )
+
   return (
-    <div className="space-y-3 p-3">
+    <div ref={boxRef} className="space-y-3 p-3">
       {/* the coins they mine now, and how long the earnings are for */}
+      {boxW > 0 && boxW < 560 ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 text-xs font-semibold text-slate-400">Mining now</span>
+            <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_85%,transparent)]">
+              {coinOrder.map(coinBtn)}
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
+              {PERIODS.map(([p, label]) => (
+                <button key={p} type="button" onClick={() => setPeriod(p)} aria-pressed={period === p}
+                  className={`px-3 py-1.5 ${period === p ? 'bg-purple-500 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>{label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="order-last ml-auto flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           {PERIODS.map(([p, label]) => (
@@ -161,8 +204,8 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
             <img src={RC.currencyIcon(c)} alt="" className="h-3.5 w-3.5" onError={ev => { ev.currentTarget.style.display = 'none' }} />{CURRENCY_CONFIG[c].symbol}
           </button>
         ))}
-        <span className="text-[11px] text-slate-500">(up to {MAX_MINING})</span>
       </div>
+      )}
 
       <div className="overflow-x-auto">
         {/* as wide as it needs (not stretched across a wide window), so each row reads in one glance */}

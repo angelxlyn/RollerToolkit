@@ -164,7 +164,7 @@ function MinerSprite({ m, cx, foot, urls, isNew, editing, onClick }: {
         <span className="absolute inset-0 grid place-items-center rounded-sm bg-slate-700/80 text-[5px] leading-none text-slate-100">{m.name}</span>
       )}
       {/* rarity on the miner's top-left corner, like the game's level badge */}
-      {rarity && <span className="pointer-events-none absolute z-10" style={{ left: -3, top: -4 }}><RarityIcon rarity={rarity} size={8} /></span>}
+      {rarity && <span className="pointer-events-none absolute z-10" style={{ left: -3, top: -9 }}><RarityIcon rarity={rarity} size={8} /></span>}
     </button>
   )
 }

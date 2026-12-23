@@ -28,6 +28,7 @@ import {
   User,
   SlidersHorizontal,
   Target,
+  CircleDollarSign,
 } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -279,16 +280,17 @@ function formatTs(ts: number) {
 /** `compact`: only the signal icon (the source's name on hover), for very narrow windows */
 function SourceBadge({ source, isStale, compact = false }: { source: string; isStale: boolean; compact?: boolean }) {
   const colors: Record<string, string> = {
-    binance: 'text-yellow-400 border-yellow-700/50 bg-yellow-900/20',
-    coingecko: 'text-green-400 border-green-700/50 bg-green-900/20',
-    coincap: 'text-blue-400 border-blue-700/50 bg-blue-900/20',
+    binance: 'text-yellow-300/80 border-yellow-600/25 bg-yellow-500/5',
+    coingecko: 'text-green-300/80 border-green-600/25 bg-green-500/5',
     cached: 'text-slate-400 border-slate-600 bg-slate-800',
     fallback: 'text-red-400 border-red-700/50 bg-red-900/20',
   }
   return (
-    <div title={`Prices: ${isStale ? 'stale' : source}`} className={`flex items-center gap-1.5 rounded-full border text-xs font-medium ${compact ? 'p-1' : 'px-2.5 py-1'} ${colors[source] ?? colors.fallback}`}>
-      {isStale ? <WifiOff className="h-3 w-3" /> : <Wifi className="h-3 w-3" />}
-      {!compact && (isStale ? 'Stale' : source.charAt(0).toUpperCase() + source.slice(1))}
+    // where the coin prices come from (a coin in the source's colour); a clock when they may be out of date
+    <div title={isStale ? 'Prices may be out of date' : source === 'fallback' ? 'Prices: built-in fallback values' : `Prices from ${source === 'coingecko' ? 'CoinGecko' : source.charAt(0).toUpperCase() + source.slice(1)}`}
+      className={`flex items-center gap-1.5 text-xs font-medium ${compact ? 'p-1' : 'px-1 py-1'} ${(isStale ? colors.cached : colors[source] ?? colors.fallback).split(' ')[0]}`}>
+      {isStale ? <Clock className="h-3 w-3" /> : <CircleDollarSign className="h-3 w-3" />}
+      {!compact && (isStale ? 'Stale' : source === 'coingecko' ? 'CoinGecko' : source.charAt(0).toUpperCase() + source.slice(1))}
     </div>
   )
 }
@@ -1001,7 +1003,7 @@ export default function EarningsCalculator() {
           <div className={`grid gap-4 px-4 pb-4 pt-2 ${narrow ? 'grid-cols-1' : 'grid-cols-2'}`}>
             <div>
               <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Username</label>
-              <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Manual to choose the league and type your power." />
+              <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Power to choose the league and type your power." />
             </div>
             {networkPower}
           </div>
@@ -1423,14 +1425,9 @@ export default function EarningsCalculator() {
                   referrerPolicy="no-referrer"
                 />
               ) : null}
-              <h3 className="font-display font-semibold text-white">{selectedLeague}</h3>
+              {/* the league's name, except when narrow (so the header stays one row); the screenshot always has it */}
+              {!narrow && <h3 className="font-display font-semibold text-white">{selectedLeague}</h3>}
               <span className="text-sm font-mono text-purple-300">{powerText}</span>
-              {splitRows.length > 0 && (
-                <span className={`text-xs ${splitPct > 100.05 ? 'text-red-400' : 'text-slate-400'}`} title="Earnings with your power moved to the target coins">
-                  · split {splitPct.toFixed(1).replace(/\.0$/, '')}% → <b className="text-green-400">{formatUSD(splitUsd)}/day</b>
-                  <button type="button" onClick={() => setSplit(EMPTY_SPLIT)} className="ml-2 text-slate-500 hover:text-red-400 underline-offset-2 hover:underline">clear</button>
-                </span>
-              )}
             </div>
 
             {/* Header Toolbar containing: Binance/API indicator, Sort by USD toggle, Refresh button, settings icon button */}

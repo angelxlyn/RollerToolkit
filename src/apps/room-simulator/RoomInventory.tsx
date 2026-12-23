@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useElementWidth } from '../../hooks/useElementWidth'
 import { Search, Filter, ArrowUpDown, Check, X, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
 import { RarityIcon } from '../../components/RarityIcon'
 import { addedTime } from '../../lib/addedOrder'
@@ -112,6 +113,36 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const saved = useRef<Record<'racks' | 'miners', Filters>>({ racks: emptyFilters(), miners: emptyFilters() })
   const [query, setQuery] = useState('')
   const [showFilters, setShowFilters] = useState(false)
+  const filterPanelRef = useRef<HTMLDivElement>(null)
+  const filterBtnRef = useRef<HTMLButtonElement>(null)
+  // the overlay sits right under the filter button, across the toolbar's whole width
+  const [filterAt, setFilterAt] = useState<{ top: number; left: number; width: number } | null>(null)
+  useEffect(() => {
+    if (!showFilters) return
+    const place = () => {
+      const b = filterBtnRef.current, bar = b?.offsetParent as HTMLElement | null
+      if (!b || !bar) return
+      // right under the button, as wide as the toolbar (the categories wrap whole, never split)
+      setFilterAt({ top: b.offsetTop + b.offsetHeight + 8, left: 0, width: bar.clientWidth })
+    }
+    place()
+    // the toolbar can re-wrap (searching, resizing): follow the button
+    const ro = new ResizeObserver(place)
+    const bar = filterBtnRef.current?.offsetParent
+    if (bar) ro.observe(bar)
+    return () => ro.disconnect()
+  }, [showFilters])
+  useEffect(() => {
+    if (!showFilters) return
+    const down = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (filterPanelRef.current?.contains(t) || filterBtnRef.current?.contains(t)) return
+      setShowFilters(false)
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowFilters(false) }
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key) }
+  }, [showFilters])
   const [cells, setCells] = useState<Set<number>>(new Set())
   const [rars, setRars] = useState<Set<number>>(new Set())   // rarity levels (0 = common)
   const [powerMin, setPowerMin] = useState(''), [powerMax, setPowerMax] = useState('')
@@ -134,6 +165,22 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const [page, setPage] = useState(0)
   // how many cards fit in one row
   const rowRef = useRef<HTMLDivElement>(null)
+  // the toolbar: one line from about 440 px, its parts shrinking to share what there is (the search first, then
+  // the sort, then the switches get tighter); narrower than that it wraps
+  const [barRef, barW] = useElementWidth<HTMLDivElement>()
+  // while searching (typing, or with a search typed) in a tight bar, the switches drop to the next line so the
+  // search box gets the room it needs
+  const [searchFocus, setSearchFocus] = useState(false)
+  const searching = searchFocus || query !== ''
+  // Not searching: always one line (from about 400 px), the parts shrinking to fit (the search can get as small as
+  // its icon). Searching (typing, or a search typed): one line only if the search keeps at least 115 px (the
+  // sort shrinks first); otherwise the search gets the first line's room and the switches go to the next line.
+  const oneLine = barW >= 400 && !(searching && barW < 545)
+  const tight = oneLine && barW < 600
+  const tighter = oneLine && barW < 520
+  const wrappedSearch = !oneLine && searching && barW >= 400   // small screens keep their usual two lines
+  // small screens: the search and the sort on the first line, the filter with the switches on the second
+  const small = !oneLine && !wrappedSearch
   const [perPage, setPerPage] = useState(6)
   useEffect(() => {
     const el = rowRef.current
@@ -196,45 +243,43 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
     <div className="space-y-3 rounded-2xl border border-slate-800 bg-tint-14111f p-3">
       {/* toolbar: search, filters, sort · Racks / Miners · My items / All items. In a narrow window the two
           choices drop to their own line together (side by side), instead of scattering */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[110px] flex-1 basis-[110px] max-w-[16rem]">
+      <div ref={barRef} className={cn('relative flex items-center', oneLine ? 'flex-nowrap' : 'flex-wrap', tight ? 'gap-1.5' : 'gap-2')}>
+        <div className={cn('relative flex-1', wrappedSearch ? 'min-w-[160px]' : 'max-w-[16rem]', oneLine ? (searching ? 'min-w-[115px]' : tighter ? 'min-w-[52px]' : 'min-w-[64px]') : !wrappedSearch && 'min-w-[110px] basis-[110px]')}>
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} placeholder={`Search ${tab}…`}
-            className="h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 pl-10 pr-9 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none" />
+          <input value={query} onChange={e => { setQuery(e.target.value); setPage(0) }} onFocus={() => setSearchFocus(true)} onBlur={() => setSearchFocus(false)} placeholder={tight ? 'Search' : `Search ${tab}…`}
+            className={cn('h-10 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 text-sm text-white placeholder:text-slate-500 focus:border-purple-500 focus:outline-none', tighter ? 'pl-9' : 'pl-10', query ? 'pr-9' : tighter ? 'pr-1.5' : 'pr-3')} />
           {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white" aria-label="Clear search"><X className="h-4 w-4" /></button>}
         </div>
-        <button type="button" onClick={() => setShowFilters(s => !s)} className={iconBtn(showFilters || anyFilter)} title="Filters" aria-expanded={showFilters}>
-          <Filter className="h-4 w-4" />{anyFilter && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-400" />}
-        </button>
-        <label className="relative flex items-center">
+        <label className={cn('relative flex items-center', oneLine ? (tighter ? 'w-[110px] shrink-0' : 'min-w-[104px] shrink-[3] basis-[190px]') : wrappedSearch ? 'w-[170px] shrink-0' : 'min-w-[150px] flex-1')}>
           <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
           <select value={sort} onChange={e => setSort(e.target.value as SortKey)} title="Sort"
-            className="h-10 w-[168px] rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none">
+            className={cn('h-10 rounded-xl border border-slate-700 bg-tint-0f0b17 pl-8 pr-1 text-sm text-white focus:border-purple-500 focus:outline-none', 'w-full min-w-0')}>
             {SORTS.filter(s => tab === 'miners' || !s.key.startsWith('power')).map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
+        <button ref={filterBtnRef} type="button" onClick={() => setShowFilters(s => !s)} className={cn(iconBtn(showFilters || anyFilter), small && 'order-last')} title="Filters" aria-expanded={showFilters}>
+          <Filter className="h-4 w-4" />{anyFilter && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-400" />}
+        </button>
         {/* a choice (what the list shows), so the same solid joined buttons as My items / All items */}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className={cn('flex items-center', oneLine ? 'ml-auto shrink-0 flex-nowrap' : 'ml-auto flex-wrap', small && 'order-last', tight ? 'gap-1.5' : 'gap-2')}>
         <div role="radiogroup" aria-label="Racks or miners" className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           {(['racks', 'miners'] as const).map(t => (
             <button key={t} type="button" role="radio" onClick={() => switchTab(t)} aria-checked={tab === t}
-              className={cn('px-2.5 py-2.5 capitalize transition', tab === t ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
+              className={cn(tighter ? 'px-1.5 py-2.5 text-[11px]' : tight ? 'px-2 py-2.5' : 'px-2.5 py-2.5', 'capitalize transition', tab === t ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
           ))}
         </div>
         {(
           <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold" title="Your inventory, or anything from the database">
             {([['mine', 'My items'], ['all', 'All items']] as const).map(([id, l]) => (
               <button key={id} type="button" onClick={() => { setSource(id); setPage(0) }} aria-pressed={source === id}
-                className={cn('whitespace-nowrap px-2.5 py-2.5 transition', source === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
+                className={cn('whitespace-nowrap py-2.5 transition', tighter ? 'px-1.5 text-[11px]' : tight ? 'px-2' : 'px-2.5', source === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
         )}
         </div>
-      </div>
-
-
+      {/* the filters as an overlay under the toolbar, on top of the cards; a click outside or Esc closes it */}
       {showFilters && (
-        <div className="flex flex-wrap items-start gap-x-8 gap-y-3 pt-1">
+        <div ref={filterPanelRef} style={filterAt ?? undefined} className="absolute z-30 flex flex-wrap items-start gap-x-8 gap-y-3 rounded-xl border border-slate-700 bg-tint-1b1830 p-3 shadow-2xl shadow-black/60">
           <div className="flex flex-col gap-1.5">
             <span className={label}>Cells</span>
             <div className="flex h-7 items-center gap-3.5">
@@ -249,16 +294,6 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
               <CheckPill on={sell.has('no')} onClick={() => { setSell(s => toggled(s, 'no')); setPage(0) }} title="Not sellable"><img src={unsellableIcon} alt="Not sellable" className="h-4 w-4" /></CheckPill>
             </div>
           </div>
-          {tab === 'miners' && (
-            <div className="flex flex-col gap-1.5">
-              <span className={label}>Rarity</span>
-              <div className="flex h-7 items-center gap-3.5">
-                {RARITY_KEYS.map((r, i) => (
-                  <CheckPill key={r} on={rars.has(i)} onClick={() => setRars(s => toggled(s, i))} title={LEVEL_NAMES[i]}><RarityIcon rarity={r} size={14} /></CheckPill>
-                ))}
-              </div>
-            </div>
-          )}
           <div className="flex flex-col gap-1.5">
             <span className={label}>Set</span>
             <select value={setF} onChange={e => { setSetF(e.target.value); setPage(0) }}
@@ -269,6 +304,16 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
               {setNames.length > 0 && <optgroup label="Set">{setNames.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
             </select>
           </div>
+          {tab === 'miners' && (
+            <div className="flex flex-col gap-1.5">
+              <span className={label}>Rarity</span>
+              <div className="flex h-7 items-center gap-3.5">
+                {RARITY_KEYS.map((r, i) => (
+                  <CheckPill key={r} on={rars.has(i)} onClick={() => setRars(s => toggled(s, i))} title={LEVEL_NAMES[i]}><RarityIcon rarity={r} size={14} /></CheckPill>
+                ))}
+              </div>
+            </div>
+          )}
           {tab === 'miners' && (
             <div className="flex flex-col gap-1.5">
               <span className={label}>Power</span>
@@ -293,6 +338,9 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
           {anyFilter && <button type="button" onClick={() => { setSell(new Set()); setSetF(''); setCells(new Set()); setRars(new Set()); setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('') }} className="self-end text-xs text-purple-300 hover:text-white">Clear filters</button>}
         </div>
       )}
+      </div>
+
+
 
       <div className="flex items-stretch gap-1">
       <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Previous"

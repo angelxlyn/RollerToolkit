@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Search, Loader2, AlertTriangle } from 'lucide-react'
 import { fetchRcUser, loadLastUsername, saveLastUsername, type RcUserLookup } from '../lib/rcProfile'
 import { formatHashrate } from '../lib/utils'
@@ -15,6 +15,12 @@ export function UsernameFetch({ onLoaded, className, fallbackHint }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<RcUserLookup | null>(null)
+  // an error goes away by itself after a few seconds
+  useEffect(() => {
+    if (!error) return
+    const t = setTimeout(() => setError(null), 8000)
+    return () => clearTimeout(t)
+  }, [error])
 
   const go = async () => {
     if (!name.trim() || busy) return

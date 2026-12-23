@@ -647,7 +647,12 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // the room can only be changed in edit mode: click a miner in the room to take it off, an item to add it
   const [editing, setEditing] = useState(false)
   // three columns only when the simulator's own window is wide enough
-  const [wide, setWide] = useState(false)
+  // wide: three columns; medium: two (room | controls and power); narrow: one, with a summary line on top
+  const [mode, setMode] = useState<'wide' | 'medium' | 'narrow'>('narrow')
+  const wide = mode === 'wide'
+  const [powerOpen, setPowerOpen] = useState(false)
+  const [settingsOpen, setSettingsOpenState] = useState(() => { try { return localStorage.getItem('rollertoolkit_optimizer_settings_open') !== '0' } catch { return true } })
+  const setSettingsOpen = (f: (o: boolean) => boolean) => setSettingsOpenState(o => { const n = f(o); try { localStorage.setItem('rollertoolkit_optimizer_settings_open', n ? '1' : '0') } catch { /* ignore */ } return n })
   const layoutObs = useRef<ResizeObserver | null>(null)
   // the side columns are at most as tall as the window's scroll area and scroll on their own,
   // so the bottom of a column (e.g. Changes) is reachable without scrolling the whole page
@@ -663,7 +668,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       const cs = getComputedStyle(scroller)
       setAvailH(scroller.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0))
     }
-    layoutObs.current = new ResizeObserver(([e]) => { setWide(e.contentRect.width >= 1150); measure() })
+    layoutObs.current = new ResizeObserver(([e]) => { const w = e.contentRect.width; setMode(w >= 1150 ? 'wide' : w >= 800 ? 'medium' : 'narrow'); measure() })
     layoutObs.current.observe(el)
     if (scroller) layoutObs.current.observe(scroller)
     measure()
@@ -1303,9 +1308,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
   const roomCard = (
     <Card padding="none" className="min-w-0 overflow-hidden">
-      {/* Room numbers, background, edit */}
-      <div className="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-tint-151126">
-        <span className="font-display font-semibold text-slate-400 mr-1">Rooms:</span>
+      {/* Room numbers, the room's racks and power, edit: one row (the background is in the Optimize card) */}
+      <div className="flex items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-tint-151126">
+        {mode !== 'narrow' && <span className="font-display font-semibold text-slate-400 mr-1">Rooms:</span>}
         <div role="tablist" aria-label="Rooms" className="flex gap-2">
           {ROOM_NUMBERS.map(n => {
             const on = rooms.includes(n)
@@ -1325,26 +1330,26 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             )
           })}
         </div>
-        {rooms.length > 0 && (
-          <span className="text-xs text-slate-500">
+        {rooms.length > 0 && (mode === 'narrow' ? (
+          // narrow: the racks over the power
+          <span className="min-w-0 text-xs leading-tight text-slate-500">
+            <span className="block whitespace-nowrap">{viewRacks.length}/{ROOM_RACK_SLOTS[viewRoom]} racks</span>
+            <span className="block whitespace-nowrap font-mono text-purple-300">{formatHashrate(roomPower(viewRoom))}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 truncate text-xs text-slate-500">
             {viewRacks.length}/{ROOM_RACK_SLOTS[viewRoom]} racks · <span className="font-mono text-purple-300">{formatHashrate(roomPower(viewRoom))}</span>
           </span>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-slate-400" title="Room background">
-            <ImageIcon className="h-4 w-4" />
-            <select value={bgId} onChange={e => { setBgPref(e.target.value === roomBg ? '' : e.target.value); setBgFor(roomBg) }}
-              className="max-w-[170px] rounded-lg border border-slate-700 bg-tint-0f0b17 px-2 py-1.5 text-xs text-white focus:border-purple-500 focus:outline-none">
-              {appearances.filter(a => a.folder).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          </label>
-          {(
-            <Button size="sm" variant={editing ? 'primary' : 'outline'} onClick={() => (editing ? onDone() : startEditing())}
-              icon={editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-              title={editing ? 'Stop editing' : 'Edit the room: add miners and racks, or click a miner to take it off'}>
-              {editing ? 'Done' : 'Edit room'}
-            </Button>
-          )}
+        ))}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/* an icon only (Done keeps its word, so it's clear how to stop) */}
+          <Button size="sm" variant={editing ? 'primary' : 'outline'} onClick={() => (editing ? onDone() : startEditing())}
+            className={editing ? undefined : 'h-9 w-9 !px-0 justify-center'}
+            icon={editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+            aria-label={editing ? 'Done editing' : 'Edit room'}
+            title={editing ? 'Stop editing' : 'Edit the room: add miners and racks, or click a miner to take it off'}>
+            {editing ? 'Done' : null}
+          </Button>
         </div>
       </div>
       {editing && (
@@ -1558,11 +1563,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     </>
   )
 
-  return (
-    // wide window: power on the left, the room in the middle, what you can change on the right;
-    // narrower: the room first, then power, then the controls (goes by this window's width, not the screen's)
-    <div ref={layoutRef} className={cn('grid gap-3 items-start', wide ? 'grid-cols-[290px_minmax(0,1fr)_290px]' : 'grid-cols-1')} style={fill ? { height: fill } : undefined}>
-      <aside className={cn('space-y-4', wide ? 'order-1 pr-1 [scrollbar-width:thin]' : 'order-2')} style={sideStyle}>
+  const powerSide = (
+    <>
         {leaguesLoading && <p className="text-xs text-slate-400">Loading league catalog...</p>}
         {leaguesError && (
           <ErrorState
@@ -1573,17 +1575,25 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           />
         )}
         {powerCard}
-      </aside>
-      <div className={cn('min-w-0 space-y-3', wide ? 'order-2 pr-1 [scrollbar-width:thin]' : 'order-1')} style={colStyle}>
-        {roomCard}
+    </>
+  )
+  const inventoryEl = (
         <RoomInventory editing={editing} source={source} setSource={setSource} setNames={setNames} minerSet={m => minerSetOf(m, setCatalog)?.name ?? null}
           rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={d => (d.set_id && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
           dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={placeRack} onAddDbRack={addDbRack}
           emptyHint={{ miners: allMiners.length ? 'Every miner is on a rack.' : 'Paste your inventory miners in the panel to see them here.', racks: input.invRacks.length ? 'Every inventory rack is in the room.' : 'Paste your inventory racks in the panel to see them here.' }} />
-      </div>
-      <aside className={cn('order-3 space-y-3', wide && 'pr-1 [scrollbar-width:thin]')} style={sideStyle}>
+  )
+  const controls = (
+    <>
         {pasteCard}
       <Card padding="sm" className="space-y-2.5">
+        {/* the whole card folds away to its header (remembered), Optimize and the two ways back too */}
+        <button type="button" onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsOpen} className="flex w-full items-center gap-2 text-left">
+          <h3 className="font-display text-sm font-semibold text-white">Optimize</h3>
+          {!settingsOpen && <span className="min-w-0 truncate text-xs text-slate-400">{targetLeague ? `Stay in ${targetLeague}` : 'No limit'} · {GOALS.find(g => g.id === goal)?.label} · rooms {rooms.join(', ')}</span>}
+          <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', settingsOpen && 'rotate-180')} />
+        </button>
+        {settingsOpen && <>
         <div className="block">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 flex items-center gap-1"><Target className="h-3.5 w-3.5" /> Target league</span>
           <LeaguePicker value={league} onChange={setLeague} disabled={leaguesLoading || !!leaguesError || leagues.length === 0}
@@ -1636,6 +1646,13 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             ))}
           </div>
         </div>
+        <div>
+          <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400"><ImageIcon className="h-3.5 w-3.5" /> Room background</p>
+          <select value={bgId} onChange={e => { setBgPref(e.target.value === roomBg ? '' : e.target.value); setBgFor(roomBg) }} title="Room background"
+            className="h-9 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 px-2.5 text-sm text-white focus:border-purple-500 focus:outline-none">
+            {appearances.filter(a => a.folder).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </div>
         {goal !== 'raw' && (
           <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300" title="Put set miners on their own set’s racks, for the set bonus">
             <input type="checkbox" checked={withSets} onChange={e => setWithSets(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
@@ -1658,6 +1675,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             </Button>
           </div>
         </div>
+        </>}
         {optNote && <p className="text-[11px] text-emerald-400/90" role="status">{optNote}</p>}
       </Card>
 
@@ -1703,6 +1721,62 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         </Card>
       )}
 
+    </>
+  )
+  // narrow: one line with the result, always in view
+  const summaryBar = (
+    <div className="sticky top-0 z-20 flex items-center gap-3 rounded-xl border border-slate-700 bg-tint-1b1830/95 px-3 py-2 backdrop-blur">
+      {leagueImage ? <img src={leagueImage} alt="" className="h-7 w-7 shrink-0 object-contain [image-rendering:pixelated]" /> : <Zap className="h-5 w-5 shrink-0 text-purple-300" />}
+      <span className="font-display text-lg font-bold tabular-nums text-white">{formatHashrate(topTotal)}</span>
+      {targetLeague && capPct != null && (
+        <span className={cn('ml-auto text-right text-[11px] leading-tight', overCap ? 'text-red-300' : 'text-slate-400')}>
+          {overCap ? `${formatHashrate(power.league - capGh)} over` : `${formatHashrate(capGh - power.league)} left`}<br />in {targetLeague}
+        </span>
+      )}
+    </div>
+  )
+
+  if (mode === 'medium') {
+    // two columns: the room (and the inventory under it); the controls with the power under them on the right
+    return (
+      <div ref={layoutRef} className="grid grid-cols-[minmax(0,1fr)_290px] items-start gap-2.5">
+        <div className="min-w-0 space-y-2.5">{roomCard}{inventoryEl}</div>
+        <aside className="space-y-2.5">{controls}<div className="space-y-2.5">{powerSide}</div></aside>
+      </div>
+    )
+  }
+  if (mode === 'narrow') {
+    // one column: the result in one line, the room with the inventory under it, the controls; the power details folded
+    return (
+      <div ref={layoutRef} className="space-y-2.5">
+        {summaryBar}
+        {roomCard}
+        {inventoryEl}
+        {controls}
+        {/* a card like the others (Optimize, Changes); open, the power cards follow under it */}
+        <Card padding="sm" className="space-y-2.5">
+          <button type="button" onClick={() => setPowerOpen(o => !o)} aria-expanded={powerOpen} className="flex w-full items-center gap-2 text-left">
+            <h3 className="font-display text-sm font-semibold text-white">Power details</h3>
+            <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', powerOpen && 'rotate-180')} />
+          </button>
+          {/* the power cards inside it */}
+          {powerOpen && <div className="space-y-2.5">{powerSide}</div>}
+        </Card>
+      </div>
+    )
+  }
+  return (
+    // wide window: power on the left, the room in the middle, what you can change on the right
+    <div ref={layoutRef} className="grid grid-cols-[290px_minmax(0,1fr)_290px] items-start gap-2.5" style={fill ? { height: fill } : undefined}>
+      <aside className="space-y-2.5 pr-1 [scrollbar-width:thin]" style={sideStyle}>
+        {powerSide}
+      </aside>
+      <div className="min-w-0 space-y-2.5 pr-1 [scrollbar-width:thin]" style={colStyle}>
+        {roomCard}
+        {inventoryEl}
+      </div>
+      <aside className="space-y-2.5 pr-1 [scrollbar-width:thin]" style={sideStyle}>
+        {controls}
       </aside>
     </div>
   )

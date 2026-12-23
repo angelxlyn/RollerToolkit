@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, PieChart, Plus, X } from 'lucide-react'
+import { ChevronDown, Eraser, PieChart, Plus, X } from 'lucide-react'
 import type { CurrencyKey } from '../../types'
 
 export type PowerSplitValue = Partial<Record<CurrencyKey, number>> // percent of power per coin
@@ -141,9 +141,8 @@ function CoinRows({ rows, options, onChange }: {
           </button>
         </div>
       ))}
-      <p className={`text-[11px] ${used > 100.05 ? 'text-red-400' : 'text-slate-500'}`}>
-        {used > 100.05 ? `${fmtPct(used)}%: more than all of your power` : `${fmtPct(used)}% of your power`}
-      </p>
+      {/* the percents are beside each coin; only going over 100% needs saying */}
+      {used > 100.05 && <p className="text-[11px] text-red-400">{fmtPct(used)}%: more than all of your power</p>}
     </div>
   )
 }
@@ -213,7 +212,7 @@ export function PowerSplitMenu({ options, split, onChange }: {
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-semibold text-white">Simulate a power split</span>
             {active && (
-              <button type="button" onClick={clear} className="text-[11px] text-slate-500 hover:text-red-400">Clear</button>
+              <button type="button" onClick={clear} title="Clear" aria-label="Clear" className="rounded p-1 text-slate-500 hover:text-red-400"><Eraser className="h-4 w-4" /></button>
             )}
           </div>
 
