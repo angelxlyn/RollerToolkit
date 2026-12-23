@@ -21,13 +21,14 @@ const write = (key: string, value: unknown) => { try { localStorage.setItem(key,
  * a RollerCoin promo code, press Enter, and RollerCoin opens in a new tab with the code filled in.
  * Pin the box to keep it on the desktop (drag it by its edges); unpin to go back to the icon.
  */
-export function PromoCodeWidget() {
+/** `inline`: a plain card in the page (the phone home screen), not a widget on the desktop */
+export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   const { icon: ICON, btnW: BTN_W, btnH: BTN_H, label: LABEL } = useIconSize()
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
   const [pinned, setPinnedState] = useState(() => read<boolean>(LS_PINNED, false))
-  const { pos, handlers, moveTo: moveIcon, measure: measureIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o), { id: 'promocode:icon', active: !pinned })
+  const { pos, handlers, moveTo: moveIcon, measure: measureIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o), { id: 'promocode:icon', active: !inline && !pinned })
   const [open, setOpen] = useState(false)
   const setPinned = (v: boolean) => {
     // the box takes the icon's place (its top-right corner on the right half of the screen, else top-left), and back
@@ -35,7 +36,7 @@ export function PromoCodeWidget() {
     else moveIcon(iconAt(card.pos, PANEL_W, BTN_W))
     setPinnedState(v); setOpen(false); setShowHistory(false); write(LS_PINNED, v)
   }
-  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }), undefined, { id: 'promocode:card', active: pinned })
+  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_W, h: 90 }, () => ({ x: pos.x + BTN_W - PANEL_W, y: pos.y }), undefined, { id: 'promocode:card', active: !inline && pinned })
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))
@@ -61,7 +62,7 @@ export function PromoCodeWidget() {
     window.open(PROMO_URL + encodeURIComponent(v), '_blank', 'noopener,noreferrer')
     const next = [v, ...history.filter(h => h.toLowerCase() !== v.toLowerCase())].slice(0, MAX_HISTORY)
     setHistory(next); write(LS_HISTORY, next)
-    setCode(''); setShowHistory(false); if (!pinned) setOpen(false)
+    setCode(''); setShowHistory(false); if (!pinned && !inline) setOpen(false)
   }
 
   const panelCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
@@ -77,10 +78,10 @@ export function PromoCodeWidget() {
         >
           <History className="h-3.5 w-3.5" />
         </button>
-        <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'} className="p-0.5 rounded text-slate-400 hover:text-white">
+        {!inline && <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'} className="p-0.5 rounded text-slate-400 hover:text-white">
           {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-        </button>
-        {!pinned && (
+        </button>}
+        {!pinned && !inline && (
           <button type="button" onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
             <X className="h-3.5 w-3.5" />
           </button>
@@ -89,7 +90,7 @@ export function PromoCodeWidget() {
 
       <form data-no-drag onSubmit={e => { e.preventDefault(); openCode(code) }} className="flex gap-1.5">
         <input
-          autoFocus={!pinned}
+          autoFocus={!pinned && !inline}
           value={code}
           onChange={e => setCode(e.target.value)}
           placeholder="Enter code"
@@ -136,6 +137,8 @@ export function PromoCodeWidget() {
       )}
     </>
   )
+
+  if (inline) return <div className={panelCls}>{panelBody}</div>
 
   if (pinned) {
     return (

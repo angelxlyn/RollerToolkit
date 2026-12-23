@@ -11,21 +11,25 @@ import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStor
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, readPref, usePref, type IconSize } from './prefs'
 import type { AppId } from '../apps/registry'
 import { pathForApp } from '../lib/appRoutes'
+import MobileShell from '../mobile/MobileShell'
 
 /**
  * The desktop: four independent layers, bottom to top —
  * wallpaper, desktop icons, app windows, taskbar (+ Start menu).
  */
 export default function Desktop({ initialApp }: { initialApp?: AppId }) {
+  // phones get their own home screen and full-screen apps (src/mobile); everything else, the desktop
+  const phone = useCompact()
   return (
     <WindowManagerProvider>
-      <DesktopShell initialApp={initialApp} />
+      {phone ? <MobileShell initialApp={initialApp} /> : <DesktopShell initialApp={initialApp} />}
     </WindowManagerProvider>
   )
 }
 
+/** a phone: a narrow screen, or a phone turned sideways (a touch screen that's not very tall) */
 function useCompact() {
-  const q = '(max-width: 767px)'
+  const q = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)'
   const [compact, setCompact] = useState(() => window.matchMedia(q).matches)
   useEffect(() => {
     const m = window.matchMedia(q)

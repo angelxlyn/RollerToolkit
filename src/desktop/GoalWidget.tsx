@@ -36,7 +36,8 @@ const num = (s: string) => { const v = parseFloat(s.replace(/,/g, '')); return N
  * and the time to reach it uses that coin's daily earnings from the Earnings Calculator.
  * An icon you can drag; click it for the goal card, or pin the card to keep it on the desktop.
  */
-export function GoalWidget() {
+/** `inline`: a card laid out for the phone home screen, not a widget on the desktop */
+export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const [state, setState] = useState<GoalState>(readState)
   const [visible, setVisible] = useGoalVisible()   // switched on in the Earnings Calculator
   const [open, setOpen] = useState(false)
@@ -54,9 +55,9 @@ export function GoalWidget() {
   })
 
   const defaultPos = () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 + BTN_H + 12 }) // under the promo icon
-  const icon = useWidgetDrag('rollertoolkit_goal_pos', { w: BTN_W, h: BTN_H }, defaultPos, () => setOpen(o => !o), { id: 'goal:icon', active: visible && !state.pinned })
+  const icon = useWidgetDrag('rollertoolkit_goal_pos', { w: BTN_W, h: BTN_H }, defaultPos, () => setOpen(o => !o), { id: 'goal:icon', active: !inline && visible && !state.pinned })
   const barW = Math.min(BAR_W, window.innerWidth - 16) // never wider than the screen
-  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: barW, h: BAR_H }, defaultPos, undefined, { id: 'goal:card', active: visible && state.pinned })
+  const card = useWidgetDrag('rollertoolkit_goal_card_pos', { w: barW, h: BAR_H }, defaultPos, undefined, { id: 'goal:card', active: !inline && visible && state.pinned })
   useWidgetOpen('goal', () => { if (state.pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !state.pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, barW, cardRef)
   const wm = useWindowManager()
@@ -225,6 +226,52 @@ export function GoalWidget() {
         ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
       </>
   )
+  if (inline) {
+    // the phone: stacked, full width (it's hidden until turned on, here or in the Earnings Calculator)
+    if (!visible) {
+      return (
+        <button type="button" onClick={() => setVisible(true)}
+          className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-fuchsia-400/40 bg-tint-1b1033/70 p-3 text-left backdrop-blur-md">
+          {goalIcon ? <img src={goalIcon} alt="" className="h-8 w-8 object-contain" /> : <Target className="h-7 w-7 text-fuchsia-300" />}
+          <span className="text-sm font-semibold text-fuchsia-100">Set a savings goal</span>
+        </button>
+      )
+    }
+    return (
+      <div className={barCls}>
+        <div className="flex items-center gap-2">
+          {goalIcon ? <img src={goalIcon} alt="" className="h-4 w-4 object-contain" /> : <Target className="h-4 w-4 text-fuchsia-300" />}
+          <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Goal</p>
+          <button type="button" onClick={() => setVisible(false)} title="Hide the goal" className="ml-auto p-1 rounded text-slate-400 hover:text-white">
+            <EyeOff className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        {coinPicker}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0">
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Goal {mode === 'usd' ? '(USD)' : `(${cfg.symbol})`}</span>
+            <input value={state.goal} onChange={e => update({ goal: e.target.value })} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls} />
+            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{goalHint}</span>
+          </label>
+          <label className="min-w-0">
+            <span className="block text-[10px] leading-4 text-slate-400 truncate">Balance ({cfg.symbol})</span>
+            {balanceInput}
+            <span className="block h-4 text-[10px] leading-4 text-slate-500 truncate">{balanceHint}</span>
+          </label>
+        </div>
+        {goalCoins > 0 ? (
+          <div className="space-y-1">
+            <div className="flex items-baseline gap-2 text-[11px]">
+              <span className="min-w-0 flex-1 text-slate-400">{etaText}</span>
+              <span className="font-semibold text-white">{pct.toFixed(pct >= 10 ? 0 : 1)}%</span>
+            </div>
+            {progressBar}
+            {rateLine && <div className="truncate">{rateLine}</div>}
+          </div>
+        ) : <p className="text-[11px] text-slate-500">Set a goal to see your progress.</p>}
+      </div>
+    )
+  }
   if (!visible) return null
   if (state.pinned) {
     return (

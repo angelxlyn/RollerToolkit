@@ -5,6 +5,7 @@ import { rcImg } from '../../../lib/rcImage'
 import { RarityIcon, RarityCorner } from '../../../components/RarityIcon'
 import { raceTaskTitle, raceTaskPoints, type RaceEvent, type RacePlace, type RaceReward, type RaceTask } from '../../../lib/rcRace'
 import type { DetailProps } from '../eventTypes'
+import { useElementWidth } from '../../../hooks/useElementWidth'
 
 /**
  * Race tournament: the qualification goal (points needed, and until when) and the rewards for
@@ -24,24 +25,30 @@ const dateText = (iso: string) => new Date(iso).toLocaleString(undefined, { mont
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const PLACE_TINT: Record<number, string> = { 1: 'from-yellow-300 to-amber-500 text-amber-950', 2: 'from-slate-200 to-slate-400 text-slate-900', 3: 'from-orange-300 to-amber-700 text-amber-950' }
 
-function RewardTile({ r }: { r: RaceReward }) {
+function RewardTile({ r, compact }: { r: RaceReward; compact?: boolean }) {
   const coin = r.type === 'money' ? REWARD_ICONS[(r.label.split(' ').pop() ?? '').toLowerCase()] : undefined
   const src = (r.image ? rcImg(r.image) : null) ?? coin
   return (
-    <div className="flex flex-col items-center justify-center gap-0.5 rounded-md border border-slate-600 bg-tint-2a2140 px-2 py-1.5 text-center h-full min-h-[84px]">
+    <div className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-slate-600 bg-tint-2a2140 text-center h-full ${compact ? 'min-h-[76px] px-1 py-1' : 'min-h-[84px] px-2 py-1.5'}`}>
       {src ? (
         <span className="relative inline-block">
-          <img src={src} alt="" loading="lazy" className={`${r.miner ? 'h-10' : 'h-8'} max-w-[110px] object-contain`} style={{ imageRendering: r.miner ? 'pixelated' : undefined }}
+          <img src={src} alt="" loading="lazy" className={`${r.miner ? (compact ? 'h-8' : 'h-10') : (compact ? 'h-7' : 'h-8')} max-w-full object-contain`} style={{ imageRendering: r.miner ? 'pixelated' : undefined }}
             onError={e => { e.currentTarget.style.display = 'none' }} />
           {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
         </span>
       ) : <Gift className="h-7 w-7 text-amber-300" />}
-      <p className="text-[11px] font-semibold text-white leading-tight">{r.label}</p>
-      {r.miner && (
+      {/* narrow: a long name is cut to two lines (whole words, full name on hover); the bonus goes under the power */}
+      <p title={r.label} className={`max-w-full font-semibold text-white leading-tight ${compact ? 'line-clamp-2 text-[10px]' : 'text-[11px]'}`}>{r.label}</p>
+      {r.miner && (compact ? (
+        <p className="text-[9.5px] leading-tight tabular-nums text-slate-300">
+          <span className="whitespace-nowrap">{formatHashrate(r.miner.power)}</span><br />
+          <span className="text-cyan-300">{r.miner.bonus.toLocaleString(undefined, { maximumFractionDigits: 2 })}%</span>
+        </p>
+      ) : (
         <p className="text-[10px] text-slate-300 leading-tight tabular-nums">
           {formatHashrate(r.miner.power)} | <span className="text-cyan-300">{r.miner.bonus.toLocaleString(undefined, { maximumFractionDigits: 2 })}%</span>
         </p>
-      )}
+      ))}
     </div>
   )
 }
@@ -67,6 +74,9 @@ function TaskList({ tasks }: { tasks: RaceTask[] }) {
 }
 
 export default function RaceDetail({ event, now }: DetailProps) {
+  // narrow windows keep the same rows, just tighter: a smaller place badge, less padding, smaller text
+  const [root, rootW] = useElementWidth<HTMLDivElement>()
+  const compact = rootW > 0 && rootW < 480
   const ev = (event.data as RaceEvent | null) ?? null
   const need = ev?.requiredPoints ?? null
   const until = ev?.qualifyUntil ? new Date(ev.qualifyUntil).getTime() : null
@@ -90,7 +100,7 @@ export default function RaceDetail({ event, now }: DetailProps) {
     fitsKinds ? kinds.map(k => p.rewards.find(r => kindOf(r) === k)) : Array.from({ length: cols }, (_, i) => p.rewards[i])
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4">
+    <div ref={root} className="mx-auto w-full max-w-2xl space-y-4">
       {need !== null && (
         <div className="rounded-xl border border-slate-700 bg-tint-2a2442 px-5 py-4 space-y-3">
           <div className="text-center space-y-1">
@@ -108,14 +118,14 @@ export default function RaceDetail({ event, now }: DetailProps) {
       )}
 
       {places.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-tint-1d1730 p-4">
+        <div className={`rounded-xl border border-slate-800 bg-tint-1d1730 ${compact ? 'p-2' : 'p-4'}`}>
           <h4 className="flex items-center gap-2 font-semibold text-white mb-3"><Trophy className="h-4 w-4 text-amber-300" />Rewards</h4>
-          <div className="grid gap-1.5 items-stretch" style={{ gridTemplateColumns: `3rem repeat(${cols}, minmax(0, 1fr))` }}>
+          <div className={`grid items-stretch ${compact ? 'gap-1' : 'gap-1.5'}`} style={{ gridTemplateColumns: `${compact ? '2.25rem' : '3rem'} repeat(${cols}, minmax(0, 1fr))` }}>
             {places.map(p => [
-              <span key={`p${p.place}`} className={`self-center grid place-items-center h-9 w-12 rounded-lg text-sm font-bold ${PLACE_TINT[p.place] ? `bg-gradient-to-br ${PLACE_TINT[p.place]}` : 'bg-slate-700 text-white'}`}>
+              <span key={`p${p.place}`} className={`self-center grid place-items-center rounded-lg font-bold ${compact ? 'h-7 w-9 text-[11px]' : 'h-9 w-12 text-sm'} ${PLACE_TINT[p.place] ? `bg-gradient-to-br ${PLACE_TINT[p.place]}` : 'bg-slate-700 text-white'}`}>
                 {ordinal(p.place)}
               </span>,
-              ...rowOf(p).map((r, i) => r ? <RewardTile key={`${p.place}-${i}`} r={r} /> : <span key={`${p.place}-${i}`} />),
+              ...rowOf(p).map((r, i) => r ? <RewardTile key={`${p.place}-${i}`} r={r} compact={compact} /> : <span key={`${p.place}-${i}`} />),
             ])}
           </div>
         </div>

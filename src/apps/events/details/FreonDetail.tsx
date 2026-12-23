@@ -54,6 +54,10 @@ export default function FreonDetail({ event }: DetailProps) {
   const [box, width] = useWidth<HTMLDivElement>()
   const side = width >= 2 * MODULE_W + GAP + SIDE_W + GAP + 24
   const twoCols = (side ? width - SIDE_W - GAP : width) - 24 >= 2 * MODULE_W + GAP
+  // the room inside one module card; too little for four tiles in a row → two rows of two
+  const cardW = ((side ? width - SIDE_W - GAP : width) - 24 - (twoCols ? GAP : 0)) / (twoCols ? 2 : 1) - 24
+  const tileCols = width > 0 && cardW < 300 ? 2 : 4
+  const narrow = width > 0 && width < 420
   if (!ev || (!ev.modules?.length && !ev.levels?.length)) {
     return <p className="text-sm text-slate-400">The details for this Freon event aren't added yet.</p>
   }
@@ -64,7 +68,7 @@ export default function FreonDetail({ event }: DetailProps) {
     <div ref={box} className="mx-auto grid max-w-[1240px] items-start gap-3" style={{ gridTemplateColumns: side ? `minmax(0,1fr) ${SIDE_W}px` : undefined }}>
       {/* the modules, each level's value and price */}
       {ev.modules.length > 0 && (
-        <section className="space-y-2 rounded-xl border border-[#45426a] bg-[#2a2840] p-3">
+        <section className={`space-y-2 rounded-xl border border-[#45426a] bg-[#2a2840] ${narrow ? 'p-2' : 'p-3'}`}>
           <h4 className="font-display text-base font-bold uppercase tracking-wider text-cyan-200">Modules</h4>
           <div className="grid items-start gap-2.5" style={{ gridTemplateColumns: twoCols ? 'repeat(2, minmax(0, 1fr))' : undefined }}>
             {/* the hamster modules on the left, the freon ones on the right */}
@@ -74,7 +78,7 @@ export default function FreonDetail({ event }: DetailProps) {
             {column.map(m => {
               const Icon = MODULE_ICON[m.type] ?? Zap
               return (
-                <div key={m.id} className="rounded-xl bg-black/25 p-3">
+                <div key={m.id} className={`rounded-xl bg-black/25 ${narrow ? 'p-2.5' : 'p-3'}`}>
                   <div className="mb-2 flex items-start gap-2.5">
                     <span className="grid h-9 w-9 shrink-0 place-items-center text-cyan-300">
                       {iconOf(m) ? <img src={iconOf(m)!} alt="" className="h-8 w-8 object-contain" /> : <Icon className="h-6 w-6" />}
@@ -84,7 +88,7 @@ export default function FreonDetail({ event }: DetailProps) {
                       {m.description && <p className="text-xs text-slate-300">{m.description}</p>}
                     </div>
                   </div>
-                  <div className="grid max-w-[360px] grid-cols-4 gap-1.5">
+                  <div className={`grid gap-1.5 ${tileCols === 2 ? 'mx-auto max-w-[240px] grid-cols-2 gap-y-2.5' : 'max-w-[360px] grid-cols-4'}`}>
                     {m.levels.map((l, li) => {
                       // like RollerCoin's tiles: the level's colour rising from black, a border and LVL tab in that colour,
                       // the module's icon tinted with it, and the module XP it has given by then (❄)

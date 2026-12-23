@@ -55,7 +55,7 @@ function WindowLoading() {
 }
 
 /** The app itself. Created once per window so dragging the window never re-renders the app. */
-const AppBody = memo(function AppBody({ id }: { id: AppId }) {
+export const AppBody = memo(function AppBody({ id }: { id: AppId }) {
   const App = APP_BY_ID[id].component
   return (
     <AppErrorBoundary title={APP_BY_ID[id].title}>

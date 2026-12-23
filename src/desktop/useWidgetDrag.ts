@@ -16,8 +16,12 @@ export const cardAt = (icon: Pos, iconW: number, cardW: number): Pos =>
 export const iconAt = (card: Pos, cardW: number, iconW: number): Pos =>
   (card.x + cardW / 2 > window.innerWidth / 2 ? { x: card.x + cardW - iconW, y: card.y } : card)
 
-const read = (key: string, fallback: Pos): Pos => {
-  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as Pos : fallback } catch { return fallback }
+/** where the user put a widget: `r` (distance from the screen's right edge) when it was on the right half,
+ *  so it stays at the right when the screen gets wider or narrower */
+type Home = Pos & { r?: number }
+
+const read = (key: string, fallback: Pos): Home => {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as Home : fallback } catch { return fallback }
 }
 
 /**
@@ -36,7 +40,14 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     x: Math.min(Math.max(8, p.x), window.innerWidth - w - 8),
     y: Math.min(Math.max(8, p.y), window.innerHeight - TASKBAR_H - h - 8),
   }), [w, h])
-  const [pos, setPos] = useState<Pos>(() => keepOnScreen(read(storageKey, fallback())))
+  // `home` is where the user put it; `pos` is where it's drawn: home, moved only as much as needed to stay on
+  // screen. A smaller screen (devtools, a resized window) moves it in, and it goes back home when there's room again.
+  const home = useRef<Home>(read(storageKey, fallback()))
+  const homePos = useCallback((): Pos => {
+    const hm = home.current
+    return { x: hm.r != null ? window.innerWidth - w - hm.r : hm.x, y: hm.y }
+  }, [w])
+  const [pos, setPos] = useState<Pos>(() => keepOnScreen(homePos()))
   const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; moved: boolean; from: Pos } | null>(null)
 
   // ── the grid ──
@@ -66,10 +77,14 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     return { c, r, w: Math.max(1, c2 - c), h: Math.max(1, r2 - r) }
   }, [cellW, cellH, w, h])
   const posOf = useCallback((c: GridCell): Pos => keepOnScreen({ x: DESK_PAD + c.c * cellW, y: DESK_PAD + c.r * cellH }), [cellW, cellH, keepOnScreen])
-  const save = (p: Pos) => { try { localStorage.setItem(storageKey, JSON.stringify(p)) } catch { /* ignore */ } }
+  const save = (p: Pos) => {
+    const onRight = p.x + w / 2 > window.innerWidth / 2
+    home.current = onRight ? { x: p.x, y: p.y, r: Math.max(0, Math.round(window.innerWidth - w - p.x)) } : { x: p.x, y: p.y }
+    try { localStorage.setItem(storageKey, JSON.stringify(home.current)) } catch { /* ignore */ }
+  }
   const gridId = grid?.id, gridOn = !!grid?.active
   // snap (also when the icon size or the widget's size changes)
-  useEffect(() => { if (gridOn) setPos(p => snap(p)) }, [gridOn, snap])
+  useEffect(() => { if (gridOn) setPos(snap(homePos())) }, [gridOn, snap, homePos])
   // tell the shortcuts which cells it covers
   useEffect(() => {
     if (!gridId) return
@@ -82,13 +97,14 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     return onWidgetMove(gridId, cell => { const p = posOf(cell); setPos(p); save(p) })
   }, [gridId, gridOn, posOf]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // keep it visible when the window (or the widget) changes size
+  // keep it visible when the window (or the widget) changes size, always worked out from its home (not from
+  // where it was pushed to), so it returns when the screen is big enough again
   useEffect(() => {
-    setPos(p => keepOnScreen(p))
-    const onResize = () => setPos(p => keepOnScreen(p))
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [keepOnScreen])
+    const place = () => setPos(gridOn ? snap(homePos()) : keepOnScreen(homePos()))
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [keepOnScreen, snap, homePos, gridOn])
 
   const handlers = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
@@ -126,7 +142,7 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
   const moveTo = (p: Pos) => {
     const next = gridId ? snap(p) : keepOnScreen(p)
     setPos(next)
-    try { localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* ignore */ }
+    save(next)
   }
   /** give it the widget's element (ref={…}), so the cells it covers follow its real size */
   return { pos, handlers, moveTo, measure }

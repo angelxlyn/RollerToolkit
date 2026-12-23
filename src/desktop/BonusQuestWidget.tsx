@@ -36,7 +36,8 @@ const CARD_W = 256, CARD_H = 130
  * Like the Goal: an icon you can drag; click it for the quest card, or pin the card to keep it on
  * the desktop. Closing or unpinning only turns it back into the icon, so it can't get lost.
  */
-export function BonusQuestWidget() {
+/** `inline`: a plain card in the page (the phone home screen), not a widget on the desktop */
+export function BonusQuestWidget({ inline = false }: { inline?: boolean } = {}) {
   const [quest, setQuest] = useState<{ end_date: string; bonus: BonusQuest } | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [now, setNow] = useState(serverNow())
@@ -57,8 +58,8 @@ export function BonusQuestWidget() {
   const cardRef = useRef<HTMLDivElement | null>(null)
 
   // icon top right; the pinned card where the old fixed card was
-  const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o), { id: 'bonus_quest:icon', active: !pinned })
-  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }), undefined, { id: 'bonus_quest:card', active: pinned })
+  const icon = useWidgetDrag('rollertoolkit_bonus_quest_pos', { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - BTN_W, y: 16 }), () => setOpen(o => !o), { id: 'bonus_quest:icon', active: !inline && !pinned })
+  const card = useWidgetDrag('rollertoolkit_bonus_quest_card_pos', { w: CARD_W, h: CARD_H }, () => ({ x: window.innerWidth - 16 - CARD_W, y: 16 }), undefined, { id: 'bonus_quest:card', active: !inline && pinned })
   useWidgetOpen('bonus_quest', () => { if (pinned) flashCard(); else setOpen(true) })
   const popupStyle = usePopupPlace(open && !pinned, { x: icon.pos.x, y: icon.pos.y, w: BTN_W, h: BTN_H }, CARD_W, cardRef)
 
@@ -100,11 +101,11 @@ export function BonusQuestWidget() {
     <div className="flex items-center gap-2 mb-1.5">
       {questIcon ? <img src={questIcon} alt="" className="h-4 w-4 object-contain" /> : <Sparkles className="h-4 w-4 text-fuchsia-300" />}
       <p className="text-xs font-semibold uppercase tracking-wider text-fuchsia-200">Bonus Quest</p>
-      <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'}
+      {!inline && <button type="button" data-no-drag onClick={() => setPinned(!pinned)} title={pinned ? 'Unpin (back to an icon)' : 'Pin to the desktop'}
         className="ml-auto p-0.5 rounded text-slate-400 hover:text-white">
         {pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
-      </button>
-      {!pinned && (
+      </button>}
+      {!pinned && !inline && (
         <button type="button" data-no-drag onClick={() => setOpen(false)} title="Close" className="p-0.5 rounded text-slate-400 hover:text-white">
           <X className="h-3.5 w-3.5" />
         </button>
@@ -128,6 +129,8 @@ export function BonusQuestWidget() {
     </>
   ) : <p className="text-sm text-slate-400">Today's bonus quest isn't posted yet. Check back later.</p>
   const cardCls = 'rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/90 backdrop-blur-md p-3 shadow-[0_8px_30px_rgba(0,0,0,0.45)] select-text'
+
+  if (inline) return <div className={cardCls}>{header}{body}</div>
 
   if (pinned) {
     return (
