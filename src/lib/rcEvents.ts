@@ -118,7 +118,7 @@ function reward(r: Obj): EventReward {
     case 'power': {
       // temporary power in Gh/s, for ttl_time ms
       const days = n(r.ttl_time) ? Math.round(n(r.ttl_time)! / 86400000 * 10) / 10 : null
-      return { ...base, label: `${formatHashrate(amount)} power${days ? ` for ${days} day${days === 1 ? '' : 's'}` : ''}` }
+      return { ...base, label: `${formatHashrate(amount)}${days ? ` for ${days} day${days === 1 ? '' : 's'}` : ''}` }
     }
     case 'money': {
       // coins in small units (1 RST = 1,000,000)
@@ -292,3 +292,9 @@ export function multiplierFor(tasks: MultiplierTask[], exchanged: number, max: n
 
 /** level reached with this much XP (0 = none yet) */
 export const levelAt = (levels: EventLevel[], xp: number) => levels.filter(l => xp >= l.xp).length
+
+/** saved event data from before: "50.000 Ph/s power for 7 days" reads "50.000 Ph/s for 7 days" now */
+export function tidyRewardLabels<T>(data: T): T {
+  if (data == null) return data
+  try { return JSON.parse(JSON.stringify(data).replace(/("label":"[\d.,]+ [A-Za-z]?h\/s) power\b/g, '$1')) } catch { return data }
+}

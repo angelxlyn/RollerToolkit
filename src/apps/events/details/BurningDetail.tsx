@@ -65,8 +65,8 @@ export default function BurningDetail({ event }: DetailProps) {
                       {r ? <LevelReward r={r} /> : null}
                     </span>
                     {r && (
-                      <span className="line-clamp-2 text-[11px] leading-tight text-slate-200">
-                        {r.miner ? r.miner.name : r.label}
+                      <span className="block max-w-full text-[11px] leading-tight text-slate-200">
+                        <span className="line-clamp-2">{r.miner ? r.miner.name : r.label}</span>
                         {r.miner && <span className="block text-[10px] tabular-nums text-slate-400">{formatHashrate(r.miner.power)} | <span className="text-cyan-300">{pct(r.miner.bonus)}</span></span>}
                       </span>
                     )}

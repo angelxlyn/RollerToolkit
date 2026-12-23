@@ -2,7 +2,9 @@ import { formatHashrate, RC } from '../../../lib/utils'
 import { rcImg } from '../../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../../constants'
 import type { EventReward, BoardTile } from '../../../lib/rcEvents'
-import { RarityCorner } from '../../../components/RarityIcon'
+import { RarityCorner, RarityIcon } from '../../../components/RarityIcon'
+import { useElementWidth } from '../../../hooks/useElementWidth'
+import { SellIcon, useSellable } from '../../../components/SellIcon'
 
 /**
  * "Total rewards" for an event: everything its levels give added up (miners' power and bonus, coins per
@@ -175,9 +177,21 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
   const power = miners.reduce((a, t) => a + t.miner!.power, 0)
   const bonus = miners.reduce((a, t) => a + t.miner!.bonus, 0)
   const coins = new Map<string, { amount: number; icon?: string }>()
-  const items = new Map<string, { count: number; image: string | null }>()
+  const items = new Map<string, { count: number; image: string | null; type: string }>()
+  let bonusPower = 0, powerIcon: string | null = null
   for (const t of board) {
     if (t.miner) continue
+    if (t.type === 'power') {
+      // "50.000 Ph/s for 7 days" → its power in Gh/s, added up
+      const m = t.label.match(/([\d.,]+)\s*([KMGTPE]?)h\/s/i)
+      if (m) {
+        const k: Record<string, number> = { '': 1e-9, K: 1e-6, M: 1e-3, G: 1, T: 1e3, P: 1e6, E: 1e9 }
+        const n = Number(m[1].replace(/,/g, '')) * (k[m[2].toUpperCase()] ?? 1)
+        const times = Number(t.label.match(/x([\d,]+)$/i)?.[1]?.replace(/,/g, '') ?? 1)
+        bonusPower += n * times; powerIcon ??= t.image
+        continue
+      }
+    }
     if (t.type === 'money') {
       const m = t.label.match(/^([\d.,]+)\s*(\w+)/)
       if (!m) continue
@@ -186,7 +200,7 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
     } else {
       const m = t.label.match(/^(.*?)\s*x([\d,]+)$/i)
       const name = (m ? m[1] : t.label).trim(), n = m ? Number(m[2].replace(/,/g, '')) : 1
-      const it = items.get(name) ?? { count: 0, image: t.image }
+      const it = items.get(name) ?? { count: 0, image: t.image, type: t.type }
       it.count += n; items.set(name, it)
     }
   }
@@ -199,22 +213,52 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
     const ia = COIN_FIRST.indexOf(a), ib = COIN_FIRST.indexOf(b)
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
   })
+  // sizes count like rarities: "Small Freon Case" and "Large Freon Case" sit together, small first
+  const SIZE = ['mini', 'small', 'medium', 'big', 'large', 'huge']
   const groupOf = (name: string) => {
     const words = name.toLowerCase().split(/\s+/)
-    const rank = words.findIndex(w => RAR.includes(w)) >= 0 ? RAR.indexOf(words.find(w => RAR.includes(w))!) : -1
-    const base = words.filter(w => !RAR.includes(w)).join(' ').replace(/s$/, '')
+    const r = words.find(w => RAR.includes(w)), z = words.find(w => SIZE.includes(w))
+    const rank = (r ? RAR.indexOf(r) : -1) * 10 + (z ? SIZE.indexOf(z) : -1)
+    const base = words.filter(w => !RAR.includes(w) && !SIZE.includes(w)).join(' ').replace(/s$/, '')
     return { base, rank }
   }
-  const itemList = [...items].sort(([a], [b]) => {
+  // same kinds together: parts, batteries and items (boosters, speed ups…), cases, racks, then the rest
+  const KIND = (type: string, name: string) => type === 'mutation_component' ? 1
+    : type === 'battery' || /battery|booster|speed up|skip rest|repair/i.test(name) || type === 'utility_item' ? 2
+    : type === 'mystery_box' || /case|box|chest/i.test(name) ? 3
+    : type === 'rack' || /rack/i.test(name) ? 4 : 5
+  const itemList = [...items].sort(([a, x], [b, y]) => {
     const ga = groupOf(a), gb = groupOf(b)
-    return ga.base.localeCompare(gb.base) || ga.rank - gb.rank || a.localeCompare(b)
+    return KIND(x.type, a) - KIND(y.type, b) || ga.base.localeCompare(gb.base) || ga.rank - gb.rank || a.localeCompare(b)
   })
   // miners by name (first seen = strongest, since they're sorted)
+  // whether each miner can be sold (from the miner database, by name)
+  const sellable = useSellable('miners', 'name', miners.map(t => t.label))
+  const [rootRef, rootW] = useElementWidth<HTMLDivElement>()
   const kinds = [...miners.reduce((m, t) => m.set(t.label, [...(m.get(t.label) ?? []), t]), new Map<string, BoardTile[]>())]
+  // each miner's rows: the same rarity (and stats) more than once becomes one row with its count
+  const groups = kinds.map(([name, list]) => ({ name, rows: [...list.reduce((m, t) => {
+    const k = `${t.miner!.level}|${t.miner!.power}|${t.miner!.bonus}`
+    const g = m.get(k); if (g) g.n++; else m.set(k, { t, n: 1 })
+    return m
+  }, new Map<string, { t: BoardTile; n: number }>()).values()] }))
+  // up to 3 columns (fewer when the panel is narrow); the miners with the most rows get a column each first,
+  // then the smaller ones go under the shortest column, so a lone miner doesn't take a whole column
+  const ncol = Math.max(1, Math.min(groups.length, 3, Math.floor((rootW + 8) / (240 + 8)) || 1))
+  const cols: (typeof groups)[] = Array.from({ length: ncol }, () => [])
+  const heights = Array(ncol).fill(0)
+  for (const g of [...groups].sort((a, b) => b.rows.length - a.rows.length)) {
+    const c = heights.indexOf(Math.min(...heights))
+    cols[c].push(g); heights[c] += g.rows.length
+  }
+  // inside a column, the miners keep their order (strongest first)
+  for (const col of cols) col.sort((a, b) => groups.indexOf(a) - groups.indexOf(b))
   return (
-    <div className="space-y-3 text-sm">
+    <div ref={rootRef} className="space-y-3 text-sm">
       {/* all the totals in one row */}
       <div className="flex flex-wrap gap-1.5">
+        {/* bonus power: all of it added up */}
+        {bonusPower > 0 && <Total value={formatHashrate(bonusPower)} label="Bonus power" icon={powerIcon ?? undefined} />}
         {coinList.map(([cur, c]) => <Total key={cur} value={c.amount.toLocaleString()} label={cur} icon={c.icon} />)}
         {itemList.map(([name, it]) => <Total key={name} value={`×${it.count.toLocaleString()}`} label={it.count > 1 && !/s$/i.test(name) ? `${name}s` : name} icon={it.image ?? undefined} />)}
       </div>
@@ -226,26 +270,32 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
         </p>
       )}
       {miners.length > 0 && (
-        // up to 3 columns, fewer when the panel is narrow (each wide enough for the picture, name and stats)
-        <div className="grid items-start gap-1.5" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(max(210px, calc((100% - ${(Math.min(kinds.length, 3) - 1) * 6}px) / ${Math.min(kinds.length, 3)})), 1fr))` }}>
-          {kinds.map(([name, list]) => (
-            <ul key={name} className="divide-y divide-white/10 rounded-lg bg-black/30">
-              {list.map(t => (
-                <li key={t.id} className="flex items-center gap-3 px-3 py-2">
-                  {/* the rarity sits on the miner's own top-left corner */}
-                  <span className="relative inline-block shrink-0">
-                    {t.image && <img src={rcImg(t.image)} alt="" loading="lazy" className="h-14 max-w-[120px] object-contain" style={{ imageRendering: 'pixelated' }} />}
-                    <RarityCorner rarity={RARITY_BY_LEVEL[t.miner!.level] ?? 'common'} />
+        // a column per miner (its rarities from strongest to weakest, the same one twice as ×2), as many columns as
+        // fit; each miner goes into the shortest column so far, so the columns come out about even
+        <div className="grid items-start gap-2" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
+          {cols.map((col, ci) => (
+            <div key={ci} className="flex min-w-0 flex-col gap-2">
+              {col.flatMap(g => g.rows).map(({ t, n }) => (
+                // like the Season Pass totals: picture with its rarity and sellable marks, name and ×count, power | bonus
+                <div key={t.id} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
+                  {/* the rarity and sellable marks on the miner's own top-left corner (as on the reward boards) */}
+                  <span className="relative flex h-14 w-20 shrink-0 items-center justify-center">
+                    {t.image && <img src={rcImg(t.image)} alt="" loading="lazy" className="max-h-14 max-w-20 object-contain" style={{ imageRendering: 'pixelated' }} />}
+                    {t.image && <RarityCorner rarity={RARITY_BY_LEVEL[t.miner!.level] ?? 'common'}
+                      extra={sellable.has(t.label) ? <SellIcon sellable={sellable.get(t.label)!} size={12} /> : undefined} />}
                   </span>
-                  <span className="min-w-0 leading-tight">
-                    <span className={`block text-sm font-semibold truncate ${t.cells === 2 ? 'text-yellow-200' : 'text-white'}`}>{t.label}</span>
-                    <span className="block text-xs font-semibold tabular-nums text-slate-200 whitespace-nowrap">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-100">
+                      <span className={`truncate ${t.cells === 2 ? 'text-yellow-200' : ''}`} title={t.label}>{t.label}</span>
+                      {n > 1 && <span className="ml-auto shrink-0 text-slate-300">×{n}</span>}
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-slate-200">
                       {formatHashrate(t.miner!.power)} | <span className="text-cyan-300">{pct(t.miner!.bonus)}</span>
-                    </span>
-                  </span>
-                </li>
+                    </p>
+                  </div>
+                </div>
               ))}
-            </ul>
+            </div>
           ))}
         </div>
       )}
@@ -255,9 +305,9 @@ export function RewardsBreakdown({ tiles: board }: { tiles: BoardTile[] }) {
 
 function Total({ before, label, value, icon, cls = 'text-white' }: { before?: string; label: string; value: string; icon?: string; cls?: string }) {
   return (
-    // one line: "600 RST", "×5 Repair Kits", "72.522 Eh/s power"
+    // one line: "600 RST", "×5 Repair Kits", "72.522 Eh/s Bonus power"
     // grows to share the row, but never wider than the panel: a long name wraps instead of running out of it
-    <div className="flex min-w-0 max-w-full flex-auto items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2">
+    <div className="flex min-w-0 max-w-full flex-auto items-center gap-2 rounded-lg bg-black/30 px-3 py-2">
       {icon && <img src={icon} alt="" className="h-9 w-9 object-contain shrink-0" loading="lazy" />}
       <p className="min-w-0 text-sm">
         {before && <span className="text-slate-300">{before} </span>}<span className={`font-bold tabular-nums ${cls}`}>{value}</span> <span className="text-slate-300">{label}</span>

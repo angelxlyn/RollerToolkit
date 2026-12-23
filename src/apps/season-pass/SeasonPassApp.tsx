@@ -8,7 +8,7 @@ import { rcImg, rcImgOpt } from '../../lib/rcImage'
 import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../../constants'
 import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import { levelTotals } from '../events/details/RewardTotals'
-import type { EventReward } from '../../lib/rcEvents'
+import { tidyRewardLabels, type EventReward } from '../../lib/rcEvents'
 import {
   groupSeasonRewardsByLevel,
   fixOldSeason,
@@ -16,37 +16,11 @@ import {
   type SeasonReward,
 } from '../../lib/rcSeasonPass'
 import { APP_ICON_URL } from '../../desktop/assets'
-import sellableIcon from '../../assets/icons/sellable.svg'
-import unsellableIcon from '../../assets/icons/unsellable.svg'
+import { SellIcon, useSellable } from '../../components/SellIcon'
 
 /** the banner opens the Season Pass page on RollerCoin */
 const SEASON_PASS_URL = 'https://rollercoin.com/game/season/season-pass'
 
-function SellIcon({ sellable, size = 15 }: { sellable: boolean; size?: number }) {
-  const label = sellable ? 'Sellable' : 'Not sellable'
-  return <img src={sellable ? sellableIcon : unsellableIcon} alt={label} title={label} width={size} height={size} className="shrink-0" />
-}
-
-/**
- * Whether items can be sold, from the database, for rewards whose paste didn't say:
- * miners by name, racks by id (racks whose sellable isn't known yet are left out).
- */
-function useSellable(table: 'miners' | 'racks', field: 'name' | 'id', values: string[]) {
-  const [map, setMap] = useState<Map<string, boolean>>(new Map())
-  const key = [...new Set(values)].sort().join('\u0000')
-  useEffect(() => {
-    const list = key ? key.split('\u0000') : []
-    if (!list.length) return
-    let alive = true
-    supabase.from(table).select(`${field},sellable`).in(field, list).is('deleted_at', null)
-      .then(({ data }) => {
-        if (!alive || !data) return
-        setMap(new Map((data as Record<string, unknown>[]).filter(x => typeof x.sellable === 'boolean').map(x => [String(x[field]), x.sellable as boolean])))
-      }, () => {})
-    return () => { alive = false }
-  }, [table, field, key])
-  return map
-}
 
 interface SavedSeasonRow {
   id: string
@@ -199,7 +173,11 @@ function RewardCell({ rewards }: { rewards: SeasonReward[] }) {
             <RewardPic r={r} />
             <div className="min-w-0 leading-tight">
               <p className="text-sm font-semibold text-slate-100" title={labelOf(r)}>{labelOf(r)}</p>
-              {r.pet ? <PetStats pet={r.pet} /> : sub && <p className={`mt-0.5 text-xs font-bold tabular-nums ${r.miner ? 'text-cyan-300' : 'text-slate-300'}`}>{sub}</p>}
+              {r.pet ? <PetStats pet={r.pet} />
+                : r.miner ? (
+                  // like the events: the power light, the bonus in cyan
+                  <p className="mt-0.5 text-xs font-bold tabular-nums text-slate-200"><span className="whitespace-nowrap">{formatHashrate(r.miner.power)} |</span> <span className="whitespace-nowrap text-cyan-300">{fmt(r.miner.bonus)}%</span></p>
+                ) : sub && <p className="mt-0.5 text-xs font-bold tabular-nums text-slate-300">{sub}</p>}
             </div>
           </div>
         )
@@ -237,7 +215,7 @@ export default function SeasonPassApp() {
         const rows = localRows<SavedSeasonRow>('event_data')
           .filter(r => r.type === 'season_pass')
           .sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? ''))
-        setSeasons(rows.map(r => ({ ...r, data: fixOldSeason(r.data) })))
+        setSeasons(rows.map(r => ({ ...r, data: tidyRewardLabels(fixOldSeason(r.data)) })))
       } else {
         const { data, error: err } = await supabase
           .from('event_data')
@@ -245,7 +223,7 @@ export default function SeasonPassApp() {
           .eq('type', 'season_pass')
           .order('end_date', { ascending: false, nullsFirst: true })
         if (err) throw err
-        setSeasons(((data as SavedSeasonRow[] | null) ?? []).map(r => ({ ...r, data: fixOldSeason(r.data) })))
+        setSeasons(((data as SavedSeasonRow[] | null) ?? []).map(r => ({ ...r, data: tidyRewardLabels(fixOldSeason(r.data)) })))
       }
     } catch (e: any) {
       setError(e.message ?? 'Could not load Season Pass')
@@ -521,11 +499,11 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
       </div>
 
       {count > 0 && (
-        <div className="rounded-lg bg-black/25 p-3.5 space-y-3">
+        <div className="space-y-3">
           <p className="flex flex-wrap items-baseline gap-x-2 text-base">
             <b className="text-white">{count} miner{count === 1 ? '' : 's'}</b>
             <span className="text-slate-500">·</span>
-            <span className="tabular-nums text-slate-300"><b className="text-cyan-300">{formatHashrate(power)}</b> total power | <b className="text-cyan-300">{fmt(bonus)}%</b> total bonus</span>
+            <span className="tabular-nums text-slate-300"><span className="whitespace-nowrap"><b className="text-white">{formatHashrate(power)}</b> power |</span> <span className="whitespace-nowrap"><b className="text-cyan-300">{fmt(bonus)}%</b> bonus</span></span>
           </p>
           {/* as many columns as fit the panel (it can be narrow in a small window), each wide enough for name and stats */}
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
@@ -533,19 +511,17 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
               <div key={`${miner.name}:${miner.level}`} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
                 <span className="relative flex h-10 w-12 shrink-0 items-center justify-center">
                   {miner.image && <img src={miner.image} alt="" loading="lazy" className="max-h-10 max-w-12 object-contain" style={{ imageRendering: 'pixelated' }} />}
-                  {/* rarity, and beside it whether the miner can be sold */}
-                  <span className="absolute -left-1 -top-1 flex items-center gap-0.5">
-                    {miner.level > 0 && <RarityIcon rarity={RARITY_BY_LEVEL[miner.level] ?? 'common'} size={11} />}
-                    {minerSell(miner) != null && <SellIcon sellable={minerSell(miner)!} size={11} />}
-                  </span>
+                  {/* rarity, and beside it whether the miner can be sold, on the miner's own top-left corner */}
+                  {miner.image && <RarityCorner rarity={RARITY_BY_LEVEL[miner.level] ?? 'common'}
+                    extra={minerSell(miner) != null ? <SellIcon sellable={minerSell(miner)!} size={11} /> : undefined} />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-100">
                     <span className="truncate" title={miner.name}>{miner.name}</span>
-                    <span className="ml-auto shrink-0 text-slate-300">×{miner.count}</span>
+                    {miner.count > 1 && <span className="ml-auto shrink-0 text-slate-300">×{miner.count}</span>}
                   </p>
-                  <p className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-cyan-300">
-                    {formatHashrate(miner.power)} | {fmt(miner.bonus)}%
+                  <p className="mt-0.5 whitespace-nowrap text-sm font-bold tabular-nums text-slate-200">
+                    {formatHashrate(miner.power)} | <span className="text-cyan-300">{fmt(miner.bonus)}%</span>
                   </p>
                 </div>
               </div>

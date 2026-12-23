@@ -514,30 +514,33 @@ export default function MinerCollection() {
     <div className="space-y-3" ref={top}>
       <div>{/* no box around the search row */}
         <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          {/* the search with the Basic / Merge counts beside it (they stay together on narrow screens) */}
+          <div className="flex min-w-0 flex-1 basis-[300px] items-center gap-1.5">
+          <div className="relative min-w-[110px] flex-1 sm:max-w-xs">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder={searchPlaceholder}
-              className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
+              className="h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg text-[13px] text-white pl-8 pr-8 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
             {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
           </div>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Common versions of the miners shown">
+            <span className="h-9 px-2.5 flex items-center gap-1.5 rounded-lg border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Common versions of the miners shown">
               Basic <b className="text-white font-semibold">{basicCount.toLocaleString()}</b>
             </span>
-            <span className="h-10 px-3 flex items-center gap-1.5 rounded-xl border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Merged versions of the miners shown (one per rarity)">
+            <span className="h-9 px-2.5 flex items-center gap-1.5 rounded-lg border border-slate-700 bg-tint-0f0b17 text-[13px] text-slate-400 whitespace-nowrap" title="Merged versions of the miners shown (one per rarity)">
               Merge <b className="text-white font-semibold">{mergeCount.toLocaleString()}</b>
             </span>
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
             <label className="relative flex items-center">
               <ArrowUpDown className="absolute left-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
               <select value={sort} onChange={e => setPref('sort', e.target.value as SortKey)} title="Sort"
-                className="h-10 bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
+                className="h-9 bg-tint-0f0b17 border border-slate-700 rounded-lg text-[13px] text-white pl-8 pr-2 focus:outline-none focus:border-purple-500">
                 {SORTS.map(s => <option key={s.key} value={s.key} className="bg-tint-1a1328">{s.label}</option>)}
               </select>
             </label>
             {/* filters open as a dropdown under the button (like Hamsters); a click outside closes it */}
             <div ref={filterRef} className="relative">
               <button type="button" onClick={() => setShowFilters(s => !s)} title="Filters" aria-label="Filters" aria-expanded={showFilters}
-                className={`relative h-10 w-10 grid place-items-center rounded-xl border transition ${showFilters || anyFilter ? 'bg-slate-700 border-slate-600 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+                className={`relative h-9 w-9 grid place-items-center rounded-lg border transition ${showFilters || anyFilter ? 'bg-slate-700 border-slate-600 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
                 <Filter className="h-4 w-4" />
                 {anyFilter && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-purple-400" />}
               </button>

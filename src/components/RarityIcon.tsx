@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../lib/utils'
 import common from '../assets/rarities/common.png'
 import uncommon from '../assets/rarities/uncommon.png'
@@ -68,13 +68,15 @@ function artBox(img: HTMLImageElement): { x: number; y: number } | null | undefi
  * Pictures are often letterboxed (object-contain in a wider or taller box), so the badge finds where the picture is
  * actually drawn and sits on that corner, not on the box's.
  */
-export function RarityCorner({ rarity, size = 12 }: { rarity: string; size?: number }) {
-  // common is the default: no badge for it on rewards (only the higher rarities stand out)
-  if (rarity.toLowerCase() === 'common') return null
-  return <RarityCornerBadge rarity={rarity} size={size} />
+export function RarityCorner({ rarity, size = 12, extra }: { rarity: string; size?: number; extra?: ReactNode }) {
+  // common is the default: no badge for it on rewards (only the higher rarities stand out); `extra` (such as the
+  // sellable mark) sits beside it, and shows on its own for a common one
+  const common = rarity.toLowerCase() === 'common'
+  if (common && !extra) return null
+  return <RarityCornerBadge rarity={common ? null : rarity} size={size} extra={extra} />
 }
 
-function RarityCornerBadge({ rarity, size }: { rarity: string; size: number }) {
+function RarityCornerBadge({ rarity, size, extra }: { rarity: string | null; size: number; extra?: ReactNode }) {
   const ref = useRef<HTMLSpanElement | null>(null)
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   useEffect(() => {
@@ -95,10 +97,18 @@ function RarityCornerBadge({ rarity, size }: { rarity: string; size: number }) {
       // on the art's top-left corner, mostly outside it: only the badge's bottom-right overlaps the miner
       // (as on RollerCoin)
       const bw = badge?.offsetWidth || size * 1.4, bh = badge?.offsetHeight || size
-      setAt({
-        left: img.offsetLeft + (cw - w) / 2 + (art ? art.x * kx : 0) - bw * 0.6,
-        top: img.offsetTop + (ch - h) / 2 + (art ? art.y * ky : 0) - bh * 0.6,
-      })
+      let left = img.offsetLeft + (cw - w) / 2 + (art ? art.x * kx : 0) - Math.min(bw, size * 1.6) * 0.6   // (with a mark beside it, only the rarity hangs out)
+      let top = img.offsetTop + (ch - h) / 2 + (art ? art.y * ky : 0) - bh * 0.6
+      // but never past the edge of the box the reward sits in (a wide miner filling its box would push it out)
+      const parent = badge?.offsetParent as HTMLElement | null
+      let box: HTMLElement | null = parent
+      for (let i = 0; box && i < 4 && getComputedStyle(box).borderTopWidth === '0px'; i++) box = box.parentElement
+      if (parent && box && getComputedStyle(box).borderTopWidth !== '0px') {
+        const p = parent.getBoundingClientRect(), b = box.getBoundingClientRect()
+        const minL = b.left + 2 - p.left, minT = b.top + 2 - p.top
+        left = Math.max(left, minL); top = Math.max(top, minT)
+      }
+      setAt({ left, top })
     }
     place()
     img.addEventListener('load', place)
@@ -106,9 +116,9 @@ function RarityCornerBadge({ rarity, size }: { rarity: string; size: number }) {
     return () => { img.removeEventListener('load', place); ro.disconnect(); clearTimeout(retry) }
   }, [])
   return (
-    <span ref={ref} className={cn('pointer-events-none absolute z-10 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]', !at && 'left-0 top-0')}
+    <span ref={ref} className={cn('pointer-events-none absolute z-10 flex items-center gap-0.5 leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]', !at && 'left-0 top-0', extra && '[&>*]:pointer-events-auto')}
       style={at ?? undefined}>
-      <RarityIcon rarity={rarity} size={size} />
+      {rarity && <RarityIcon rarity={rarity} size={size} />}{extra}
     </span>
   )
 }

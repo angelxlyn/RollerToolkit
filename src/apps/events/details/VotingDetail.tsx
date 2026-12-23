@@ -5,6 +5,7 @@ import { rcImg } from '../../../lib/rcImage'
 import type { VotingData, VotingOffer, VotingOption, VotingSide } from '../../../lib/rcVoting'
 import { formatHashrate, RC } from '../../../lib/utils'
 import { useElementWidth } from '../../../hooks/useElementWidth'
+import { TrimmedImg } from '../../../components/TrimmedImg'
 import type { DetailProps } from '../eventTypes'
 
 const REWARD_ICONS = Object.fromEntries(
@@ -24,14 +25,14 @@ function countdown(ms: number) {
   return `${m}m ${sec}s`
 }
 
+/** how long a vote takes, like RollerCoin's vote timer: "0h 00m 59s" (always the hours, two-digit minutes and seconds) */
 function durationText(sec: number) {
   if (sec <= 0) return 'instant'
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60
-  const parts: string[] = []
-  if (h) parts.push(`${h}h`)
-  if (m) parts.push(`${m}m`)
-  if (s || !parts.length) parts.push(`${s}s`)
-  return parts.join(' ')
+  // RollerCoin's timer starts a second under the full time (a 1 minute vote shows "0h 00m 59s")
+  const t = Math.max(0, Math.floor(sec) - 1)
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60
+  const p2 = (x: number) => String(x).padStart(2, '0')
+  return `${h}h ${p2(m)}m ${p2(s)}s`
 }
 
 function LevelReward({ r }: { r: EventReward }) {
@@ -72,57 +73,66 @@ const SIDE_CLS = [
 function OptionCard({ opt, sideIndex, mirror }: {
   opt: VotingOption; side?: VotingSide; sideIndex: number; mirror?: boolean
 }) {
-  // two columns: the vote's name, power and cost · the miner with its craft time under it
-  const info = (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-2 text-center">
-      <div className="min-w-0 max-w-full">
+  // two columns: what a vote takes · the vote's name, power and miner; in one column (a narrow
+  // card) the miner comes right under its name and power, then what a vote takes, then the time
+  const [cardRef, cardW] = useElementWidth<HTMLDivElement>()
+  const stacked = cardW > 0 && cardW < 2 * 112 + 8 + 32 + 180 + 28   // the cost boxes, the gap and the miner side don't fit in a row
+  const head = (
+      <div className="min-w-0 max-w-full text-center">
         <p className="truncate text-sm text-slate-300" title={opt.name}>{opt.name}</p>
         <p className="font-display text-base font-bold tabular-nums text-white">
           {formatHashrate(opt.power)}{opt.bonus > 0 && <span className="text-sm font-semibold text-cyan-300"> | {pct(opt.bonus)}</span>}
         </p>
       </div>
-      {/* what one vote takes: the ticket(s) and the price in one row */}
-      <div className="flex w-full flex-wrap gap-2">
+  )
+  const cost = (
+      // what one vote takes: the ticket(s) and the price in one row
+      <div className="flex w-full flex-wrap justify-center gap-2">
         {opt.tickets.map((t, i) => (
           <span key={t.itemId || i} title={`${t.count} ticket${t.count === 1 ? '' : 's'} a vote`}
-            className="inline-flex min-w-[120px] flex-[2] items-center justify-center gap-2.5 rounded-lg bg-black/30 px-3 py-2 text-lg font-bold tabular-nums text-white">
-            {t.image && <img src={rcImg(t.image)} alt="" className="h-14 w-28 object-contain" style={{ imageRendering: 'pixelated' }} />}
+            className="inline-flex h-10 min-w-[7rem] items-center justify-center gap-2 rounded-lg bg-black/30 px-2.5 text-base font-bold tabular-nums text-white">
+            {/* the ticket at its own shape (no empty space beside it), as tall as the box allows */}
+            {t.image && <TrimmedImg src={rcImg(t.image)} height={24} maxWidth={60} style={{ imageRendering: 'pixelated' }} />}
             ×{t.count}
           </span>
         ))}
         {opt.price > 0 && (
           <span title={`${fmt(opt.price)} ${opt.currency.toUpperCase()} a vote`}
-            className="inline-flex min-w-[72px] flex-1 items-center justify-center gap-2 rounded-lg bg-black/30 px-3 py-2 text-lg font-bold tabular-nums text-white">
-            <img src={RC.currencyIcon(opt.currency)} alt="" className="h-5 w-5 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />
-            {fmt(opt.price)}
+            className="inline-flex h-10 min-w-[7rem] items-center justify-center gap-2 rounded-lg bg-black/30 px-3 text-base font-bold tabular-nums text-white">
+            <img src={RC.currencyIcon(opt.currency)} alt="" className="h-6 w-6 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />
+            {opt.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         )}
       </div>
-    </div>
   )
-  const picture = (
-    <div className="flex min-w-0 flex-col items-center justify-center gap-1.5">
+  const miner = (
       <div className="flex w-full items-center justify-center">
-        {opt.filename && <img src={RC.minerImage(opt.filename)} alt={opt.name} loading="lazy" className="max-h-28 w-full max-w-[220px] object-contain" style={{ imageRendering: 'pixelated' }} />}
+        {/* at its own shape, so there's no empty band between the name and the miner */}
+        {opt.filename && <TrimmedImg src={RC.minerImage(opt.filename)} alt={opt.name} height={64} maxWidth={130} style={{ imageRendering: 'pixelated' }} />}
       </div>
-      {opt.craftSeconds > 0 && (
+  )
+  const time = opt.craftSeconds > 0 && (
         <span className="inline-flex items-center gap-1 rounded-lg border border-purple-400/25 bg-purple-500/15 px-2.5 py-1 text-xs font-semibold tabular-nums text-purple-200">
           <Clock className="h-3.5 w-3.5" /> {durationText(opt.craftSeconds)}
         </span>
-      )}
-    </div>
   )
+  // side by side: what a vote takes (ticket, price, time) on the outer side; the vote's name and power with its
+  // miner on the inner side
+  const info = <div className="flex min-w-0 flex-col items-center justify-center gap-2">{cost}{time}</div>
+  const picture = <div className="flex w-[180px] max-w-full flex-col items-center justify-center gap-1">{head}{miner}</div>
   return (
     // two equal halves that fill the card (one column when it gets too narrow)
-    <div className={`grid min-w-0 grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-stretch gap-3 rounded-xl border-2 bg-tint-14111f p-3 ${SIDE_CLS[sideIndex % 2].border}`}>
-      {mirror ? <>{picture}{info}</> : <>{info}{picture}</>}
+    // (the two halves sit together in the middle, not spread to the card's edges)
+    <div ref={cardRef} className={`flex min-w-0 flex-wrap items-center justify-center gap-x-8 gap-y-3 rounded-xl border-2 bg-tint-14111f p-3 ${SIDE_CLS[sideIndex % 2].border}`}>
+      {stacked ? <div className="flex min-w-0 flex-col items-center gap-2">{head}<div className="-mt-1">{miner}</div>{cost}{time}</div>
+        : mirror ? <>{picture}{info}</> : <>{info}{picture}</>}
     </div>
   )
 }
 
 /** the big VS between the two votes (the same red-to-blue as the two sides) */
 const BigVs = () => (
-  <span className="select-none bg-gradient-to-b from-rose-400 via-white to-sky-400 bg-clip-text px-2 font-display text-5xl font-black italic tracking-wider text-transparent">VS</span>
+  <span className="select-none bg-gradient-to-b from-rose-400 via-white to-sky-400 bg-clip-text px-2 font-display text-7xl font-black italic tracking-wider text-transparent">VS</span>
 )
 
 /** a day's votes in the same order as the sides: each vote goes under the side whose name it shares a word with
@@ -209,8 +219,8 @@ export default function VotingDetail({ event, now }: DetailProps) {
                       {r ? <LevelReward r={r} /> : null}
                     </span>
                     {r && (
-                      <span className="text-[11px] leading-tight text-slate-200 line-clamp-2">
-                        {r.miner ? r.miner.name : r.label}
+                      <span className="block max-w-full text-[11px] leading-tight text-slate-200">
+                        <span className="line-clamp-2">{r.miner ? r.miner.name : r.label}</span>
                         {r.miner && (
                           <span className="block text-[10px] text-slate-400 tabular-nums">
                             {formatHashrate(r.miner.power)} | <span className="text-cyan-300">{pct(r.miner.bonus)}</span>

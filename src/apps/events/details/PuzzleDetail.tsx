@@ -138,8 +138,8 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
                       {r ? <LevelReward r={r} /> : null}
                     </span>
                     {r && (
-                      <span className="text-[11px] leading-tight text-slate-200 line-clamp-2">
-                        {r.miner ? r.miner.name : r.label}
+                      <span className="block max-w-full text-[11px] leading-tight text-slate-200">
+                        <span className="line-clamp-2">{r.miner ? r.miner.name : r.label}</span>
                         {r.miner && <span className="block text-[10px] text-slate-400 tabular-nums">{formatHashrate(r.miner.power)} | <span className="text-cyan-300">{r.miner.bonus.toLocaleString(undefined, { maximumFractionDigits: 2 })}%</span></span>}
                       </span>
                     )}

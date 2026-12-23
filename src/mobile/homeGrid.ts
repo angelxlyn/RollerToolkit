@@ -5,7 +5,8 @@
  * a page's items.
  */
 export interface Placed { it: string; c: number; r: number }
-export interface Size { w: number; h: number; step?: number }
+/** `step`: columns it moves by; `stepR`: rows it moves by (defaults to `step`) */
+export interface Size { w: number; h: number; step?: number; stepR?: number }
 export type SizeOf = (it: string) => Size
 
 /**
@@ -18,7 +19,7 @@ export function settle(items: Placed[], sizeOf: SizeOf, cols: number, first: str
   const taken = new Set<string>()
   const sizeFit = (it: string) => {
     const s = sizeOf(it)
-    return { w: Math.max(1, Math.min(cols, s.w)), h: Math.max(1, s.h), step: Math.max(1, s.step ?? 1) }
+    return { w: Math.max(1, Math.min(cols, s.w)), h: Math.max(1, s.h), step: Math.max(1, s.step ?? 1), stepR: Math.max(1, s.stepR ?? s.step ?? 1) }
   }
   const fits = (c: number, r: number, s: Size) => {
     if (c < 0 || r < 0 || c + s.w > cols) return false
@@ -34,19 +35,19 @@ export function settle(items: Placed[], sizeOf: SizeOf, cols: number, first: str
   const lowest = items.reduce((m, p) => Math.max(m, Math.max(0, p.r) + sizeFit(p.it).h), 0)
   for (const p of order) {
     const s = sizeFit(p.it)
-    const st = s.step
+    const st = s.step!, sr = s.stepR!
     const maxC = Math.floor((cols - s.w) / st) * st
     let c = Math.min(Math.max(0, Math.round(p.c / st) * st), maxC)
-    let r = p.r < 0 ? 0 : Math.round(p.r / st) * st
+    let r = p.r < 0 ? 0 : Math.round(p.r / sr) * sr
     if (p.r < 0) {
       // the first free spot from the top, reading row by row
-      search: for (let rr = 0; rr < 1000; rr += st) {
+      search: for (let rr = 0; rr < 4000; rr += sr) {
         for (let cc = 0; cc <= maxC; cc += st) if (fits(cc, rr, s)) { c = cc; r = rr; break search }
       }
     } else if (!fits(c, r, s)) {
       // the nearest free spot (higher up first when two are as near)
       let best: [number, number, number] | null = null
-      for (let rr = 0; rr <= lowest + s.h + st; rr += st) {
+      for (let rr = 0; rr <= lowest + s.h + sr; rr += sr) {
         for (let cc = 0; cc <= maxC; cc += st) {
           if (!fits(cc, rr, s)) continue
           const d = (cc - c) ** 2 + (rr - r) ** 2
@@ -54,7 +55,7 @@ export function settle(items: Placed[], sizeOf: SizeOf, cols: number, first: str
         }
       }
       if (best) { c = best[1]; r = best[2] }
-      else { r = Math.ceil(lowest / st) * st; c = 0 }       // nothing free: below everything
+      else { r = Math.ceil(lowest / sr) * sr; c = 0 }       // nothing free: below everything
     }
     take(c, r, s)
     out.push({ it: p.it, c, r })

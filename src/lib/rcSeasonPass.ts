@@ -178,7 +178,7 @@ function parseRewardPayload(r: Obj): Omit<SeasonReward, 'id' | 'level' | 'isFree
       return { ...base, label: `${amount.toLocaleString()} Season XP` }
     case 'power': {
       const days = n(r.ttl_time) ? Math.round(n(r.ttl_time)! / 86400000 * 10) / 10 : null
-      return { ...base, label: `${formatHashrate(amount)} power${days ? ` for ${days} day${days === 1 ? '' : 's'}` : ''}` }
+      return { ...base, label: `${formatHashrate(amount)}${days ? ` for ${days} day${days === 1 ? '' : 's'}` : ''}` }
     }
     case 'money': {
       const cur = String(r.currency || 'RLT')

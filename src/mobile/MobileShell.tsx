@@ -8,6 +8,7 @@ import { useWindowManager } from '../desktop/windowStore'
 import { BonusQuestWidget } from '../desktop/BonusQuestWidget'
 import { PromoCodeWidget } from '../desktop/PromoCodeWidget'
 import { GoalWidget } from '../desktop/GoalWidget'
+import { sortApps, useAppOrder } from '../desktop/prefs'
 import { pathForApp } from '../lib/appRoutes'
 import { flow, inReadingOrder, rowsUsed, settle, type Placed, type Size } from './homeGrid'
 
@@ -45,14 +46,18 @@ type Item = string
 const appItem = (id: AppId): Item => `app:${id}`
 const widgetItem = (id: WidgetId): Item => `widget:${id}`
 const CLOCK: Item = 'clock'
-const ALL_ITEMS: Item[] = [CLOCK, ...HOME_APPS.map(a => appItem(a.id)), ...WIDGET_IDS.map(widgetItem)]
+// (the time and date sit in the header now, beside the name, so they're no longer an item on the pages)
+const ALL_ITEMS: Item[] = [...HOME_APPS.map(a => appItem(a.id)), ...WIDGET_IDS.map(widgetItem)]
 const isApp = (it: Item) => it.startsWith('app:')
 const removable = (it: Item) => !isApp(it)   // apps always stay on a page (moved, never taken off)
 const itemName = (it: Item) => it === CLOCK ? 'Time and date'
   : it.startsWith('widget:') ? WIDGET_NAME[it.slice(7) as WidgetId] : APP_BY_ID[it.slice(4) as AppId]?.title ?? it
 
 /** the saved home screen: where each item is on each page, for this many columns */
-interface Layout { cols: number; pages: Placed[][]; hidden: Item[] }
+/** `rv`: rows per icon the layout was saved with (older layouts: 2) */
+interface Layout { cols: number; rv?: number; pages: Placed[][]; hidden: Item[] }
+/** rows per icon: fine rows, so a widget can be just as tall as its card (icons move half an icon at a time, the squares of the guide) */
+const V = 8
 const LS_LAYOUT = 'rollertoolkit_mobile_grid2'
 
 /** the jiggle while rearranging (icons a bit more than the wide cards) */
@@ -80,6 +85,8 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
 
   const front: AppId | null = wm.activeId && wm.windows.some(w => w.id === wm.activeId && !w.minimized) ? wm.activeId : null
   const openApps = wm.windows.filter(w => w.id !== front)
+  // the switcher's order, the user's choice (shared with the desktop's Start menu): A–Z or most used
+  const [appOrder, setAppOrder] = useAppOrder()
 
   // the address follows the app on screen; opening an app from the home screen adds a step to the browser's
   // history, so the phone's Back button (or swipe) returns to the home screen instead of leaving the site
@@ -115,17 +122,23 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   const tablet = screenW >= 600
   const cols = screenW >= 1000 ? 8 : tablet ? 6 : 4
   const widgetSpan = tablet ? cols / 2 : cols
-  const ROW_H = tablet ? 104 : 96
+  // tablets are held further away and have bigger screens, so their icons are bigger (like an iPad's home screen)
+  const ICON = tablet ? 76 : 56
+  const ROW_H = tablet ? 132 : 96
   const GAP_X = tablet ? 16 : 8
   const GAP_Y = tablet ? 24 : 16
   // the grid itself is twice as fine (half an icon each way), so widgets and the clock can sit in between, e.g. in
   // the middle of the screen; icons cover 2 × 2 of these and move 2 at a time, so they stay lined up
   const TRACKS = cols * 2
   const GX = GAP_X / 2, GY = GAP_Y / 2
-  const ROW_T = (ROW_H - GY) / 2
+  /** one fine row: the row gap is part of the rows (a widget's cell keeps it free at its bottom) */
+  const RU = ROW_H / V
 
+  // each widget is as tall as it needs: its card is measured at its natural height and given the fewest rows that
+  // hold it, so there's no big empty space under it (and it grows if its content does)
+  const [fit, setFit] = useState<Record<string, number>>({})
   const sizeOf = useCallback((it: Item): Size =>
-    isApp(it) ? { w: 2, h: 2, step: 2 } : { w: it === CLOCK ? CLOCK_W : widgetSpan * 2, h: ROWS[it] ?? 2 }, [widgetSpan])
+    isApp(it) ? { w: 2, h: V, step: 2, stepR: V / 2 } : { w: it === CLOCK ? CLOCK_W : widgetSpan * 2, h: fit[it] ?? (ROWS[it] ?? 2) * V / 2 }, [widgetSpan, fit])
 
   // ── the layout ──
   /** a saved layout, made right for these columns: unknown items dropped, missing ones added (apps and the clock
@@ -137,6 +150,9 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
     let pages: Placed[][] = Array.from({ length: count }, (_, i) => (Array.isArray(rawPages?.[i]) ? rawPages![i] : [])
       .filter((p): p is Placed => !!p && typeof p.it === 'string' && ALL_ITEMS.includes(p.it) && !seen.has(p.it) && (seen.add(p.it), true))
       .map(p => ({ it: p.it, c: Number(p.c) || 0, r: Number(p.r) || 0 })))
+    // saved with coarser rows: scale the rows to these
+    const was = Number(saved?.rv) || 2
+    if (was !== V) pages = pages.map(pg => pg.map(q => ({ ...q, r: Math.round(q.r * V / was) })))
     if (saved?.cols !== TRACKS) pages = pages.map(pg => flow(inReadingOrder(pg), sizeOf, TRACKS))
     const hidden = (Array.isArray(saved?.hidden) ? saved!.hidden! : []).filter((it): it is Item => ALL_ITEMS.includes(it) && removable(it) && !seen.has(it) && (seen.add(it), true))
     for (const it of ALL_ITEMS) {
@@ -145,7 +161,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
       // the clock starts at the top, in the middle
       pages[p].push(it === CLOCK ? { it, c: Math.floor((TRACKS - CLOCK_W) / 2), r: 0 } : { it, c: 0, r: -1 })
     }
-    return { cols: TRACKS, pages: pages.map(pg => settle(pg, sizeOf, TRACKS, pg.some(p => p.it === CLOCK && p.r === 0) ? [CLOCK] : [])), hidden }
+    return { cols: TRACKS, rv: V, pages: pages.map(pg => settle(pg, sizeOf, TRACKS, pg.some(p => p.it === CLOCK && p.r === 0) ? [CLOCK] : [])), hidden }
   }, [TRACKS, sizeOf])
   const [layout, setLayoutState] = useState<Layout>(() => {
     let saved: Partial<Layout> | null = null
@@ -161,7 +177,22 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   // the widget sizes changed (a phone turned into a tablet layout): move what overlaps out of the way
   useEffect(() => {
     setLayout({ ...layout, pages: layout.pages.map(pg => settle(pg, sizeOf, TRACKS)) })
-  }, [widgetSpan]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [widgetSpan, fit]) // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const next: Record<string, number> = {}
+    for (const [it, cell] of itemEls.current) {
+      if (isApp(it) || it === CLOCK) continue
+      const wrap = cell.firstElementChild as HTMLElement | null
+      const card = wrap?.firstElementChild as HTMLElement | null
+      if (!wrap || !card) continue
+      const was = [wrap.style.height, card.style.height]
+      wrap.style.height = 'auto'; card.style.height = 'auto'
+      const h = card.getBoundingClientRect().height
+      wrap.style.height = was[0]; card.style.height = was[1]
+      if (h > 0) next[it] = Math.max(1, Math.ceil((h + GY - 0.5) / RU))
+    }
+    if (Object.keys(next).some(k => next[k] !== fit[k])) setFit(f => ({ ...f, ...next }))
+  })
   const pageCount = layout.pages.length
   const pageOf = (lay: Layout, it: Item) => lay.pages.findIndex(pg => pg.some(p => p.it === it))
 
@@ -204,13 +235,17 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   useEffect(() => {
     if (editing) return
     setAdding(false); setMoving(null); setDrag(null)
-    // Done: pages left empty go away (one always stays)
+  }, [editing])
+  useEffect(() => {
+    if (editing) return
+    // outside rearranging there are no empty pages (Done, or a page left empty some other way, such as an item that's
+    // no longer on the home screen): they go away (one always stays)
     const kept = layout.pages.filter(pg => pg.length > 0)
     if (kept.length !== layout.pages.length) {
       setLayout({ ...layout, pages: kept.length ? kept : [[]] })
       setPage(pg => Math.min(pg, Math.max(0, kept.length - 1)))
     }
-  }, [editing]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [editing, layout]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── the pages: swipe sideways (finger, or dragging with a mouse); up and down still scrolls the page. A swipe of
   // a quarter of the screen, or a quick flick, turns the page; a click after a swipe is ignored ──
@@ -295,7 +330,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
     const box = pageBoxes.current[p], grid = gridEls.current[p]
     if (!box || !grid) return 99
     const top = grid.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
-    return Math.max(2, Math.floor((box.clientHeight - top - 56 + GY) / (ROW_T + GY)))
+    return Math.max(V, Math.floor((box.clientHeight - top - 56 + GY) / RU))
   }
   // after a change: what reaches below the bottom moves to the next page (a new one if needed); with all pages
   // full the last page scrolls and a note says so
@@ -379,8 +414,10 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
         const s = sizeOf(d.it)
         const st = s.step ?? 1
         const snap = (v: number) => Math.round(v / st) * st
+        const sr = s.stepR ?? st
+        const snapR = (v: number) => Math.round(v / sr) * sr
         const c = Math.max(0, Math.min(Math.floor((TRACKS - Math.min(TRACKS, s.w)) / st) * st, snap((e.clientX - d.offX - g.left) / (colW + GX))))
-        const r = Math.max(0, Math.min(Math.floor(Math.max(0, rowsFit(p) - s.h) / st) * st, snap((e.clientY - d.offY - g.top) / (ROW_T + GY))))
+        const r = Math.max(0, Math.min(Math.floor(Math.max(0, rowsFit(p) - s.h) / sr) * sr, snapR((e.clientY - d.offY - g.top) / RU)))
         const cell = `${c},${r}`
         if (cell !== d.cell) {
           next.cell = cell
@@ -433,8 +470,8 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
       return (
         <span className="flex flex-col items-center gap-1.5"
           style={wiggle ? { animation: `rt-wiggle .14s ${(i % 3) * 0.05}s ease-in-out infinite alternate` } : undefined}>
-          <AppIcon id={id} size={56} />
-          <span className="line-clamp-2 text-[11px] font-semibold leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{a.label ?? a.title}</span>
+          <AppIcon id={id} size={ICON} />
+          <span className={`line-clamp-2 font-semibold leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] ${tablet ? 'text-[13px]' : 'text-[11px]'}`}>{a.label ?? a.title}</span>
           {/* open (you left it, it's as you left it) */}
           <span className={`h-1 w-1 rounded-full ${wm.windows.some(w => w.id === id) ? 'bg-white' : 'bg-transparent'}`} />
         </span>
@@ -458,7 +495,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
     const s = sizeOf(it)
     const held = drag?.it === it                                   // its cell stays empty while it's dragged
     const wiggle = editing && !held
-    const place = { gridColumn: `${q.c + 1} / span ${Math.min(TRACKS, s.w)}`, gridRow: `${q.r + 1} / span ${s.h}` }
+    const place = { gridColumn: `${q.c + 1} / span ${Math.min(TRACKS, s.w)}`, gridRow: `${q.r + 1} / span ${s.h}`, ...(isApp(it) ? {} : { paddingBottom: GY }) }
     const badges = editing && !held && (
       <div className="absolute -left-1 -top-1 z-20 flex gap-1">
         {removable(it) && badge(`Remove ${itemName(it)}`, () => takeOff(it), Minus, 'bg-slate-200 text-slate-900')}
@@ -500,16 +537,16 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
    *  dashed line where the page ends */
   const gridGuide = (p: number, items: Placed[]) => {
     const fit = rowsFit(p)
-    const rows = Math.max(fit, rowsUsed(items, sizeOf) + 2)
+    const rows = Math.max(fit, rowsUsed(items, sizeOf) + V)
     return (
       <>
-        <div aria-hidden className="pointer-events-none absolute inset-0 grid" style={{ ...gridStyle, gridTemplateRows: `repeat(${rows}, ${ROW_T}px)` }}>
-          {Array.from({ length: rows * TRACKS }, (_, k) => (
+        <div aria-hidden className="pointer-events-none absolute inset-0 grid" style={{ ...gridStyle, rowGap: GY, gridTemplateRows: `repeat(${Math.ceil(rows / (V / 2))}, ${RU * V / 2 - GY}px)` }}>
+          {Array.from({ length: Math.ceil(rows / (V / 2)) * TRACKS }, (_, k) => (
             <div key={k} className="rounded-[3px] border border-white/15 bg-white/[0.03]" />
           ))}
         </div>
         <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed border-amber-300/80"
-          style={{ top: fit * (ROW_T + GY) - GY / 2 }}>
+          style={{ top: fit * RU - GY / 2 }}>
           <span className="absolute right-0 -top-5 rounded bg-amber-300/90 px-1.5 text-[10px] font-bold text-black">page ends</span>
         </div>
       </>
@@ -519,7 +556,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   /** every app, for the app switcher */
   const [switcher, setSwitcher] = useState(false)
   useEffect(() => { setSwitcher(false) }, [front])
-  const gridStyle = useMemo(() => ({ gridTemplateColumns: `repeat(${TRACKS}, minmax(0, 1fr))`, gridAutoRows: `${ROW_T}px`, columnGap: GX, rowGap: GY }), [TRACKS, ROW_T, GX, GY])
+  const gridStyle = useMemo(() => ({ gridTemplateColumns: `repeat(${TRACKS}, minmax(0, 1fr))`, gridAutoRows: `${RU}px`, columnGap: GX, rowGap: 0 }), [TRACKS, RU, GX])
 
   return (
     <div ref={rootRef} className="fixed inset-0 overflow-hidden bg-tint-140a2e font-body text-white">
@@ -548,11 +585,16 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
                         <p className="font-display text-lg font-bold leading-tight">RollerToolkit</p>
                         <p className="text-xs text-purple-200/80">Tools for RollerCoin</p>
                       </div>
+                      {/* (Add / Done take this corner while rearranging) */}
+                      <div className={`shrink-0 text-right ${editing ? 'invisible' : ''}`}>
+                        <p className={`whitespace-nowrap font-display font-bold leading-tight tabular-nums drop-shadow ${tablet ? 'text-2xl' : 'text-xl'}`}>{time}</p>
+                        <p className="whitespace-nowrap text-xs text-purple-100/90 drop-shadow">{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                      </div>
                     </header>
                   )}
                   {editing && p !== 0 && <div className="h-10" />/* room for Add / Done */}
                   <div ref={el => { gridEls.current[p] = el }} className="relative mt-5 grid"
-                    style={{ ...gridStyle, minHeight: editing ? (rowsUsed(items, sizeOf) + 2) * (ROW_T + GY) : undefined }}>
+                    style={{ ...gridStyle, minHeight: editing ? (rowsUsed(items, sizeOf) + V) * RU : undefined }}>
                     {SHOW_GRID && editing && gridGuide(p, items)}
                     {items.map((q, i) => renderItem(q, i, p))}
                     {items.length === 0 && (
@@ -702,9 +744,18 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
                 </div>
               </>
             )}
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-purple-200/80">All apps</p>
+            <div className="mb-2 flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-purple-200/80">All apps</p>
+              <div className="ml-auto flex rounded-full bg-white/10 p-0.5 text-[11px] font-semibold" role="group" aria-label="Order">
+                {([['az', 'A–Z'], ['used', 'Most used']] as const).map(([k, l]) => (
+                  <button key={k} type="button" onClick={() => setAppOrder(k)} aria-pressed={appOrder === k}
+                    className={`rounded-full px-2.5 py-1 ${appOrder === k ? 'bg-white text-violet-900' : 'text-purple-100/80'}`}>{l}</button>
+                ))}
+              </div>
+            </div>
             <div className="grid gap-x-2 gap-y-4 pb-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-              {HOME_APPS.filter(a => a.id !== front).map(a => (
+              {/* A–Z, or most used first (the rest and ties A–Z) */}
+              {sortApps(HOME_APPS.filter(a => a.id !== front), appOrder).map(a => (
                 <button key={a.id} type="button" onClick={() => wm.open(a.id)}
                   className="flex flex-col items-center gap-1.5 rounded-xl p-1 text-center active:scale-95 active:bg-white/10">
                   <AppIcon id={a.id} size={48} />

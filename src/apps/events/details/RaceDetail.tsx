@@ -108,8 +108,10 @@ export default function RaceDetail({ event, now }: DetailProps) {
               <span>Get</span><Points n={need} size="h-6 w-6" /><span>to join {raceName}</span>
             </h4>
             {until !== null && (
-              <p className={`inline-flex items-center gap-1 text-xs ${open ? 'text-sky-200' : 'text-slate-500'}`}>
-                <Clock className="h-3.5 w-3.5" />{open ? `Qualification closes in ${left(until - now)} · ${dateText(ev.qualifyUntil!)}` : `Qualification closed ${dateText(ev.qualifyUntil!)}`}
+              <p className={`flex flex-wrap items-center justify-center gap-x-1 text-center text-xs ${open ? 'text-sky-200' : 'text-slate-500'}`}>
+                {/* the countdown and the date each stay on one line: on a narrow box the date moves under it whole */}
+                <span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock className="h-3.5 w-3.5" />{open ? `Qualification closes in ${left(until - now)}` : 'Qualification closed'}</span>
+                <span className="whitespace-nowrap">{open ? `· ${dateText(ev.qualifyUntil!)}` : dateText(ev.qualifyUntil!)}</span>
               </p>
             )}
           </div>

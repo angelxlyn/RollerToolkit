@@ -60,14 +60,14 @@ function RewardIcon({ r, size = 28 }: { r: AchievementReward; size?: number }) {
 }
 
 /** one total; `sub` (the miners' power and bonus) goes on the same line, or under it when the panel is narrow */
-function TotalChip({ icon, value, label, sub }: { icon?: string; value: string; label: string; sub?: string }) {
+function TotalChip({ icon, value, label, sub }: { icon?: string; value: string; label: string; sub?: ReactNode }) {
   return (
     <span className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg bg-black/30 px-2.5 py-1.5 text-sm">
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         {icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}
         <b className="text-white tabular-nums">{value}</b><span className="text-slate-400">{label}</span>
       </span>
-      {sub && <span className="whitespace-nowrap tabular-nums text-slate-400">{sub}</span>}
+      {sub && <span className="whitespace-nowrap tabular-nums text-slate-400"><span className="mr-1.5 text-slate-500">·</span>{sub}</span>}
     </span>
   )
 }
@@ -81,7 +81,7 @@ function TotalChips({ t }: { t: Totals }) {
       {t.RST > 0 && <TotalChip icon={REWARD_ICONS.rst} value={fmt(t.RST)} label="RST" />}
       {t.batteries > 0 && <TotalChip icon={REWARD_ICONS.battery} value={fmt(t.batteries)} label={t.batteries === 1 ? 'battery' : 'batteries'} />}
       {/* miners last: how many, their power and their bonus */}
-      {t.miners > 0 && <TotalChip value={`${t.miners}`} label={`miner${t.miners === 1 ? '' : 's'}`} sub={`${formatHashrate(t.power)} | ${fmt(t.bonus)}% bonus`} />}
+      {t.miners > 0 && <TotalChip value={`${t.miners}`} label={`miner${t.miners === 1 ? '' : 's'}`} sub={<><b className="text-white">{formatHashrate(t.power)}</b><span className="mx-1.5 text-slate-500">|</span><b className="text-white">{fmt(t.bonus)}%</b> bonus</>} />}
     </div>
   )
 }
@@ -294,15 +294,15 @@ export default function AchievementsApp() {
         <span className="text-xs font-semibold uppercase tracking-wide text-amber-200">Total Rewards</span>
         {hasAny(claimedAll) ? <>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="w-20 text-right text-[11px] font-semibold uppercase tracking-wide text-amber-200">Total</span>
+            <span className="text-center text-[11px] font-semibold uppercase tracking-wide text-amber-200">Total</span>
             <TotalChips t={everything} />
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <span className="w-20 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-300">Remaining</span>
+            <span className="text-center text-[11px] font-semibold uppercase tracking-wide text-slate-300">Remaining</span>
             <TotalChips t={leftAll} />
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 opacity-75">
-            <span className="w-20 text-right text-[11px] font-semibold uppercase tracking-wide text-slate-400">Claimed</span>
+            <span className="text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400">Claimed</span>
             <TotalChips t={claimedAll} />
           </div>
         </> : <TotalChips t={leftAll} />}

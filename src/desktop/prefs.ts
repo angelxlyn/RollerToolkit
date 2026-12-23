@@ -117,3 +117,16 @@ export const focusStyle = (f?: FocusPoint) => {
   const x = f?.x ?? 50, y = f?.y ?? 50, z = Math.max(1, f?.zoom ?? 1)
   return { objectPosition: `${x}% ${y}%`, transform: z > 1 ? `scale(${z})` : undefined, transformOrigin: `${x}% ${y}%` }
 }
+
+/** the order of the app lists (Start menu, the phone's app switcher): A–Z or most used; one choice for both */
+export const PREF_APP_ORDER = 'rollertoolkit_app_order'
+export type AppOrder = 'az' | 'used'
+export function useAppOrder() { return usePref<AppOrder>(PREF_APP_ORDER, 'az') }
+/** apps in that order: A–Z, or most used first (time in front, then times opened; ties A–Z) */
+export function sortApps<T extends { id: string; title: string; label?: string }>(list: T[], order: AppOrder): T[] {
+  const name = (a: T) => a.label ?? a.title
+  if (order !== 'used') return [...list].sort((a, b) => name(a).localeCompare(name(b)))
+  const time = readPref<Record<string, number>>(PREF_APP_TIME, {})
+  const opens = readPref<Record<string, number>>(PREF_APP_OPENS, {})
+  return [...list].sort((a, b) => (time[b.id] ?? 0) - (time[a.id] ?? 0) || (opens[b.id] ?? 0) - (opens[a.id] ?? 0) || name(a).localeCompare(name(b)))
+}

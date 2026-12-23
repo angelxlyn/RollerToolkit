@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { NumberStepper } from '../../components/NumberStepper'
 import { hamsterIconUrl } from '../../lib/hamsterIcons'
@@ -1673,13 +1674,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
         ...(selected.some(s => s.setId) ? [{
           label: 'Set: how many of it you have', control: true, key: (d: D) => d.setHave,
           cell: (d: D) => (d.set ? (
-            <select value={d.setHave} onChange={e => setHaveFor(d.set!, Number(e.target.value))} className={sel} title={`${d.set.name}: changes it for every hamster in the set`}>
-              {Array.from({ length: d.set.members.length }, (_, i) => i + 1).map(n => {
-                const lvl = [...d.set!.levels].filter(l => n >= l.need).sort((x, y) => y.level - x.level)[0]
-                const bonus = (lvl?.bonuses ?? []).map(b => `${abilityName(b.type.replace(/^negative_/, ''))} ${bonusShown(b.type, b.value, true)}`).join(', ')
-                return <option key={n} value={n}>{n}/{d.set!.members.length}{bonus ? ` · ${bonus}` : ' · no bonus'}</option>
-              })}
-            </select>
+            <SetHavePicker set={d.set} value={d.setHave} onChange={n => setHaveFor(d.set!, n)} />
           ) : '-'),
         }] : []),
         ...Array.from({ length: builderSlots }, (_, si) => ({
@@ -1748,10 +1743,13 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   const colW = Math.min(COMPARE_COL_MAX, Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n)))
   // (centred when the columns don't fill the width)
   const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, ${COMPARE_COL_MAX}px)`})`, justifyContent: 'center' }
+  // the section titles and row labels sit over the first column (not at the far left edge when the columns are
+  // centred in a wide window)
+  const lane = boxW ? { width: n * colW + 12 * (n - 1), marginInline: 'auto' } : undefined
 
   return (
     <div ref={box}>
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="mx-auto mb-3 flex max-w-full flex-wrap items-center gap-x-4 gap-y-2" style={lane && selected.length ? { width: n * colW + 12 * (n - 1) + 26 + scrollbarW } : undefined}>
           {/* a quieter outlined button, so the hamsters stay the main thing on the page */}
           <button type="button" onClick={() => openPicker('add')} disabled={free === 0}
             className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/50 bg-purple-500/10 px-3 py-1.5 text-sm font-semibold text-purple-200 hover:border-purple-400 hover:bg-purple-500/20 hover:text-white disabled:opacity-40">
@@ -1768,7 +1766,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           </span>
         </div>
       <div ref={scrollBox} style={boxMaxH ? { maxHeight: boxMaxH } : undefined}
-        className="overflow-auto rounded-xl border border-slate-700 bg-[#1b2a44] [scrollbar-width:thin]">
+        className="mx-auto w-fit max-w-full overflow-auto rounded-xl border border-slate-700 bg-[#1b2a44] [scrollbar-width:thin]">
         <div className="w-max min-w-full">
           {/* the hamsters, pinned on top while the rows scroll */}
           <div className={`sticky top-0 z-10 bg-[#1b2a44] p-3 ${selected.length ? 'border-b border-slate-700' : ''}`}>
@@ -1804,19 +1802,19 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             return (
               <section key={section.id} className="border-t border-slate-700/70 first:border-t-0">
                 <button type="button" onClick={() => setFolded(v => toggled(v, section.id))} aria-expanded={open}
-                  className="flex w-full items-center px-3 py-2.5 text-left hover:bg-white/[0.03]">
+                  className="block w-full px-3 py-2.5 text-left hover:bg-white/[0.03]">
                   {/* stays in view while the columns scroll sideways */}
-                  <span className="sticky left-3 flex items-center gap-2">
+                  <span className="flex" style={lane}><span className="sticky left-3 flex items-center gap-2">
                     <span className="font-display text-base font-bold uppercase tracking-wider text-purple-200">{section.title}</span>
                     <ChevronDown className={`h-4 w-4 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
-                  </span>
+                  </span></span>
                 </button>
                 {open && (
                   <div className="pb-2">
                     {rows.map((row, ri) => {
                       const best = bestOf(row)
                       return (
-                        <div key={ri} className="px-3 py-1.5">
+                        <div key={ri} className="px-3 py-1.5"><div style={lane}>
                           {/* a map's name, above the first of its rows that's shown */}
                           {row.group && row.group !== rows[ri - 1]?.group && <p className="sticky left-3 mb-1 mt-2 w-fit font-display text-[15px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
                           <p className="sticky left-3 mb-1 w-fit text-[13px] font-semibold text-slate-300">{row.label}</p>
@@ -1827,7 +1825,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                               return <div key={i} className={`min-w-0 rounded px-1.5 py-0.5 ${isBest ? 'bg-emerald-500/15 text-emerald-300' : ''}`}>{row.cell(d)}</div>
                             })}
                           </div>
-                        </div>
+                        </div></div>
                       )
                     })}
                   </div>
@@ -2018,6 +2016,53 @@ function BuilderEffectValues({ option, level, className, named, cellClass }: { o
   )
 }
 /** the icon for a bonus (src/assets/icons/hamsters, else RollerCoin's); a drawn one if it doesn't load */
+/** how many of a set you have, as a pull-down whose choices show each bonus with its icon */
+function SetHavePicker({ set, value, onChange }: { set: PetSet; value: number; onChange: (n: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  const [at, setAt] = useState<{ left: number; top: number; width: number } | null>(null)
+  const total = set.members.length
+  const bonusesAt = (n: number) => ([...set.levels].filter(l => n >= l.need).sort((x, y) => y.level - x.level)[0]?.bonuses ?? [])
+  useEffect(() => {
+    if (!open) return
+    const place = () => { const r = btn.current?.getBoundingClientRect(); if (r) setAt({ left: r.left, top: r.bottom + 4, width: r.width }) }
+    place()
+    const close = (e: Event) => { if (!(e.target as Element)?.closest?.('[data-set-have]')) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [open])
+  const line = (n: number) => {
+    const bonuses = bonusesAt(n)
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="tabular-nums text-slate-300">{n}/{total}</span>
+        {bonuses.length ? bonuses.map((b, i) => <BonusValue key={i} code={b.type} value={b.value} named className="font-semibold" />)
+          : <span className="text-slate-500">No bonus</span>}
+      </span>
+    )
+  }
+  return (
+    <span data-set-have className="block">
+      <button ref={btn} type="button" onClick={() => setOpen(o => !o)} title={`${set.name}: changes it for every hamster in the set`} aria-expanded={open}
+        className="flex min-h-7 w-full items-center gap-1 rounded-lg border border-slate-600 bg-[#0f1a30] px-1.5 py-1 text-left text-xs text-white hover:border-purple-400">
+        {line(value)}<ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" />
+      </button>
+      {open && at && createPortal(
+        <div data-set-have role="listbox" className="fixed z-[1200] overflow-hidden rounded-lg border border-slate-600 bg-[#0f1a30] py-1 text-xs text-white shadow-xl"
+          style={{ left: at.left, top: at.top, minWidth: at.width }}>
+          {Array.from({ length: total }, (_, i) => i + 1).map(n => (
+            <button key={n} type="button" role="option" aria-selected={n === value} onClick={() => { onChange(n); setOpen(false) }}
+              className={`flex w-full items-center whitespace-nowrap px-2.5 py-1.5 text-left hover:bg-white/10 ${n === value ? 'bg-purple-500/20' : ''}`}>
+              {line(n)}
+            </button>
+          ))}
+        </div>, document.body)}
+    </span>
+  )
+}
+
 function BonusIcon({ code, Fallback }: { code: string; Fallback: typeof Zap }) {
   const [bad, setBad] = useState(false)
   return bad

@@ -1,3 +1,4 @@
+import { tidyRewardLabels } from '../../lib/rcEvents'
 import { Suspense, useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ExternalLink, RefreshCw, Clock } from 'lucide-react'
 import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
@@ -56,11 +57,11 @@ export default function EventsApp() {
       if (!r.ok) throw new Error(j.error ?? 'Could not load events')
       setLive(j.events ?? [])
     } catch (e: any) { setError(e.message ?? 'Could not load events'); setLive([]) } finally { setLoading(false) }
-    if (LOCAL_ADMIN) { setSaved(localRows<SavedEvent>('event_data').filter(r => r.type !== 'season_pass')); return }
+    if (LOCAL_ADMIN) { setSaved(localRows<SavedEvent>('event_data').filter(r => r.type !== 'season_pass').map(r => ({ ...r, data: tidyRewardLabels(r.data) }))); return }
     supabase.from('event_data').select('id, type, name, start_date, end_date, data')
       .neq('type', 'season_pass')
       .gt('end_date', new Date(serverNow()).toISOString())   // events saved without an end date never show
-      .then(({ data }) => setSaved((data as any) ?? []), () => {})
+      .then(({ data }) => setSaved(((data as any[]) ?? []).map(r => ({ ...r, data: tidyRewardLabels(r.data) }))), () => {})
   }
   useEffect(() => {
     load()

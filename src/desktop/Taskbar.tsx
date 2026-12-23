@@ -5,6 +5,7 @@ import { APPS, APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
 import { TASKBAR_H, useWindowManager } from './windowStore'
 import { WIDGETS, openWidget, type WidgetId } from './widgets'
+import { sortApps, useAppOrder } from './prefs'
 import { serverNow, syncServerTime } from '../lib/serverTime'
 
 /** RollerCoin's time (shown in the viewer's own timezone), changing right as each minute starts */
@@ -49,6 +50,7 @@ function WidgetIcon({ icon, size }: { icon?: string; size: number }) {
 function StartMenu({ onClose }: { onClose: () => void }) {
   const wm = useWindowManager()
   const open = (id: AppId) => { wm.open(id); onClose() }
+  const [order, setOrder] = useAppOrder()
   return (
     <div
       role="menu"
@@ -60,9 +62,16 @@ function StartMenu({ onClose }: { onClose: () => void }) {
       <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-violet-800/70 to-fuchsia-700/50 border-b border-fuchsia-300/20">
         <img src="/icons/logo-128.png" alt="" className="h-10 w-10 object-contain" />
         <p className="font-display font-bold text-lg leading-none text-white">Roller<span className="text-fuchsia-300">Toolkit</span></p>
+        {/* the apps' order: A–Z or most used */}
+        <div className="ml-auto flex rounded-full bg-black/25 p-0.5 text-[11px] font-semibold" role="group" aria-label="Order">
+          {([['az', 'A–Z'], ['used', 'Most used']] as const).map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setOrder(k)} aria-pressed={order === k}
+              className={`rounded-full px-2.5 py-1 ${order === k ? 'bg-white text-violet-900' : 'text-purple-100/80 hover:text-white'}`}>{l}</button>
+          ))}
+        </div>
       </div>
       <div className="grid grid-cols-4 gap-1 p-3">
-        {APPS.filter(a => a.onDesktop || a.id === 'personalize').map(a => (  // Personalize: no desktop icon, but in Start
+        {sortApps(APPS.filter(a => a.onDesktop || a.id === 'personalize'), order).map(a => (  // Personalize: no desktop icon, but in Start
           <button key={a.id} role="menuitem" type="button" onClick={() => open(a.id)}
             className="flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 hover:bg-white/10 focus:bg-white/10 focus:outline-none">
             <AppIcon id={a.id} size={40} />

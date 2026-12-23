@@ -27,6 +27,55 @@ function parseFeed(xml: string): CreatorVideo[] {
   })
 }
 
+/** "1 day ago", "3 weeks ago" → about when that was */
+function agoToIso(label: string): string {
+  const m = label.match(/(\d+)\s*(second|minute|hour|day|week|month|year)/i)
+  if (!m) return ''
+  const sec = { second: 1, minute: 60, hour: 3600, day: 86400, week: 604800, month: 2629800, year: 31557600 }[m[2].toLowerCase() as 'day']
+  return new Date(Date.now() - Number(m[1]) * sec * 1000).toISOString()
+}
+
+/**
+ * The channel's "Videos" tab (no Shorts there), read from the page's ytInitialData. Used first: YouTube's
+ * channel feed has been answering 503 for a while.
+ */
+async function fromVideosTab(channelId: string): Promise<{ channel: string; videos: CreatorVideo[] }> {
+  const r = await fetch(`https://www.youtube.com/channel/${channelId}/videos?hl=en&gl=US`, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9', Cookie: 'SOCS=CAI; CONSENT=YES+1' },
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!r.ok) throw new Error(`YouTube answered ${r.status}`)
+  const html = await r.text()
+  const start = html.indexOf('var ytInitialData = ')
+  const end = start < 0 ? -1 : html.indexOf(';</script>', start)
+  if (start < 0 || end < 0) throw new Error('No video list on the page')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const data: any = JSON.parse(html.slice(start + 'var ytInitialData = '.length, end))
+  const channel: string = data?.metadata?.channelMetadataRenderer?.title ?? ''
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const tab = (data?.contents?.twoColumnBrowseResultsRenderer?.tabs ?? []).find((t: any) => t.tabRenderer?.selected)?.tabRenderer
+  const items: unknown[] = tab?.content?.richGridRenderer?.contents ?? []
+  const videos: CreatorVideo[] = []
+  for (const it of items) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const c: any = (it as any)?.richItemRenderer?.content
+    const lockup = c?.lockupViewModel
+    const old = c?.videoRenderer
+    if (lockup?.contentId && lockup.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO') {
+      const meta = lockup.metadata?.lockupMetadataViewModel
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const parts: any[] = (meta?.metadata?.contentMetadataViewModel?.metadataRows ?? []).flatMap((row: any) => row.metadataParts ?? [])
+      const ago = parts.map(p => p.accessibilityLabel ?? p.text?.content ?? '').find(t => /ago/i.test(t)) ?? ''
+      videos.push({ youtube_id: lockup.contentId, title: meta?.title?.content ?? '', published: agoToIso(ago), channel })
+    } else if (old?.videoId) {
+      videos.push({ youtube_id: old.videoId, title: old.title?.runs?.[0]?.text ?? '', published: agoToIso(old.publishedTimeText?.simpleText ?? ''), channel })
+    }
+    if (videos.length >= MAX_VIDEOS) break
+  }
+  if (!videos.length) throw new Error('No videos found on the page')
+  return { channel, videos }
+}
+
 /** a Short answers its /shorts/ address directly; a normal video is sent on to /watch */
 async function isShort(id: string): Promise<boolean> {
   try {
@@ -44,6 +93,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(400).json({ error: 'Unknown channel.' })
   }
+  try {
+    const tabbed = await fromVideosTab(channelId)
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+    return res.status(200).json({ channel: tabbed.channel, url: `https://www.youtube.com/channel/${channelId}/videos`, videos: tabbed.videos })
+  } catch { /* fall back to the channel feed */ }
   try {
     const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`, { signal: AbortSignal.timeout(6000) })
     if (!r.ok) throw new Error(`YouTube answered ${r.status}`)

@@ -115,26 +115,45 @@ export default function ProgressionDetail({ event }: DetailProps) {
               <p className="h-9 grid items-center rounded-lg bg-white/5 px-2.5 text-sm font-bold text-sky-200 tabular-nums">{need ? fmt(need) : 'Reached ✓'}</p>
             </Field>
           </div>
-          {spendTask && (
-            <div className="grid grid-cols-2 gap-2">
-              <Field label="RLT case">
-                <select className={inputCls} value={price} onChange={e => set('box', e.target.value)}>
-                  {BOX_PRICES.map(b => <option key={b} value={b}>{b} RLT</option>)}
-                </select>
-              </Field>
-              <Field label="Cases to open">
-                <p className="h-9 flex items-center gap-1.5 rounded-lg bg-white/5 px-2.5 text-sm font-bold text-sky-200 tabular-nums">
-                  {casesToTarget ? <>{fmt(casesToTarget)}<span className="text-[11px] font-normal text-slate-400">· {rltOf(casesToTarget)} RLT</span></> : '—'}
-                </p>
-              </Field>
+          {/* every task: what it gives (with the multiplier) and how many of it reach the target level */}
+          {data.tasks.length > 0 && (
+            <div className="space-y-1.5 border-t border-white/10 pt-3">
+              <div className="flex items-center gap-2">
+                <ListChecks className="h-4 w-4 text-purple-300" />
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Tasks · to Lvl {target.level}</span>
+                {spendTask && (
+                  <select className="ml-auto h-7 rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-slate-100 focus:outline-none focus:border-purple-500" value={price}
+                    onChange={e => set('box', e.target.value)} title="RLT case you open" aria-label="RLT case">
+                    {BOX_PRICES.map(b => <option key={b} value={b}>{b} RLT case</option>)}
+                  </select>
+                )}
+              </div>
+              <ul className="space-y-1.5">
+                {data.tasks.map(t => {
+                  const isSpend = t === spendTask
+                  const each = isSpend ? perBox : t.xp * mult
+                  const times = need && each > 0 ? Math.ceil(need / each) : null
+                  return (
+                    <li key={t.id} className="flex items-center gap-3 rounded-lg bg-white/5 px-2.5 py-2">
+                      <span className="min-w-0 leading-tight">
+                        <span className="block text-sm text-slate-100">{t.title}</span>
+                        <span className="block text-[11px] tabular-nums text-slate-400">
+                          {fmt(t.xp)}{mult !== 1 && <span className="font-semibold text-amber-200"> ×{fmt(mult)} = {fmt(t.xp * mult)}</span>}
+                        </span>
+                      </span>
+                      <span className="ml-auto shrink-0 text-right tabular-nums leading-tight">
+                        {!need ? <Check className="inline h-4 w-4 text-green-400" />
+                          : times == null ? <span className="text-sm text-slate-500">—</span>
+                          : <>
+                              <span className="block text-sm font-bold text-sky-200">{fmt(times)}{isSpend ? (times === 1 ? ' case' : ' cases') : '×'}</span>
+                              {isSpend && <span className="block text-[11px] text-slate-400">{rltOf(times)} RLT</span>}
+                            </>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-          )}
-          {gameTask && (
-            <Field label="Higher difficulty levels to reach">
-              <p className="h-9 grid items-center rounded-lg bg-white/5 px-2.5 text-sm font-bold text-sky-200 tabular-nums">
-                {need ? fmt(gamesToTarget ?? 0) : '—'}
-              </p>
-            </Field>
           )}
         </Card>
 
@@ -150,22 +169,6 @@ export default function ProgressionDetail({ event }: DetailProps) {
           </div>
         </Card>
 
-        {data.tasks.length > 0 && (
-          <Card icon={<ListChecks className="h-4 w-4 text-purple-300" />} title="Tasks">
-            <ul className="space-y-1.5">
-              {data.tasks.map(t => (
-                <li key={t.id} className="flex items-center gap-3 rounded-lg bg-white/5 px-2.5 py-2">
-                  <span className="text-sm text-slate-100">{t.title}</span>
-                  <span className="ml-auto shrink-0 text-right tabular-nums leading-tight">
-                    <span className="block text-sm font-semibold text-white">{fmt(t.xp)}</span>
-                    {/* with a multiplier, what it gives now */}
-                    {mult !== 1 && <span className="block text-[11px] font-semibold text-amber-200">×{fmt(mult)} = {fmt(t.xp * mult)}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
       </div>
 
       {/* right: the levels; flips over (the button at the top right) to everything they give, added up, like the Puzzle board */}
@@ -232,6 +235,8 @@ export function toTiles(rewards: EventReward[]): BoardTile[] {
     const part = r.type === 'mutation_component' && r.itemId ? PART_IDS[r.itemId] : null
     const label = r.miner ? r.miner.name || r.label
       : r.type === 'money' ? r.label
+      // bonus power: its amount and days are the name ("50.000 Ph/s for 7 days"), one each (its amount isn't a count)
+      : r.type === 'power' ? `${r.label.replace(/\s+power\b/, '')} x1`
       : part ? `${RARITY_LABELS[part.rarity]} ${PART_LABELS[part.part]} x${r.amount}`
       : `${labelOf(r).replace(/\s*x[\d,]+$/i, '')} x${Math.max(1, r.amount || 1)}`
     return {
