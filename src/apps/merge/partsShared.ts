@@ -258,8 +258,9 @@ export interface BestPlan {
   partsCost: number
   fees: number
   total: number                                 // RLT spent: parts bought + merge fees
-  /** with selling on: the spare owned parts (below the target) to sell, just enough to pay for what's bought and
-   *  the merge fees, each sold the most profitable way (as it is, or merged up first); and what they bring in */
+  /** with selling on: owned parts to sell, only from the ones this merge would use up (never the rest of what you
+   *  own), just enough to pay for what's bought and the merge fees when they don't cover it all, each sold the most
+   *  profitable way (as it is, or merged up first); and what they bring in */
   sales: SaleStep[]
   saleIncome: number
   /** merge fees for parts merged up before selling them (part of the cost the sales cover) */
@@ -371,15 +372,25 @@ export function bestPartPlan(part: PartType, target: PartRarity, qty: number,
 
   const t = RARITIES.indexOf(target)
   const { obj: _obj, ...best } = solve(t, qty)
-  // with selling on: sell only as many spare owned parts (the ones the plan doesn't use) as it takes to pay for
-  // what it buys and the merge fees; each sold its most profitable way (merged up first if that pays more),
-  // the parts worth the most first, so as few as possible
   const sales: SaleStep[] = []
   let saleIncome = 0, saleFees = 0
+  let keepUsed: Partial<Record<PartRarity, number>> = {}
+  if (sell && best.feasible) {
+    // selling only touches the parts this merge needs: the owned parts that using your parts (no selling) would
+    // merge. Some of those are sold to pay for buying instead, and only when that costs less; the rest of what
+    // you own is never sold.
+    const keep = bestPartPlan(part, target, qty, prices, owned, discount, convs, false)
+    const worthUsed = (u: Partial<Record<PartRarity, number>>) => RARITIES.reduce((w, r) => w + (u[r] ?? 0) * value(r), 0)
+    if (keep.feasible && best.total + worthUsed(best.used) >= keep.total + worthUsed(keep.used) - 1e-9) return keep
+    keepUsed = keep.used
+  }
+  // with selling on: sell only as many of those parts (the ones this plan doesn't use) as it takes to pay for what
+  // it buys and the merge fees; each sold its most profitable way (merged up first if that pays more), the parts
+  // worth the most first, so as few as possible
   if (sell && best.feasible && best.total > 0) {
     let need = best.total
     const spare = RARITIES.slice(0, t)
-      .map(r => ({ r, left: (owned[partIdOf(part, r)] ?? 0) - (best.used[r] ?? 0), route: bestSaleRoute(part, r, prices, discount, convs, target) }))
+      .map(r => ({ r, left: Math.min((owned[partIdOf(part, r)] ?? 0) - (best.used[r] ?? 0), (keepUsed[r] ?? 0) - (best.used[r] ?? 0)), route: bestSaleRoute(part, r, prices, discount, convs, target) }))
       .filter(x => x.left > 0 && x.route)
       .sort((a, b) => b.route!.perPart - a.route!.perPart)
     for (const { r, left, route } of spare) {

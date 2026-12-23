@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useCallback, type ReactNode } from 'react'
 import { Clipboard, Minus, Plus, Sparkles, ShoppingCart, Check, Repeat2, Coins } from 'lucide-react'
-import { RC } from '../../../lib/utils'
+import { RC, cn } from '../../../lib/utils'
 import { PART_TYPES, RARITIES, PART_LABELS, RARITY_LABELS, FORGE_DISCOUNTS } from '../../../constants'
 import type { PartType, PartRarity, PartPrices } from '../../../types'
 import { partIdOf, partPlan, bestPartPlan, ownedWorth, parseBulkPaste, parseOwnedParts, usePartPrices, useInventory, useConverters, type PartPlan, type BestPlan, type ConvTable } from '../partsShared'
@@ -49,6 +49,13 @@ function Section({ title, action, children }: { title?: string; action?: React.R
 }
 
 export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) {
+  // two columns only when the window (not the screen) is wide enough for them
+  const [wide, setWide] = useState(false)
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    const ro = new ResizeObserver(() => setWide(el.clientWidth >= 820))
+    ro.observe(el)
+  }, [])
   const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
   const [prices, setPrices] = usePartPrices()
   const { inv, setHave, setMany } = useInventory()
@@ -109,13 +116,13 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
   }, [part, target, qty, prices, owned, discount, convs, sellOn])
   // what an owned part is worth: the most it can sell for (as it is, or merged up first)
   const worthOf = (r: PartRarity) => ownedWorth(part, r, prices, discount, convs, target)
-  // with selling on, "buying instead" means selling everything you own below the target and buying the target
+  // with selling on: what buying the target outright costs (the Best way's "saved" compares what you pay against it)
   const directNet = sellOn ? (prices[part][target] || 0) * qty : null
 
   const inputCls = 'h-9 w-full bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm text-white tabular-nums focus:outline-none focus:border-purple-500 placeholder:text-slate-600'
 
   return (
-    <div className="max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
+    <div ref={measure} className={cn('max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 items-start', wide ? 'grid-cols-[360px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
       {/* ── left: what you want, prices, what you own ── */}
       <div className="rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 space-y-5">
         <Section>
@@ -225,8 +232,10 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
   const one = (f: PartRarity, r: PartRarity) => partPlan(part, f, r, 1, prices, {}, discount, convs).buy
   const direct = plans[0]
   const ways = plans.filter(p => p.start !== target)
-  // both sides sit in the same grid cell: the card takes the taller side's height, no scrolling
-  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden] overflow-x-auto'
+  // both sides sit in the same grid cell; only the side showing sets the card's height (the other is laid over it,
+  // so the short conversion side has no empty space under it)
+  const face = (shown: boolean) => cn('rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden]',
+    shown ? '[grid-area:1/1] min-w-0 overflow-x-auto' : 'absolute inset-0 overflow-hidden')
   const head = (title: string, note?: string) => (
     <div className="mb-3 flex items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
@@ -238,12 +247,13 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
     </div>
   )
   return (
-    <div className="[perspective:1600px]">
-      <div className={`grid transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+    <div className="min-w-0 [perspective:1600px]">
+      <div className={`relative grid grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
         {/* front: the conversion matrix */}
-        <div className={face}>
-          {head('Parts conversion', `for 1 of each${discount > 0 ? ` · forge −${Math.round(discount * 100)}%` : ''}`)}
-          <table className="w-full border-separate border-spacing-1 text-sm">
+        <div className={face(!flipped)}>
+          {head('Parts conversion', discount > 0 ? `forge −${Math.round(discount * 100)}%` : undefined)}
+          <table className="w-full min-w-[420px] table-fixed border-separate border-spacing-1 text-sm">
+            <colgroup><col className="w-[30%]" />{from.map(f => <col key={f} />)}</colgroup>
             <thead>
               <tr>
                 <th />
@@ -270,7 +280,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
         </div>
 
         {/* back: your target and quantity, owned parts included */}
-        <div className={`${face} [transform:rotateY(180deg)]`}>
+        <div className={cn(face(flipped), '[transform:rotateY(180deg)]')}>
           {head('Prices', `for ${qty.toLocaleString()} ${RARITY_LABELS[target]}`)}
           <table className="w-full text-sm">
             <thead>
@@ -309,7 +319,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
               })}
             </tbody>
           </table>
-          <p className="mt-2 text-[11px] text-slate-500">Each row buys only at that rarity. Total: parts of that rarity it takes; owned parts on the way are used first{sellOn ? ', and counted at what they\'d sell for (Owned worth)' : ''}. The best way above can mix rarities, so it can be cheaper than every row.</p>
+          <p className="mt-2 text-[11px] text-slate-500">Each row starts from one rarity and buys only that rarity. Total is how many of them it takes. Parts you own on the way up are used first{sellOn ? ', valued at what they\'d sell for (Owned worth)' : ''}. The best way above can mix rarities, so it may cost less than any row.</p>
         </div>
       </div>
     </div>
@@ -322,7 +332,7 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
   keepPlan: BestPlan | null; worthOf: (r: PartRarity) => number
   sellOn: boolean; directNet: number | null; hasTargetPrice: boolean
 }) {
-  // with selling on: what you pay after the sales (sales only cover the purchase, so this is 0 or a little leftover)
+  // with selling on: what you pay after the sales (they only sell the parts this merge needs, so they may not cover it all)
   const spent = best ? best.total + (sellOn ? best.saleFees : 0) : 0       // with merging parts up to sell them
   const net = best ? spent - (sellOn ? best.saleIncome : 0) : 0
   // savings vs simply buying the target: owned parts the way uses up count at what they'd sell for
@@ -331,17 +341,38 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
   // against using your parts (no selling): its merge fees and bought parts, plus what the parts it uses up would sell for
   const keepCost = keepPlan ? keepPlan.total + worthUsed(keepPlan) : null
   const vsKeep = sellOn && best && keepPlan && keepCost != null && Object.keys(keepPlan.used).length ? keepCost - (best.total + usedWorth) : null
-  const save = !best ? null : sellOn ? (directNet != null && hasTargetPrice ? directNet - (best.total + usedWorth) : null) : direct.feasible ? direct.total - best.total : null
+  // against buying the target: what you pay (after any sales), the same way with selling on or off
+  const save = !best ? null : sellOn ? (directNet != null && hasTargetPrice ? directNet - net : null) : direct.feasible ? direct.total - best.total : null
 
   const list = (m: Partial<Record<PartRarity, number>>) => RARITIES.filter(r => (m[r] ?? 0) > 0).map(r => [r, m[r]!] as const)
-  const used = best ? list(best.used) : [], bought = best ? list(best.buy) : [], crafted = best ? list(best.crafted) : []
+  const bought = best ? list(best.buy) : [], crafted = best ? list(best.crafted) : []
+  // the way as steps, lowest rarity first: at each rarity, the parts you own, buy, or made from the step before,
+  // and (below the target) what they merge into
+  const steps = !best ? [] : RARITIES.slice(0, RARITIES.indexOf(target) + 1).flatMap((r, i) => {
+    const own = best.used[r] ?? 0, buy = best.buy[r] ?? 0, made = r === target ? 0 : best.crafted[r] ?? 0
+    const next = RARITIES[i + 1]
+    const into = r !== target && next && (best.crafted[next] ?? 0) > 0 ? { r: next, n: best.crafted[next]! } : null
+    return own || made || (buy && into) ? [{ r, own, buy, made, into }] : []
+  })
   const onlyBuysTarget = bought.length === 1 && bought[0][0] === target && !crafted.length
-  const stat = (label: string, value: string, bold = false, cls = 'text-slate-200') => (
+  const stat = (label: string, value: string, bold = false, cls = 'text-slate-200', how?: string) => (
     <div>
       <p className="text-[11px] text-slate-400">{label}</p>
       <p className={`flex items-center gap-1 text-base tabular-nums ${bold ? 'font-bold text-white' : cls}`}>{value} <Rlt size={16} /></p>
+      {how && <p className="text-[10px] tabular-nums text-slate-500">{how}</p>}
     </div>
   )
+  /** a labelled group of figures, with its divider on the left */
+  const group = (title: string, body: ReactNode, gap = 'gap-2.5') => (
+    <div className="border-l border-white/10 pl-5 pr-5">
+      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{title}</p>
+      <div className={`flex items-start ${gap}`}>{body}</div>
+    </div>
+  )
+  const sold = sellOn && best != null && best.saleIncome > 0
+  const showSave = save != null && !onlyBuysTarget
+  // what buying the target outright costs (the saving is that minus what this way costs you)
+  const buyCost = sellOn ? directNet ?? 0 : direct.total
   return (
     <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -363,46 +394,64 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
                 {sale.as !== sale.from && <>Merge <b className="tabular-nums text-white">{sale.parts.toLocaleString()}</b><PartIcon part={part} rarity={sale.from} size={22} />
                   <span className="text-slate-500">into</span></>}
                 {sale.as === sale.from ? 'Sell' : <span className="text-slate-400">and sell</span>} <b className="tabular-nums text-white">{sale.items.toLocaleString()}</b><PartIcon part={part} rarity={sale.as} size={22} />
-                <span className="text-slate-400">at <b className="tabular-nums text-slate-200">{rlt(sale.price)}</b> each</span>
-                <span className="text-slate-500">→ <span className="tabular-nums text-amber-300">+{rlt(sale.income)}</span></span><Rlt size={14} />
+                <span className="text-slate-400">at <b className="tabular-nums text-slate-200">{rlt(sale.price)}</b>{sale.items > 1 && ' each'}</span>
+                {sale.items > 1 && <><span className="text-slate-500">→</span><span className="tabular-nums font-semibold text-amber-300">+{rlt(sale.income)}</span></>}<Rlt size={14} />
                 {sale.fees > 0 && <span className="text-[11px] text-slate-500">({rlt(sale.fees)} merge fees)</span>}
               </li>
             )
           })}
-          {used.map(([r, n]) => (
-            <li key={`own-${r}`} className="flex items-center gap-2 text-sm text-slate-200">
-              <Check className="h-4 w-4 text-emerald-400" />Use <b className="tabular-nums text-white">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={22} />you own
-            </li>
-          ))}
+          {/* then what to buy */}
           {bought.map(([r, n]) => (
-            <li key={`buy-${r}`} className="flex items-center gap-2 text-sm text-slate-200">
+            <li key={`buy-${r}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-200">
               <ShoppingCart className="h-4 w-4 text-sky-300" />Buy <b className="tabular-nums text-white">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={22} />
+              <span className="text-slate-400">at <b className="tabular-nums text-slate-200">{rlt(prices[part][r] || 0)}</b>{n > 1 && ' each'}</span>
+              {n > 1 && <><span className="text-slate-500">→</span><span className="tabular-nums font-semibold text-white">{rlt(n * (prices[part][r] || 0))}</span></>}<Rlt size={14} />
             </li>
           ))}
-          {crafted.length > 0 && (
-            <li className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
-              <Sparkles className="h-4 w-4 text-purple-300" />and merge up into
-              {crafted.map(([r, n], i) => (
-                <span key={r} className="inline-flex items-center gap-1">{i > 0 && <span className="text-slate-600">·</span>}<b className="tabular-nums text-slate-200">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={20} /></span>
-              ))}
+          {/* then one line per rarity, lowest first: what you own, bought and made there, and what it merges into */}
+          {steps.map(st => (
+            <li key={`step-${st.r}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-200">
+              {st.into ? <Sparkles className="h-4 w-4 text-purple-300" /> : <Check className="h-4 w-4 text-emerald-400" />}
+              {[
+                st.own > 0 && <span key="own" className="inline-flex items-center gap-1.5">Use <b className="tabular-nums text-white">{st.own.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />you own</span>,
+                st.buy > 0 && <span key="buy" className="inline-flex items-center gap-1.5 text-slate-400">{st.own > 0 ? '' : 'Use '}<b className="tabular-nums text-slate-200">{st.buy.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />bought</span>,
+                st.made > 0 && <span key="made" className="inline-flex items-center gap-1.5 text-slate-400">{st.own > 0 || st.buy > 0 ? '' : 'Use '}<b className="tabular-nums text-slate-200">{st.made.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />made</span>,
+              ].filter(Boolean).flatMap((el, i) => (i ? [<span key={`plus-${i}`} className="text-slate-500">+</span>, el] : [el]))}
+              {st.into && <>
+                <span className="text-slate-500">→</span>
+                <span className="inline-flex items-center gap-1.5 text-slate-300">merge into <b className="tabular-nums text-white">{st.into.n.toLocaleString()}</b><PartIcon part={part} rarity={st.into.r} size={22} /></span>
+              </>}
             </li>
-          )}
+          ))}
           {!bought.length && !crafted.length && <li className="text-sm text-emerald-300">You already have enough.</li>}
         </ul>
         {vsKeep != null && vsKeep > 1e-9 && keepPlan && (
           <p className="rounded-lg bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-slate-400">
-            Using your parts instead would cost <b className="text-slate-200">{rlt(keepPlan.total)}</b> RLT in merge fees and purchases,
-            and use up parts worth <b className="text-slate-200">{rlt(worthUsed(keepPlan))}</b> if sold: <b className="text-emerald-400">{rlt(vsKeep)} RLT</b> more than this way.
+            Merging your parts instead, you'd pay <b className="text-slate-200">{rlt(keepPlan.total)}</b> RLT. This way comes out <b className="text-emerald-400">{rlt(vsKeep)} RLT</b> better.
           </p>
         )}
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/10 pt-3">
-          {stat('Parts cost', rlt(best.partsCost))}
-          {stat('Merge fees', rlt(best.fees + (sellOn ? best.saleFees : 0)))}
-          {sellOn && best.saleIncome > 0
-            ? <>{stat('Spent', rlt(spent))}{stat('Sales (after fee)', `+${rlt(best.saleIncome)}`, false, 'text-amber-300')}
-                {net > 1e-9 ? stat('Still to pay', rlt(net), true) : stat('Left over', `+${rlt(-net)}`, true)}</>
-            : stat('Total', rlt(best.total), true)}
-          {save != null && !onlyBuysTarget && stat('Saved vs buying', rlt(Math.max(0, save)), false, save > 1e-9 ? 'text-emerald-400' : 'text-slate-400')}
+        {/* the money in labelled groups, divided by lines: what it costs (parts + fees = spent), what the sales bring
+            in, and the result (what you pay and what it saves, each with how it was worked out).
+            Each group has its divider on the left; the row is shifted left by it so a group that starts a line hides
+            its divider (and its gap) past the clipped edge */}
+        <div className="overflow-hidden border-t border-white/10 pt-3">
+        <div className="-ml-[21px] flex flex-wrap items-stretch gap-y-3">
+          {group('Costs', <>
+            {stat('Parts Cost', rlt(best.partsCost))}
+            <span className="pt-[18px] text-slate-500">+</span>
+            {stat('Merge Fees', rlt(best.fees + (sellOn ? best.saleFees : 0)))}
+            <span className="pt-[18px] text-slate-500">=</span>
+            {stat(sold ? 'Spent' : 'Total', rlt(spent), !sold)}
+          </>)}
+          {sold && group('Sales', stat('After 5% Fee', `+${rlt(best.saleIncome)}`, false, 'text-amber-300'))}
+          {(sold || showSave) && group('Result', <>
+            {sold && (net > 1e-9
+              ? stat('You Pay', rlt(net), true, undefined, `${rlt(spent)} spent − ${rlt(best.saleIncome)} sales`)
+              : stat('Left Over', `+${rlt(-net)}`, true, undefined, `${rlt(best.saleIncome)} sales − ${rlt(spent)} spent`))}
+            {showSave && stat('Saved vs Direct Buy', rlt(Math.max(0, save!)), false, save! > 1e-9 ? 'text-emerald-400' : 'text-slate-400',
+              `${rlt(buyCost)} direct buy − ${rlt(sold ? Math.max(0, net) : spent)}${sold ? ' you pay' : ' total'}`)}
+          </>, 'gap-6')}
+        </div>
         </div>
       </>}
     </div>
