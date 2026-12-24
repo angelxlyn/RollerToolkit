@@ -46,17 +46,17 @@ export async function fetchRcLeague(league: string, signal?: AbortSignal): Promi
   return body as RcLeagueStats
 }
 
-// Live stats older than this: ask the server to collect new ones (in the background; the server itself collects
-// at most every 30 minutes, so one browser asking at most every 10 minutes is plenty)
+// Live stats older than this: when Earnings opens, the player refreshes or fetches a username, ask the server to
+// collect new ones (no checking while it just sits open; the server itself collects at most every 30 minutes)
 const LIVE_STALE_MS = 30 * 60 * 1000
 const ASK_EVERY_MS = 10 * 60 * 1000
 const LS_ASKED = 'rollertoolkit_rc_collect_asked'
 let collecting: Promise<boolean> | null = null
 /** true when the server collected new live stats */
-function askCollect(): Promise<boolean> {
+function askCollect(now = false): Promise<boolean> {
   if (collecting) return collecting
   try {
-    if (Date.now() - Number(localStorage.getItem(LS_ASKED) || 0) < ASK_EVERY_MS) return Promise.resolve(false)
+    if (!now && Date.now() - Number(localStorage.getItem(LS_ASKED) || 0) < ASK_EVERY_MS) return Promise.resolve(false)
     localStorage.setItem(LS_ASKED, String(Date.now()))
   } catch { /* no storage: ask anyway */ }
   collecting = fetch('/api/rollercoin/league?collect=1')
@@ -76,6 +76,10 @@ export function useRcLeague(league: string) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const ctrl = useRef<AbortController | null>(null)
+  // the server is collecting new live stats (shown as loading until they're in)
+  const [collectingNow, setCollectingNow] = useState(false)
+  /** ask the server to collect; when it did, load the new stats */
+  const collect = useRef<(now?: boolean) => void>(() => {})
 
   const load = useCallback(async (force = false) => {
     if (!league) {
@@ -88,7 +92,10 @@ export function useRcLeague(league: string) {
     const cached = readCache(league)
     setData(cached)
     setError(null)
-    if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return
+    if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) {
+      if (isStale(cached)) collect.current()   // opened with old live stats (all leagues' rewards show too)
+      return
+    }
     ctrl.current?.abort()
     const c = new AbortController()
     ctrl.current = c
@@ -97,10 +104,8 @@ export function useRcLeague(league: string) {
       const fresh = await fetchRcLeague(league, c.signal)
       if (!c.signal.aborted) setData(fresh)
       // old (or only the daily average): have the server collect live stats, then show them
-      if (isStale(fresh)) askCollect().then(ok => {
-        if (!ok || c.signal.aborted) return
-        fetchRcLeague(league, c.signal).then(d => { if (!c.signal.aborted) setData(d) }).catch(() => {})
-      })
+      // live stats old: collect new ones (opening: at most once per 10 minutes per browser; refresh / username: now)
+      if (isStale(fresh)) collect.current(force)
     } catch (e) {
       if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'League lookup failed.')
     } finally {
@@ -113,5 +118,14 @@ export function useRcLeague(league: string) {
     return () => ctrl.current?.abort()
   }, [load])
 
-  return { data, loading, error, refresh: () => load(true) }
+  collect.current = (now = false) => {
+    const p = askCollect(now)
+    if (!collecting) return   // not asked (asked a moment ago): nothing to wait for
+    setCollectingNow(true)
+    p.then(async ok => {
+      if (ok && league) { try { setData(await fetchRcLeague(league)) } catch { /* keep what's shown */ } }
+    }).finally(() => setCollectingNow(false))
+  }
+
+  return { data, loading: loading || collectingNow, collecting: collectingNow, error, refresh: () => load(true) }
 }

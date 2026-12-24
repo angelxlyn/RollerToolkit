@@ -56,7 +56,7 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
   const tone = !st || !st.hasLogin ? 'text-slate-400' : st.status === 'ok' ? 'text-green-400' : st.status === 'new' ? 'text-slate-300' : 'text-red-400'
   const label = !st ? 'Checking…'
     : !st.hasLogin ? 'Not set: live stats only come from your uploads.'
-    : st.status === 'ok' ? `Working · last collected ${st.lastOkAt ? ago(st.lastOkAt) : '—'}${st.leagues ? ` · ${st.leagues} leagues` : ''}`
+    : st.status === 'ok' ? `Working · last collected ${st.lastOkAt ? ago(st.lastOkAt) : '—'}${st.leagues ? ` · ${st.leagues} leagues` : ''}${st.lastError ? ` · ${st.lastError}` : ''}`
     : st.status === 'new' ? 'Set, not used yet.'
     : st.status === 'expired' ? 'Expired: set a new login below.'
     : `Problem: ${st.lastError ?? 'unknown'}`

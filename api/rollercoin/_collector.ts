@@ -8,6 +8,7 @@
  *  - RollerCoin hands out a NEW refresh key on every renewal and the old one stops working, so the new one is saved
  *    before anything else.
  *  - At most one run every 30 minutes (a lock stops two at once): one renewal plus 22 league requests, two at a time.
+ *  - Each run saves the stats like an admin upload: live stats, Block Rewards / Block Times, and those two in Google Sheets.
  */
 import { createServiceSupabase } from './_supabase.js'
 import { RC, mapLimit } from './_rollercoin.js'
@@ -179,6 +180,17 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
     }
   } catch { /* the live stats are saved; rewards / times catch up next run */ }
 
-  await finish({ status: 'ok', last_ok_at: capturedAt, last_error: failed.length ? `Missing: ${failed.join(', ')}` : null, leagues_ok: count })
+  // the same rewards / times to Google Sheets (loaded only now: it's big, and most visits never collect)
+  let sheetsFailed: string[] = []
+  try {
+    const { pushBlocksToSheets } = await import('../sheets/push.js')
+    sheetsFailed = await pushBlocksToSheets(sb)
+  } catch (e) {
+    console.error('collector: Sheets push failed', e instanceof Error ? e.message : e)
+    sheetsFailed = ['block_rewards', 'block_times']
+  }
+
+  const notes = [failed.length && `Missing: ${failed.join(', ')}`, sheetsFailed.length && `Google Sheets not updated (${sheetsFailed.join(', ')})`].filter(Boolean)
+  await finish({ status: 'ok', last_ok_at: capturedAt, last_error: notes.length ? notes.join(' · ') : null, leagues_ok: count })
   return { ran: true, ok: true, leagues: count }
 }

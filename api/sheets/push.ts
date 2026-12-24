@@ -222,6 +222,25 @@ async function pushBlockTimes(supabase: any, sheets: any, sheetId: string, sheet
   return { count: rows.length }
 }
 
+/** Block Rewards and Block Times to their spreadsheets (the live stats collector, after a run). supabase: a service client */
+export async function pushBlocksToSheets(supabase: any) {
+  const sheets = google.sheets({ version: 'v4', auth: getAuth() })
+  const failed: string[] = []
+  for (const [table, push, candidates] of [
+    ['block_rewards', pushBlockRewards, ['sheet1', 'sheet 1', 'block rewards', 'rewards', 'block_rewards']],
+    ['block_times', pushBlockTimes, ['sheet1', 'sheet 1', 'block times', 'times', 'block_times']],
+  ] as const) {
+    try {
+      const sheetId = await getSheetId(supabase, table)
+      await push(supabase, sheets, sheetId, await getBestSheetTitle(sheets, sheetId, [...candidates]))
+    } catch (e) {
+      console.error(`Sheets push (${table}) failed:`, e instanceof Error ? e.message : e)
+      failed.push(table)
+    }
+  }
+  return failed
+}
+
 // ── Main handler ──────────────────────────────
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
