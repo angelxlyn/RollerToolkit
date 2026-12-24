@@ -184,8 +184,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (failedLeagues.length === 0 && rewardRows.length === leagues.length) try {
       const rawCredentials = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
       if (!rawCredentials) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not configured.')
-      const auth = new google.auth.GoogleAuth({
-        credentials: JSON.parse(rawCredentials),
+      const credentials = JSON.parse(rawCredentials)
+      // the service account's own login (the credentials option of GoogleAuth is deprecated)
+      const auth = new google.auth.JWT({
+        email: credentials.client_email,
+        key: credentials.private_key,
         scopes: ['https://www.googleapis.com/auth/spreadsheets'],
       })
       const sheets = google.sheets({ version: 'v4', auth })
