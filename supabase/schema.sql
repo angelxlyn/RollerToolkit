@@ -102,6 +102,17 @@ alter table public.miners enable row level security;
 drop policy if exists "miners are public" on public.miners;
 create policy "miners are public" on public.miners for select using (true);
 
+-- every change to a miner moves its updated_at, so the site can tell when its saved copy of the list is out of
+-- date (src/hooks/useMiners.ts) without downloading the whole list
+create or replace function public.touch_updated_at() returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists miners_touch_updated_at on public.miners;
+create trigger miners_touch_updated_at before update on public.miners
+  for each row execute function public.touch_updated_at();
+
 -- ── Block rewards / block times per league (fallback for the Earnings Calculator) ───────
 create table if not exists public.block_rewards (
   id uuid primary key default gen_random_uuid(),
