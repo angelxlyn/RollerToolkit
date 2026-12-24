@@ -279,6 +279,9 @@ function formatTs(ts: number) {
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
+/** the results card's tabs */
+const RESULT_TABS = [['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['placement', 'Rank Up', TrendingUp], ['leagues', 'All Leagues', Trophy]] as const
+
 // ── Source badge ──────────────────────────────
 /** `compact`: only the signal icon (the source's name on hover), for very narrow windows */
 function SourceBadge({ source, isStale, compact = false }: { source: string; isStale: boolean; compact?: boolean }) {
@@ -625,6 +628,9 @@ export default function EarningsCalculator() {
     return t === 'withdraw' || t === 'goal' || t === 'placement' || t === 'leagues' ? t : 'earnings'
   })
   const setTab = (t: ResultTab) => { setTabState(t); try { localStorage.setItem('rollertoolkit_earnings_tab', t) } catch { /* ignore */ } }
+  // before anything is entered the tabs still show, on All Leagues; another tab says what to enter (and opens once it is)
+  const [preTab, setPreTab] = useState<ResultTab>('leagues')
+  useEffect(() => { if (started && preTab !== 'leagues') { setTab(preTab); setPreTab('leagues') } }, [started]) // eslint-disable-line react-hooks/exhaustive-deps
   const [goalVisible, setGoalVisible] = useGoalVisible()
   const [shotBusy, setShotBusy] = useState(false)
   const [shotMsg, setShotMsg] = useState<string | null>(null)
@@ -1405,28 +1411,41 @@ export default function EarningsCalculator() {
 
       {/* between the two boxes: what the results box shows (the table or the withdrawal timer), and the Goal
           widget, as tabs like Achievements'; in a narrow window the row scrolls sideways */}
-      {/* before anything is entered: every league's rewards (picking one starts the calculator) */}
-      {!started && !isLoading && (
+      {/* the tabs, always; before anything is entered (a username, a league, the power or a paste) they start on
+          All Leagues, and the others say what to enter */}
+      {(started || !isLoading) && (
+      <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+        {RESULT_TABS.map(([id, label, Icon]) => {
+          const on = (started ? tab : preTab) === id
+          return (
+          <button key={id} type="button" role="tab" aria-selected={on} onClick={() => (started ? setTab(id) : setPreTab(id))}
+            className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition ${on ? 'bg-purple-500/25 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
+            <Icon className="h-4 w-4" />{label}
+          </button>
+          )
+        })}
+      </div>
+      )}
+
+      {/* before anything is entered: every league's rewards (picking one starts the calculator), or what to enter */}
+      {!started && !isLoading && (preTab === 'leagues' ? (
         <Card padding="none">
-          <div className="border-b border-slate-700/50 p-4">
-            <h3 className="flex items-center gap-2 font-display font-semibold text-white"><Trophy className="h-4 w-4 text-amber-300" />All Leagues</h3>
-          </div>
           <AllLeagues rewards={rewards} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}}
             leagueIds={new Map([...leagueByName].map(([k, l]) => [k, l.id]))} current=""
             onPick={league => { setSelectedLeague(league); setTab('earnings'); setStarted(true) }} />
         </Card>
-      )}
+      ) : (
+        <Card>
+          <div className="flex flex-col items-center gap-2 py-8 text-center">
+            {(() => { const Icon = RESULT_TABS.find(t => t[0] === preTab)?.[2] ?? Calculator; return <Icon className="h-8 w-8 text-purple-300/70" /> })()}
+            <p className="font-semibold text-white">Enter your power to see {RESULT_TABS.find(t => t[0] === preTab)?.[1]}</p>
+            <p className="max-w-sm text-sm text-slate-400">Type your power above, or fetch your RollerCoin username, and this tab opens with your numbers.</p>
+          </div>
+        </Card>
+      ))}
 
-      {/* the tabs and the results wait until something is entered (a username, a league, the power or a paste) */}
+      {/* the results wait until something is entered */}
       {started && <>
-      <div role="tablist" className="mx-auto flex w-max max-w-full gap-1.5 overflow-x-auto [scrollbar-width:thin]">
-        {([['earnings', 'Earnings', Calculator], ['withdraw', 'Withdrawal Timer', Clock], ['goal', 'Goal', Target], ['placement', 'Rank Up', TrendingUp], ['leagues', 'All Leagues', Trophy]] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold transition ${tab === id ? 'bg-purple-500/25 border-purple-400/60 text-white' : 'border-slate-700 text-slate-400 hover:text-white'}`}>
-            <Icon className="h-4 w-4" />{label}
-          </button>
-        ))}
-      </div>
 
       {/* ── Results (2nd Container) ── */}
       {isLoading ? (

@@ -8,7 +8,7 @@ export type TipRow = [label: ReactNode, value: ReactNode]
 
 /**
  * A small styled hover box (instead of the browser's plain title): rows of label · value, e.g. USD $5.51 / PHP ₱353.49.
- * Shown above the text (below if there's no room), kept on screen; on touch screens a tap shows it.
+ * Shown beside the text (left, else right; above only if neither fits), kept on screen; on touch screens a tap shows it.
  */
 export function HoverTip({ rows, children, className }: { rows: TipRow[] | null; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false)
@@ -20,10 +20,16 @@ export function HoverTip({ rows, children, className }: { rows: TipRow[] | null;
     if (!open) { setAt(null); return }
     const a = anchor.current?.getBoundingClientRect(), p = pop.current
     if (!a || !p) return
-    const w = p.offsetWidth, h = p.offsetHeight
-    const left = Math.max(EDGE, Math.min(a.left + a.width / 2 - w / 2, window.innerWidth - w - EDGE))
-    const top = a.top - h - 6 >= EDGE ? a.top - h - 6 : a.bottom + 6
-    setAt({ left, top })
+    const w = p.offsetWidth, h = p.offsetHeight, GAP = 8
+    // beside the amount (left first: amounts sit on the right of their cell), so the coin amount above stays visible;
+    // above it only when neither side has room
+    const top = Math.max(EDGE, Math.min(a.top + a.height / 2 - h / 2, window.innerHeight - h - EDGE))
+    if (a.left - GAP - w >= EDGE) setAt({ left: a.left - GAP - w, top })
+    else if (a.right + GAP + w <= window.innerWidth - EDGE) setAt({ left: a.right + GAP, top })
+    else setAt({
+      left: Math.max(EDGE, Math.min(a.left + a.width / 2 - w / 2, window.innerWidth - w - EDGE)),
+      top: a.top - h - 6 >= EDGE ? a.top - h - 6 : a.bottom + 6,
+    })
     const close = () => setOpen(false)
     window.addEventListener('scroll', close, true)
     return () => window.removeEventListener('scroll', close, true)
