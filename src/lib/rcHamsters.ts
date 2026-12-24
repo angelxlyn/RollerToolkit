@@ -94,7 +94,12 @@ export interface Hamster {
 export interface SetReward { type: string; currency?: string; amount: number; itemId?: string }
 export interface SetLevel { level: number; need: number; bonuses: { type: string; value: number }[]; rewards?: SetReward[] }
 export interface PetSet { id: string; name: string; image: string | null; levels: SetLevel[]; members: string[] }
-export interface Expedition { id: string; name: string; seconds: number; difficulty: number; lootChance: number; lootValue: number; image: string | null; tag: string | null }
+export interface Expedition {
+  id: string; name: string; seconds: number; difficulty: number; lootChance: number; lootValue: number; image: string | null; tag: string | null
+  sort?: number | null   // RollerCoin's own order of the maps (its "sort"); the site lists them the same way
+}
+/** the maps in RollerCoin's order (its sort), unknown last */
+export const byRcOrder = (a: Expedition, b: Expedition) => (a.sort ?? 9999) - (b.sort ?? 9999) || a.name.localeCompare(b.name)
 
 export interface HamsterDb { hamsters: Record<string, Hamster>; sets: PetSet[]; expeditions: Expedition[]; updatedAt: string | null }
 export const EMPTY_DB: HamsterDb = { hamsters: {}, sets: [], expeditions: [], updatedAt: null }
@@ -335,7 +340,8 @@ export function parseHamsterPaste(textIn: string): HamsterPaste {
   for (const c of chunks) {
     // expeditions/list
     if (Array.isArray(c) && c.some(o => isObj(o) && 'duration_seconds' in o)) {
-      for (const e of c.filter(isObj)) out.expeditions.push({
+      for (const [i, e] of c.filter(isObj).entries()) out.expeditions.push({
+        sort: n(e.sort) ?? i + 1,
         id: String(e.id ?? e._id), name: text(e.title) || 'Expedition', seconds: n(e.duration_seconds) ?? 0,
         difficulty: n(e.display_parameters?.difficulty?.amount) ?? 5, lootChance: n(e.display_parameters?.loot_chance?.amount) ?? 0,
         lootValue: n(e.display_parameters?.loot_value?.amount) ?? 0, image: e.media?.preview_images?.preview_url ?? null, tag: e.tag?.text || null,
@@ -382,11 +388,15 @@ export function parseHamsterPaste(textIn: string): HamsterPaste {
       }
       continue
     }
-    // a store offer (the daily hamster sale, landing_sale events): the hamster type with its starting stats
+    // a store offer (the daily hamster sale, landing_sale events), or a season pass reward (the season pass rewards
+    // list: items of type "pet" with the hamster in "product"): the hamster type with its starting stats
     const offerItems = [c.item, ...(Array.isArray(c.items) ? c.items : []), ...(Array.isArray(c.offers) ? c.offers : [])]
       .filter(isObj).flatMap((offer: Obj) => (Array.isArray(offer.items) ? offer.items : [])).filter((x: Obj) => isObj(x) && x.item_type === 'pet' && isObj(x.data))
-    if (offerItems.length) {
-      for (const { data: p } of offerItems as Obj[]) {
+    const passPets = (Array.isArray(c.items) ? c.items : [])
+      .filter((x: Obj) => isObj(x) && x.type === 'pet' && isObj(x.product) && (x.product._id || x.product.pets_id))
+      .map((x: Obj) => ({ data: x.product }))
+    if (offerItems.length || passPets.length) {
+      for (const { data: p } of [...offerItems, ...passPets] as Obj[]) {
         const { extras, loot } = extrasOf(p)
         const idle = p.media?.idle_url ?? p.media?.preview?.idle_url ?? null
         const ch = isObj(p.characteristics) ? p.characteristics : null
@@ -395,7 +405,7 @@ export function parseHamsterPaste(textIn: string): HamsterPaste {
         out.hamsters.push({
           id: String(p._id ?? p.pets_id), slug: slugOf(idle), name: text(p.title), image: idle,
           extras, lootItems: loot, ultimates: ultimatesOf(p), builder: builderOf(p), detailed: true,
-          // a store hamster is sold at its starting level, so these are its base stats
+          // a store (or season pass) hamster comes at its starting level, so these are its base stats
           ...(base ? { base, baseLevel: n(p.level) ?? 1, baseFromSale: true } : {}),
         })
       }
@@ -462,7 +472,7 @@ export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
   for (const s of sets) for (const m of s.members) if (hamsters[m]) hamsters[m] = { ...hamsters[m], setId: s.id }
   return {
     hamsters, sets,
-    expeditions: p.expeditions.length ? p.expeditions : db.expeditions,
+    expeditions: (p.expeditions.length ? p.expeditions : db.expeditions).slice().sort(byRcOrder),
     updatedAt: new Date().toISOString(),
   }
 }

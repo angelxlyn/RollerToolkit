@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { adminMutate } from './adminApi'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from './localAdmin'
-import { nonZeroExtras, regroupBuilder, type Expedition, type Hamster, type HamsterDb, type MyHamster, type PetSet } from './rcHamsters'
+import { nonZeroExtras, regroupBuilder, byRcOrder, type Expedition, type Hamster, type HamsterDb, type MyHamster, type PetSet } from './rcHamsters'
 
 /**
  * Shared hamster catalog: one row per hamster, set, and expedition.
@@ -82,6 +82,7 @@ function expeditionFromRow(row: Record<string, any>): Expedition {
     lootValue: Number(row.loot_value) || 0,
     image: row.image ?? null,
     tag: row.tag ?? null,
+    sort: row.sort == null || row.sort === '' ? null : Number(row.sort),
   }
 }
 
@@ -99,6 +100,7 @@ function expeditionToRow(expedition: Expedition, updatedAt: string) {
     loot_value: expedition.lootValue,
     image: expedition.image,
     tag: expedition.tag,
+    sort: expedition.sort ?? null,
     updated_at: updatedAt,
   }
 }
@@ -131,7 +133,7 @@ export async function loadHamsterDb(): Promise<HamsterDb> {
     return {
       hamsters,
       sets: [...sets.values()],
-      expeditions: [...expeditions.values()],
+      expeditions: [...expeditions.values()].sort(byRcOrder),
       updatedAt: legacy?.updatedAt ?? null,
     }
   }
@@ -148,7 +150,8 @@ export async function loadHamsterDb(): Promise<HamsterDb> {
   return {
     hamsters: Object.fromEntries((hamstersResult.data ?? []).map(row => [row.id, hamsterFromRow(row)])),
     sets: (setsResult.data ?? []).map(setFromRow),
-    expeditions: (expeditionsResult.data ?? []).map(expeditionFromRow),
+    // in RollerCoin's order (the database returns them in any order)
+    expeditions: (expeditionsResult.data ?? []).map(expeditionFromRow).sort(byRcOrder),
     updatedAt: [
       ...(hamstersResult.data ?? []).map(row => row.updated_at),
       ...(setsResult.data ?? []).map(row => row.updated_at),

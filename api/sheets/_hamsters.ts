@@ -30,10 +30,10 @@ export const HAMSTER_TABLES: TableSpec[] = [
   },
   {
     table: 'hamster_expeditions',
-    columns: ['id', 'name', 'seconds', 'difficulty', 'loot_chance', 'loot_value', 'image', 'tag', 'updated_at'],
+    columns: ['id', 'name', 'seconds', 'difficulty', 'loot_chance', 'loot_value', 'image', 'tag', 'sort', 'updated_at'],
     json: [],
     bool: [],
-    num: ['seconds', 'difficulty', 'loot_chance', 'loot_value'],
+    num: ['seconds', 'difficulty', 'loot_chance', 'loot_value', 'sort'],
   },
 ]
 
@@ -71,7 +71,7 @@ function fromCell(spec: TableSpec, column: string, raw: string): any {
     try { return JSON.parse(text) } catch { throw new Error(`${spec.table}: "${column}" isn't valid JSON (${text.slice(0, 40)}…)`) }
   }
   if (spec.bool.includes(column)) return text.toUpperCase() === 'TRUE'
-  if (!text) return column === 'base_level' ? 1 : spec.num.includes(column) && spec.table === 'hamster_expeditions' ? 0 : null
+  if (!text) return column === 'base_level' ? 1 : spec.num.includes(column) && spec.table === 'hamster_expeditions' && column !== 'sort' ? 0 : null
   if (spec.num.includes(column)) {
     const n = Number(text.replace(/,/g, ''))
     return Number.isFinite(n) ? n : null

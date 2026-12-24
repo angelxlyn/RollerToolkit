@@ -119,7 +119,7 @@ export function HamstersTab() {
         <p className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
           <span>
-            Hamster sets: <code>pets/sets</code> · Gym: <code>gym/hamsters-list</code> · Owned hamsters: <code>pets/user-pets</code> · Expeditions: <code>expeditions/list</code> · Hamster sale: the store offer's Response (adds the hamster with its base stats)
+            Hamster sets: <code>pets/sets</code> · Gym: <code>gym/hamsters-list</code> · Owned hamsters: <code>pets/user-pets</code> · Expeditions: <code>expeditions/list</code> · Hamster sale: the store offer's Response · Season pass: the rewards list (both add the hamster with its base stats)
           </span>
         </p>
         <textarea value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }} spellCheck={false}
