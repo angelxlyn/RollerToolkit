@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus } from 'lucide-react'
 import { OwnedList } from '../OwnedList'
 import { PriceInput, stepFor } from '../PriceInput'
@@ -8,8 +8,9 @@ import { useMiners } from '../../../hooks/useMiners'
 import { Spinner } from '../../../components/ui/Spinner'
 import { ErrorState } from '../../../components/ui/ErrorState'
 import { RarityIcon, RarityCorner, RARITY_LABEL } from '../../../components/RarityIcon'
+import { SellIcon } from '../../../components/SellIcon'
 import { FORGE_DISCOUNTS, PART_IDS, PART_LABELS, RARITY_LABELS, RARITIES, PART_TYPES } from '../../../constants'
-import { RC, formatHashrate } from '../../../lib/utils'
+import { RC, cn, formatHashrate } from '../../../lib/utils'
 import type { Miner, MergeRecipe } from '../../../types'
 
 /**
@@ -54,6 +55,7 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
   const [from, setFrom] = useState<Rarity>(saved?.from ?? 'common')
   const [to, setTo] = useState<Rarity>(saved?.to ?? 'unreal')
   const [query, setQuery] = useState('')
+  const [focused, setFocused] = useState(false)
   const remember = (patch: object) => { try { localStorage.setItem(LS_PICK, JSON.stringify({ id: pickedId, from, to, ...patch })) } catch { /* ignore */ } }
 
   // miners you can merge (they have at least one recipe), newest first
@@ -68,8 +70,9 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
   const picked = mergeable.find(m => m.id === pickedId) ?? null
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return (q ? mergeable.filter(m => m.name.toLowerCase().includes(q)) : mergeable).slice(0, 40)
-  }, [mergeable, query])
+    // nothing typed: the 5 newest (the miners arrive newest first)
+    return q ? mergeable.filter(m => m.name.toLowerCase().includes(q)).slice(0, 40) : mergeable.slice(0, picked ? 5 : 40)
+  }, [mergeable, query, picked])
 
   const pick = (m: Miner) => {
     // start at the lowest rarity it has, aim for the highest it can be merged into
@@ -77,6 +80,7 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
     const f = (have[0] ?? 'common') as Rarity
     const t = ([...STEPS].reverse().find(r => m.recipes?.[r as keyof typeof m.recipes]) ?? 'unreal') as Rarity
     setPickedId(m.id); setFrom(f); setTo(t); setQuery('')
+    ;(document.activeElement as HTMLElement | null)?.blur()   // close the list
     remember({ id: m.id, from: f, to: t })
   }
 
@@ -92,10 +96,12 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
     <div className="relative">
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder={`Search miner…`}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
       {query && <button type="button" onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>}
-      {(query || !picked) && (
-        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-700 bg-tint-140f20 p-1 shadow-xl shadow-black/50">
+      {(query || !picked || focused) && (
+        <div className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-700 bg-tint-140f20 p-1 shadow-xl shadow-black/50"
+          onMouseDown={e => e.preventDefault()}>
           {matches.map(m => (
             <button key={m.id} type="button" onClick={() => pick(m)}
               className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition ${m.id === pickedId ? 'bg-purple-500/15' : 'hover:bg-white/5'}`}>
@@ -158,11 +164,11 @@ function Money({ r, u, big }: { r: number; u: number; big?: boolean }) {
 }
 
 /** the miner's picture with its rarity in the top-left corner */
-function MinerR({ miner, rarity, size = 32 }: { miner: Miner; rarity: string; size?: number }) {
+function MinerR({ miner, rarity, size = 32, extra }: { miner: Miner; rarity: string; size?: number; extra?: React.ReactNode }) {
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }} title={`${RARITY_LABEL[rarity] ?? rarity} ${miner.name}`}>
       <MinerThumb miner={miner} size={size} />
-      <RarityCorner rarity={rarity} size={size >= 40 ? 14 : 12} />
+      <RarityCorner rarity={rarity} size={size >= 40 ? 14 : 12} extra={extra} />
     </span>
   )
 }
@@ -332,34 +338,84 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
       {action && <span className="ml-auto">{action}</span>}
     </div>
   )
+  // two columns only when the window (not the screen) is wide enough for them
+  const [wide, setWide] = useState(false)
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    new ResizeObserver(() => setWide(el.clientWidth >= 820)).observe(el)
+  }, [])
+  // the left card's width: when it's narrow, the rarity buttons show only their icon (the name is the tooltip)
+  const [slim, setSlim] = useState(false)
+  const measureLeft = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    new ResizeObserver(() => setSlim(el.clientWidth < 400)).observe(el)
+  }, [])
+  // From / To in one row of rarities: the merge path from one to the other lights up. A tap below From moves From,
+  // above To moves To, and inside the path moves whichever end is closer (To on a tie)
+  const canFrom = (r: Rarity) => r !== 'unreal' && fromOptions.includes(r)
+  const canTo = (r: Rarity) => STEPS.indexOf(r) > fromIdx && !!recipeFor(r)
+  const pickFrom = (r: Rarity) => {
+    setFrom(r)
+    if (STEPS.indexOf(r) >= toIdx) {
+      const next = STEPS.slice(STEPS.indexOf(r) + 1).find(x => recipeFor(x))
+      if (next) setTo(next)
+    }
+  }
+  const tapRarity = (r: Rarity) => {
+    const i = STEPS.indexOf(r)
+    const toFrom = i < fromIdx || (i < toIdx && i - fromIdx < toIdx - i) || (i === fromIdx)
+    if (toFrom ? canFrom(r) : !!recipeFor(r) && i > fromIdx) (toFrom ? pickFrom : setTo)(r)
+    else if (canFrom(r)) pickFrom(r)
+    else if (!!recipeFor(r) && i > fromIdx) setTo(r)
+  }
+  const endLabel = (label: string, r: Rarity) => (
+    <span className="flex items-center gap-1.5 text-[11px] text-slate-400">{label}
+      <RarityIcon rarity={r} size={14} /><b className="text-white">{RARITY_LABEL[r]}</b>
+    </span>
+  )
+  const rangeRow = (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">{endLabel('From', from)}{endLabel('To', to)}</div>
+      <div className="grid grid-cols-6">
+        {STEPS.map((r, i) => {
+          const end = r === from || r === to, inPath = i >= fromIdx && i <= toIdx
+          const ok = canFrom(r) || (!!recipeFor(r) && i > fromIdx)
+          return (
+            <button key={r} type="button" disabled={!ok} onClick={() => tapRarity(r)} aria-pressed={end} title={RARITY_LABEL[r]}
+              className={cn('relative flex items-center justify-center py-1.5 transition',
+                // just the icons: the path from From to To in full colour, the rest faded; From and To in a box
+                !ok ? 'cursor-not-allowed opacity-20' : inPath ? '' : 'opacity-40 hover:opacity-70')}>
+              <span className={cn('grid place-items-center rounded-md border p-1 transition', end ? 'border-purple-400/70 bg-purple-500/15' : 'border-transparent')}>
+                <RarityIcon rarity={r} size={slim ? 17 : 18} />
+              </span>
+              <span className="sr-only">{RARITY_LABEL[r]}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
   const otherPic = (id: string, size = 32) => { const o = owners.get(id); return o ? <MinerR miner={o.miner} rarity={o.rarity} size={size} /> : <span className="text-xs text-slate-400">Miner {id.slice(-6)}</span> }
 
   return (
-    <div className="max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
+    <div ref={measure} className={cn('max-w-7xl mx-auto px-1 sm:px-4 grid gap-5 items-start', wide ? 'grid-cols-[360px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
       {/* ── left: the miner, its rarities, prices, what you own ── */}
-      <div className="rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 space-y-5">
+      <div ref={measureLeft} className="rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 space-y-5">
         {search}
-        <div className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-900/60 p-3 text-center">
-          <MinerThumb miner={miner} size={96} />
-          <h2 className="font-display text-lg font-bold text-white">{miner.name}</h2>
-          <p className="text-xs text-slate-400">{miner.cell} cell{miner.cell > 1 ? 's' : ''}{miner.sellable ? '' : ' · not sellable'}</p>
+        <div className="flex items-center gap-4 rounded-xl bg-slate-900/60 p-3">
+          <MinerR miner={miner} rarity={to} size={104} extra={<SellIcon sellable={miner.sellable} size={14} />} />
+          <div className="min-w-0 space-y-1">
+            <h2 className="font-display text-lg font-bold leading-tight text-white">{miner.name}</h2>
+            {miner[to]?.power != null && (
+              <p className="text-sm tabular-nums text-slate-300"><b className="text-white">{formatHashrate(miner[to]!.power!)}</b>{miner[to]?.bonus != null && <> | <b className="text-white">{miner[to]!.bonus}%</b></>}</p>
+            )}
+            <p className="text-xs text-slate-400">{miner.cell} cell{miner.cell > 1 ? 's' : ''}</p>
+          </div>
         </div>
 
         <div className="space-y-1.5">
           {head('Target')}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
-            <label className="space-y-1 text-[11px] text-slate-400">From
-              <select value={from} onChange={e => { const r = e.target.value as Rarity; setFrom(r); if (STEPS.indexOf(r) >= toIdx) setTo(STEPS[Math.min(STEPS.indexOf(r) + 1, 5)]) }} className={sel}>
-                {fromOptions.filter(r => r !== 'unreal').map(r => <option key={r} value={r}>{RARITY_LABEL[r]}</option>)}
-              </select>
-            </label>
-            <ArrowRight className="mb-2.5 h-4 w-4 text-slate-500" />
-            <label className="space-y-1 text-[11px] text-slate-400">To
-              <select value={to} onChange={e => setTo(e.target.value as Rarity)} className={sel}>
-                {STEPS.slice(fromIdx + 1).filter(r => recipeFor(r)).map(r => <option key={r} value={r}>{RARITY_LABEL[r]}</option>)}
-              </select>
-            </label>
-          </div>
+          {rangeRow}
         </div>
 
         <MinerPrices miner={miner} owners={owners} ids={[...chain.filter(r => idOf(r)).map(idOf), ...otherIds]} mprices={mprices} setMPrice={setMPrice} head={head} />
@@ -379,10 +435,11 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
                 <button type="button" onClick={applyPaste} disabled={!pasteText.trim()} className="h-8 rounded-lg bg-purple-600 px-3 text-xs font-semibold text-white hover:bg-purple-500 disabled:opacity-40">Read prices</button>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-1.5">
+            {/* one per row, like the Parts tab */}
+            <div className="space-y-1.5">
               {priceRows.map(({ part, r }) => (
                 <label key={`${part}:${r}`} className="flex items-center gap-2" title={`${RARITY_LABELS[r]} ${PART_LABELS[part]}`}>
-                  <img src={RC.partImage(partIdOf(part, r))} alt="" className="h-7 w-7 object-contain shrink-0" style={{ imageRendering: 'pixelated' }} />
+                  <img src={RC.partImage(partIdOf(part, r))} alt="" className="h-8 w-8 object-contain shrink-0" style={{ imageRendering: 'pixelated' }} />
                   <span className="relative min-w-0 flex-1">
                     <PriceInput value={prices[part]?.[r] || 0} onChange={n => setPartPrice(part, r, String(n))} className={`${inputCls} pr-7 text-right`} />
                     <span className="absolute right-1.5 top-1/2 -translate-y-1/2"><Rlt size={13} /></span>
@@ -486,11 +543,11 @@ function BestWay({ best, priced, direct, miner, from, to, owners, discount }: {
           )}
         </ul>
         <div className="flex flex-wrap items-end gap-x-8 gap-y-2 border-t border-white/10 pt-3">
-          {(best.minerRlt > 0 || best.minerUsd > 0) && stat('Miner cost', best.minerRlt, best.minerUsd)}
-          {stat('Parts cost', best.partsCost)}
-          {stat('Merge fees', best.fees)}
+          {(best.minerRlt > 0 || best.minerUsd > 0) && stat('Miner Cost', best.minerRlt, best.minerUsd)}
+          {stat('Parts Cost', best.partsCost)}
+          {stat('Merge Fees', best.fees)}
           {stat('Total', best.minerRlt + best.partsCost + best.fees, best.minerUsd, true)}
-          {save != null && stat('Saved vs buying', saveUsd ? 0 : Math.max(0, save), saveUsd ? Math.max(0, save) : 0, false, save > 1e-9 ? 'text-emerald-400' : 'text-slate-400',
+          {save != null && stat('Saved vs Direct Buy', saveUsd ? 0 : Math.max(0, save), saveUsd ? Math.max(0, save) : 0, false, save > 1e-9 ? 'text-emerald-400' : 'text-slate-400',
             saveUsd ? 'RLT and USD counted 1 RLT = $1' : undefined)}
           {discount > 0 && <p className="ml-auto text-[11px] text-emerald-400">−{Math.round(discount * 100)}% forge discount on parts and fees</p>}
         </div>
@@ -509,7 +566,9 @@ function MergesCard({ miner, steps, to, plan, inv, prices, discount, partsOf, ot
   owners: Map<string, Owner>
 }) {
   const [flipped, setFlipped] = useState(false)
-  const face = '[grid-area:1/1] rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden] overflow-x-auto'
+  // only the side showing sets the card's height (the other is laid over it); a wide table scrolls inside the card
+  const face = (shown: boolean) => cn('rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden]',
+    shown ? '[grid-area:1/1] min-w-0' : 'absolute inset-0 overflow-hidden')
   const head = (title: string, note?: string) => (
     <div className="mb-3 flex items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
@@ -522,11 +581,12 @@ function MergesCard({ miner, steps, to, plan, inv, prices, discount, partsOf, ot
   )
   const th = 'px-2 font-semibold'
   return (
-    <div className="[perspective:1600px]">
-      <div className={`grid transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+    <div className="min-w-0 [perspective:1600px]">
+      <div className={`relative grid grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
         {/* front: each merge */}
-        <div className={face}>
+        <div className={face(!flipped)}>
           {head('Merges', `per merge${discount > 0 ? ` · forge −${Math.round(discount * 100)}%` : ''}`)}
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
@@ -572,12 +632,14 @@ function MergesCard({ miner, steps, to, plan, inv, prices, discount, partsOf, ot
               ))}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* back: the cheapest way to get each part the merges need */}
-        <div className={`${face} [transform:rotateY(180deg)]`}>
+        <div className={cn(face(flipped), '[transform:rotateY(180deg)]')}>
           {head('Parts', `for 1 ${RARITY_LABEL[to]} · cheapest way`)}
           {!plan || !plan.parts.length ? <p className="text-sm text-slate-400">These merges need no parts.</p> : <>
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
@@ -612,6 +674,7 @@ function MergesCard({ miner, steps, to, plan, inv, prices, discount, partsOf, ot
                 })}
               </tbody>
             </table>
+          </div>
             <p className="mt-2 text-[11px] text-slate-500">
               <Check className="mr-0.5 inline h-3 w-3 text-emerald-400" />use owned · <ShoppingCart className="mx-0.5 inline h-3 w-3 text-sky-300" />buy · <Sparkles className="mx-0.5 inline h-3 w-3 text-purple-300" />merge up.
               Cost includes the part merge fees. Owned parts are used first, from the highest rarity down.

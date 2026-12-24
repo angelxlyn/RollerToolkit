@@ -226,6 +226,12 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
   const worthOfPlan = (p: PartPlan) => (sellOn ? RARITIES.reduce((sum, r) => sum + (p.used[r] ?? 0) * ownedWorth(part, r, prices, discount, convs, target), 0) : 0)
   const costOf = (p: PartPlan) => p.total + worthOfPlan(p)
   const [flipped, setFlipped] = useState(false)
+  // a narrow card: the rows are named by their icon only (the name shows on hover), so the numbers have room
+  const [slim, setSlim] = useState(false)
+  const measureCard = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    new ResizeObserver(() => setSlim(el.clientWidth < 460)).observe(el)
+  }, [])
   const made = [...RARITIES].reverse().filter(r => r !== 'common') as PartRarity[]            // legendary … uncommon
   const from = RARITIES.filter(r => r !== 'legendary') as PartRarity[]                         // common … epic
   // one of `r`, starting from `f` (nothing owned)
@@ -235,7 +241,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
   // both sides sit in the same grid cell; only the side showing sets the card's height (the other is laid over it,
   // so the short conversion side has no empty space under it)
   const face = (shown: boolean) => cn('rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden]',
-    shown ? '[grid-area:1/1] min-w-0 overflow-x-auto' : 'absolute inset-0 overflow-hidden')
+    shown ? '[grid-area:1/1] min-w-0' : 'absolute inset-0 overflow-hidden')
   const head = (title: string, note?: string) => (
     <div className="mb-3 flex items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
@@ -247,19 +253,20 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
     </div>
   )
   return (
-    <div className="min-w-0 [perspective:1600px]">
+    <div ref={measureCard} className="min-w-0 [perspective:1600px]">
       <div className={`relative grid grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
         {/* front: the conversion matrix */}
         <div className={face(!flipped)}>
           {head('Parts conversion', discount > 0 ? `forge −${Math.round(discount * 100)}%` : undefined)}
-          <table className="w-full min-w-[420px] table-fixed border-separate border-spacing-1 text-sm">
-            <colgroup><col className="w-[30%]" />{from.map(f => <col key={f} />)}</colgroup>
+          <div className="overflow-x-auto">
+          <table className="w-full table-fixed border-separate border-spacing-1 text-sm">
+            <colgroup><col className={slim ? 'w-12' : 'w-[30%]'} />{from.map(f => <col key={f} />)}</colgroup>
             <thead>
               <tr>
                 <th />
                 {from.map(f => (
-                  <th key={f} className="pb-1 text-center text-[11px] font-semibold text-slate-400">
-                    <span className="inline-flex flex-col items-center gap-0.5"><PartIcon part={part} rarity={f} size={24} />from {RARITY_LABELS[f]}</span>
+                  <th key={f} className="pb-1 text-center" title={`From ${RARITY_LABELS[f]}`}>
+                    <span className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-slate-400">from<PartIcon part={part} rarity={f} size={24} /><span className="sr-only">{RARITY_LABELS[f]}</span></span>
                   </th>
                 ))}
               </tr>
@@ -267,24 +274,26 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
             <tbody>
               {made.map(r => (
                 <tr key={r} className={r === target ? 'outline outline-1 outline-purple-400/50 rounded-lg' : ''}>
-                  <td className={`rounded-lg px-2 py-2 ${TINT[r]}`}>
-                    <span className="flex items-center gap-2 font-semibold"><PartIcon part={part} rarity={r} size={24} />1 {RARITY_LABELS[r]}</span>
+                  <td className={`rounded-lg py-2 ${slim ? 'px-1' : 'px-2'} ${TINT[r]}`} title={slim ? `1 ${RARITY_LABELS[r]}` : undefined}>
+                    <span className={cn('flex items-center gap-2 font-semibold', slim && 'justify-center')}><PartIcon part={part} rarity={r} size={24} />{slim ? <span className="sr-only">1 {RARITY_LABELS[r]}</span> : `1 ${RARITY_LABELS[r]}`}</span>
                   </td>
                   {from.map(f => RARITIES.indexOf(f) < RARITIES.indexOf(r)
-                    ? <td key={f} className={`rounded-lg px-2 py-2 text-center font-bold tabular-nums ${TINT[f]}`}>{one(f, r).toLocaleString()}</td>
+                    ? <td key={f} className={`rounded-lg py-2 text-center font-bold tabular-nums ${slim ? 'px-0.5' : 'px-2'} ${TINT[f]}`}>{one(f, r).toLocaleString()}</td>
                     : <td key={f} />)}
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
 
         {/* back: your target and quantity, owned parts included */}
         <div className={cn(face(flipped), '[transform:rotateY(180deg)]')}>
           {head('Prices', `for ${qty.toLocaleString()} ${RARITY_LABELS[target]}`)}
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
+              <tr className="whitespace-nowrap text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
                 <th className="py-1.5 pr-2 text-left font-semibold">Start from</th>
                 <th className="px-2 text-right font-semibold">Total</th>
                 <th className="px-2 text-right font-semibold">Owned</th>
@@ -319,6 +328,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
               })}
             </tbody>
           </table>
+          </div>
           <p className="mt-2 text-[11px] text-slate-500">Each row starts from one rarity and buys only that rarity. Total is how many of them it takes. Parts you own on the way up are used first{sellOn ? ', valued at what they\'d sell for (Owned worth)' : ''}. The best way above can mix rarities, so it may cost less than any row.</p>
         </div>
       </div>
