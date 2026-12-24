@@ -35,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
     }
 
-    // the collector login: set or cleared only, and never sent back
+    // the collector login: set or cleared only, and never sent back (or, alone, the account's owned miner counts)
     if (table === 'rc_collector' && (action !== 'upsert' || !data || Array.isArray(data) || Number(data.id) !== 1)) {
         return res.status(400).json({ error: 'The collector login can only be set (one row, id 1).' })
     }
@@ -44,6 +44,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // getAdminSupabaseClient automatically handles auth validation and allowed_users whitelisting!
         const { supabase } = await getAdminSupabaseClient(req)
 
+        if (table === 'rc_collector' && !('refresh_token' in data)) {
+            const count = (v: unknown) => (v === '' || v == null ? null : Math.max(0, Math.min(100000, Math.round(Number(v)) || 0)))
+            const { error } = await supabase.from('rc_collector').update({ owned_basic: count(data.owned_basic), owned_merge: count(data.owned_merge) }).eq('id', 1)
+            if (error) return res.status(400).json({ error: error.message })
+            return res.status(200).json({ success: true, data: null })
+        }
         if (table === 'rc_collector') {
             const token = typeof data.refresh_token === 'string' ? data.refresh_token.trim().replace(/^"|"$/g, '') : null
             const { error } = await supabase.from('rc_collector').upsert({

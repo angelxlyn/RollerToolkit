@@ -505,6 +505,9 @@ alter table public.rc_collector add column if not exists renew_lock_until  times
 alter table public.rc_collector add column if not exists quest_at          timestamptz;
 alter table public.rc_collector add column if not exists miners_at         timestamptz;   -- the evening run last found new miners
 alter table public.rc_collector add column if not exists events_at         timestamptz;   -- it last saved an event
+-- how many Basic / Merge miners the collector account owns (RollerCoin lists those first, the new ones after them)
+alter table public.rc_collector add column if not exists owned_basic       integer;
+alter table public.rc_collector add column if not exists owned_merge       integer;
 alter table public.rc_collector enable row level security;
 revoke all on public.rc_collector from anon, authenticated;
 
@@ -516,7 +519,7 @@ revoke all on public.rc_collector from anon, authenticated;
 -- as a backup.)
 -- create extension if not exists pg_cron;
 -- create extension if not exists pg_net;
--- select cron.schedule('rollertoolkit-collect', '*/5 0,15 * * *', $$
+-- select cron.schedule('rollertoolkit-collect', '0-30/5 0,15 * * *', $$
 --   select net.http_get(
 --     url := 'https://rollertoolkit.vercel.app/api/rollercoin/league?collect=scheduled',
 --     headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'))

@@ -20,8 +20,8 @@ import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
  * GET ?collect=miners      add RollerCoin's new miners now (admins only; the evening schedule does it daily)
  * GET ?collect=events      save the running events now (admins only; the evening schedule does it daily)
  * GET ?collect=scheduled   the one schedule for everything timed (Supabase calls it every 5 minutes in RollerCoin's
- *                          update hours, with CRON_SECRET): 00:xx UTC (8 AM UTC+8) the daily quest; 15:xx UTC
- *                          (11 PM UTC+8) the evening updates. Each part stops early once it has today's data.
+ *                          update windows, with CRON_SECRET): 00:00–00:30 UTC (8 AM UTC+8) the daily quest;
+ *                          15:00–15:30 UTC (11 PM UTC+8) new miners and events. Each part stops once it has today's data.
  * GET ?rc=<path>           an admin page's RollerCoin response, read with the collector's login (admins only; only
  *                          the paths the admin pages paste)
  */
@@ -95,7 +95,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (req.query.collect === 'scheduled') {
     if (!isCron && !(await isAdmin())) return res.status(401).json({ error: 'Unauthorized' })
-    const hour = new Date().getUTCHours()
+    const nowD = new Date(), hour = nowD.getUTCHours(), minute = nowD.getUTCMinutes()
+    // each window is the first 30 minutes of the hour (RollerCoin's update, plus retries if it's late); the backup run
+    // at 01:10 UTC still checks the quest
+    if (hour !== 1 && minute > 31) return res.status(200).json({ nothing: 'Outside the 30-minute window.' })
     try {
       if (hour === 0 || hour === 1) return res.status(200).json({ quests: await collectDailyQuest() })
       if (hour === 15) {
@@ -105,9 +108,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const minersDone = c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
         const miners = minersDone ? { skipped: 'already got today\'s new miners' } : await collectNewMiners()
         if ('added' in miners && miners.ok && (miners.added.length || miners.filled.length)) await sb.from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
-        // events (Race, Puzzle, Progression read once; the Voting list again when its copy is over 2 hours old)
-        const events = await collectEvents()
-        if (events.saved.length) await sb.from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
+        // events: once a run this evening has saved a new one, the rest of the window is skipped (a type with no event
+        // today just isn't there; the next evening looks again). Race, Puzzle, Progression are read once; Voting
+        // again when its copy is over 2 hours old
+        const { data: ce } = await sb.from('rc_collector').select('events_at').eq('id', 1).maybeSingle()
+        const eventsDone = ce?.events_at && Date.now() - new Date(ce.events_at).getTime() < 2 * 3600 * 1000
+        const events = eventsDone ? { skipped: 'already saved this evening\'s events' } : await collectEvents()
+        if ('saved' in events && events.saved.some(x => x.isNew)) await sb.from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
         return res.status(200).json({ miners, events })
       }
       return res.status(200).json({ nothing: `Nothing scheduled at ${hour}:00 UTC.` })
@@ -117,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (req.query.collect === 'miners') {
     if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
-    try { return res.status(200).json(await collectNewMiners()) } catch (e) {
+    try { return res.status(200).json(await collectNewMiners({ full: req.query.full === '1' })) } catch (e) {
       return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
     }
   }

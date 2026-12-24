@@ -2,6 +2,8 @@
  * New miners from RollerCoin's Storage → Collection (the collector's evening run, 11 PM UTC+8, and the admin's Fetch
  * button). Reads the newest pages of Basic and Merge until a page has nothing new, so a big release is caught whole.
  * New miners are added at the top (like the admin's import); a known miner only gets rarities it didn't have yet.
+ * RollerCoin lists the collector account's own miners first, then the rest newest first, so the newest miners start
+ * after the ones it owns: the admin types those counts (Basic and Merge, as the Collection tabs show them).
  * Changes to known miners (set, sellable, power) stay with the admin's import and its preview.
  * The reading is the same as src/lib/rcCollection.ts parseCollectionResponses (keep the two alike).
  */
@@ -10,7 +12,7 @@ import { rcGetAuthed } from './_collector.js'
 
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'] as const
 type Rarity = typeof RARITIES[number]
-const PAGE = 24, MAX_PAGES = 10
+const PAGE = 24, MAX_PAGES = 10, MIN_PAGES = 2, FULL_PAGES = 120
 
 /** RollerCoin's type / level → our rarity column (same as rcCollection rarityFor) */
 function rarityFor(type: string, level: number): Rarity | null {
@@ -26,7 +28,8 @@ interface Found {
   rarities: Partial<Record<Rarity, { power: number; bonus: number; market_id: string }>>
 }
 
-function readItems(items: any[], into: Map<string, Found>) {
+/** items RollerCoin listed that couldn't be read (named in the result, to look into) */
+function readItems(items: any[], into: Map<string, Found>, skipped: string[] = []) {
   const en = (t: any) => String(t?.en ?? t ?? '').trim()
   for (const raw of items) {
     const name = en(raw?.name)
@@ -34,7 +37,10 @@ function readItems(items: any[], into: Map<string, Found>) {
     const power = Number(raw?.power)
     const bonus = Number(raw?.bonus_power ?? raw?.bonus_percent)
     const rarity = rarityFor(String(raw?.type ?? ''), Number(raw?.level))
-    if (!name || !filename || filename.length > 120 || /\s/.test(filename) || !Number.isFinite(power) || !rarity) continue
+    if (!name || !filename || filename.length > 120 || /\s/.test(filename) || !Number.isFinite(power) || !rarity) {
+      skipped.push(`${name || '(no name)'} [${String(raw?.type ?? '?')} ${raw?.level ?? '?'}${filename ? `, ${filename}` : ''}]`)
+      continue
+    }
     const m = into.get(filename) ?? {
       id: filename, name, cell: Number(raw?.width) === 1 ? 1 : 2, description: en(raw?.description),
       sellable: false, set_name: null, in_set: [], not_in_set: [], rarities: {},
@@ -50,9 +56,13 @@ function readItems(items: any[], into: Map<string, Found>) {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-export interface MinerRun { ok: boolean; added: string[]; filled: string[]; pages: number; reason?: string }
+export interface MinerRun { ok: boolean; added: string[]; filled: string[]; pages: number; skipped?: string[]; reason?: string }
 
-export async function collectNewMiners(): Promise<MinerRun> {
+/**
+ * full: every page of Basic (about 80) instead of stopping at the first page with nothing new, to catch miners that
+ * were missed at any point; Merge still stops early (its list is several times longer). The admin's "Check all".
+ */
+export async function collectNewMiners({ full = false } = {}): Promise<MinerRun> {
   const sb = createServiceSupabase()
   // what's saved: by id, and by any of RollerCoin's miner_ids (a saved id can be spelled differently)
   const saved: any[] = []
@@ -70,15 +80,21 @@ export async function collectNewMiners(): Promise<MinerRun> {
 
   // newest first, page by page, until a page has nothing new (per type)
   const found = new Map<string, Found>()
+  const skipped: string[] = []
   let pages = 0
+  // the collector account's own miners come first: start a page before where the rest begin (in case it got a few more)
+  const { data: owned } = await sb.from('rc_collector').select('owned_basic, owned_merge').eq('id', 1).maybeSingle()
   for (const type of ['basic', 'merge'] as const) {
-    for (let p = 0; p < MAX_PAGES; p++) {
+    const all = full && type === 'basic'
+    const ownedCount = Number((owned as any)?.[`owned_${type}`]) || 0
+    const first = all ? 0 : Math.max(0, Math.floor(ownedCount / PAGE) - 1)
+    for (let p = first; p < first + (all ? FULL_PAGES : MAX_PAGES); p++) {
       const r = await rcGetAuthed(`/api/storage/collection/items?type=${type}&sort=date&sort_direction=-1&skip=${p * PAGE}&limit=${PAGE}`)
       if (!r.ok) return { ok: false, added: [], filled: [], pages, reason: r.error }
       pages++
       const items: any[] = r.json?.data?.items ?? []
       const page = new Map<string, Found>()
-      readItems(items, page)
+      readItems(items, page, skipped)
       let anyNew = false
       for (const f of page.values()) {
         const old = known(f)
@@ -86,8 +102,9 @@ export async function collectNewMiners(): Promise<MinerRun> {
         const prev = found.get(f.id)
         if (prev) { Object.assign(prev.rarities, f.rarities); prev.in_set.push(...f.in_set); prev.not_in_set.push(...f.not_in_set) } else found.set(f.id, f)
       }
-      if (!anyNew || items.length < PAGE) break
-      await new Promise(res => setTimeout(res, 300))
+      // RollerCoin's "newest" can be out of order by a few: always look at the first pages
+      if (items.length < PAGE || (!all && !anyNew && p + 1 - first >= MIN_PAGES + 1)) break
+      await new Promise(res => setTimeout(res, all ? 200 : 300))
     }
   }
 
@@ -143,5 +160,5 @@ export async function collectNewMiners(): Promise<MinerRun> {
       await pushMinersToSheets(sb)
     } catch (e) { console.error('collector: miners Sheets push failed', e instanceof Error ? e.message : e) }
   }
-  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages }
+  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages, skipped: [...new Set(skipped)] }
 }

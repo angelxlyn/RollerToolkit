@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Bot, CheckCircle, AlertTriangle, RefreshCw, Sparkles, Zap, Radio, Play, CalendarDays } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { adminMutate } from '../lib/adminApi'
 import { Card } from '../components/ui/Card'
 import { Spinner } from '../components/ui/Spinner'
 import { RC } from '../lib/utils'
@@ -11,7 +12,7 @@ import { rewardText, questTitle, type BonusQuest } from '../lib/rcQuests'
  * Its status, a "run now" for each part, and the changes it made, newest first (change_history by 'collector').
  */
 
-interface Status { hasLogin: boolean; status: string; lastOkAt: string | null; lastError: string | null; leagues: number | null; questAt?: string | null; minersAt?: string | null; eventsAt?: string | null }
+interface Status { hasLogin: boolean; status: string; lastOkAt: string | null; lastError: string | null; leagues: number | null; questAt?: string | null; minersAt?: string | null; eventsAt?: string | null; ownedBasic?: number | null; ownedMerge?: number | null }
 interface Entry { id: string; table_name: string; action: string; record_name: string | null; changes: any; created_at: string }
 
 function ago(iso: string | null | undefined) {
@@ -37,6 +38,16 @@ export function AutoUpdatesTab() {
   const [feed, setFeed] = useState<Entry[] | null>(null)
   const [running, setRunning] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // the collector account's own Basic / Merge counts (RollerCoin lists those first; new miners come after them)
+  const [owned, setOwned] = useState({ basic: '', merge: '' })
+  const [ownedSaved, setOwnedSaved] = useState<string | null>(null)
+  useEffect(() => { if (st) setOwned({ basic: st.ownedBasic != null ? String(st.ownedBasic) : '', merge: st.ownedMerge != null ? String(st.ownedMerge) : '' }) }, [st?.ownedBasic, st?.ownedMerge]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveOwned = async () => {
+    try {
+      await adminMutate('upsert', 'rc_collector', { id: 1, owned_basic: owned.basic, owned_merge: owned.merge })
+      setOwnedSaved('Saved.'); load()
+    } catch (e) { setOwnedSaved(e instanceof Error ? e.message : 'Could not save.') }
+  }
 
   const load = useCallback(async () => {
     const [s, q, f] = await Promise.all([
@@ -48,28 +59,32 @@ export function AutoUpdatesTab() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  const run = async (part: 'stats' | 'quests' | 'miners' | 'events') => {
+  const run = async (part: 'stats' | 'quests' | 'miners' | 'events', full = false) => {
     setRunning(part); setMsg(null)
     try {
-      const r = await adminGet(part === 'stats' ? '/api/rollercoin/league?collect=1&force=1' : `/api/rollercoin/league?collect=${part}`)
+      const r = await adminGet(part === 'stats' ? '/api/rollercoin/league?collect=1&force=1' : `/api/rollercoin/league?collect=${part}${full ? '&full=1' : ''}`)
       if (part === 'stats') setMsg(r?.ok ? { ok: true, text: `Collected ${r.leagues} leagues.` } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
       else if (part === 'quests') setMsg(r?.ok ? { ok: true, text: r.already ? 'Today\'s quest was already saved.' : `Saved today's quest: ${r.title}.` } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
       else if (part === 'events') setMsg(r && (r.ok || r.saved?.length) ? { ok: !r.errors?.length, text: [
         r.saved?.length ? `Saved ${r.saved.map((x: any) => `${x.kind}: ${x.name}`).join(', ')}.` : 'Nothing new to save.',
         r.skipped?.length ? `Already saved: ${r.skipped.join(', ')}.` : '', r.errors?.length ? `Problems: ${r.errors.join('; ')}` : '',
       ].filter(Boolean).join(' ') } : { ok: false, text: r?.reason || r?.error || r?.errors?.join('; ') || 'Did not collect.' })
-      else setMsg(r?.ok ? { ok: true, text: r.added.length || r.filled.length ? `Added ${r.added.length} miners${r.filled.length ? `, new rarities for ${r.filled.length}` : ''}.` : 'No new miners.' } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
+      else setMsg(r?.ok ? { ok: !r.skipped?.length, text: [
+        r.added.length || r.filled.length ? `Added ${r.added.length} miner${r.added.length === 1 ? '' : 's'}${r.added.length ? ` (${r.added.slice(0, 8).join(', ')}${r.added.length > 8 ? '…' : ''})` : ''}${r.filled.length ? `, new rarities for ${r.filled.length}` : ''}.` : 'No new miners.',
+        `Read ${r.pages} page${r.pages === 1 ? '' : 's'}.`,
+        r.skipped?.length ? `Couldn't read ${r.skipped.length}: ${r.skipped.slice(0, 6).join('; ')}${r.skipped.length > 6 ? '…' : ''}` : '',
+      ].filter(Boolean).join(' ') } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
       load()
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Failed.' }) } finally { setRunning(null) }
   }
 
   const questToday = quest && new Date(quest.end_date).getTime() > Date.now()
   const parts = [
-    { key: 'quests' as const, icon: Sparkles, title: 'Daily bonus quest', at: st?.questAt, schedule: 'Every day from 8 AM (UTC+8), retrying every 5 minutes until 9 AM',
+    { key: 'quests' as const, icon: Sparkles, title: 'Daily bonus quest', at: st?.questAt, schedule: 'Every day at 8 AM (UTC+8), retrying every 5 minutes until 8:30 if RollerCoin is late',
       detail: questToday ? `Today: ${questTitle(quest!.bonus)} · ${quest!.bonus.rewards.map(rewardText).join(' + ')}` : 'Today\'s quest isn\'t saved yet.', good: !!questToday },
-    { key: 'miners' as const, icon: Zap, title: 'New miners', at: st?.minersAt, schedule: 'Every day from 11 PM (UTC+8), retrying every 5 minutes until midnight',
+    { key: 'miners' as const, icon: Zap, title: 'New miners', at: st?.minersAt, schedule: 'Every day at 11 PM (UTC+8), retrying every 5 minutes until 11:30 if RollerCoin is late',
       detail: st?.minersAt ? `Last found new miners ${ago(st.minersAt)}` : 'Hasn\'t found new miners yet.', good: true },
-    { key: 'events' as const, icon: CalendarDays, title: 'Events', at: st?.eventsAt, schedule: 'Every day from 11 PM (UTC+8), retrying every 5 minutes until midnight; Race, Puzzle and Progression once, the Voting list every 2 hours of that window',
+    { key: 'events' as const, icon: CalendarDays, title: 'Events', at: st?.eventsAt, schedule: 'Every day at 11 PM (UTC+8), retrying every 5 minutes until 11:30 until a new event is saved; types with no event that day are looked for again the next evening',
       detail: st?.eventsAt ? `Last saved an event ${ago(st.eventsAt)}` : 'Hasn\'t saved an event yet.', good: true },
     { key: 'stats' as const, icon: Radio, title: 'Live league stats', at: st?.lastOkAt, schedule: 'When Earnings is opened, refreshed or a username fetched (at most every 30 minutes)',
       detail: st?.lastOkAt ? `${st.leagues ?? '?'} leagues · rewards, block times and Google Sheets updated` : 'Not collected yet.', good: !!st?.lastOkAt },
@@ -106,10 +121,32 @@ export function AutoUpdatesTab() {
             <p className={`text-xs ${p.good ? 'text-slate-300' : 'text-amber-300'}`}>{p.detail}</p>
             <p className="text-[11px] text-slate-500">{p.schedule}</p>
             <p className="text-[11px] text-slate-500">Last run: {ago(p.at)}</p>
-            <button type="button" onClick={() => run(p.key)} disabled={!!running || !st?.hasLogin}
-              className="mt-auto inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition hover:border-purple-500/50 hover:text-white disabled:opacity-40">
-              <Play className={`h-3.5 w-3.5 ${running === p.key ? 'animate-pulse' : ''}`} />{running === p.key ? 'Running…' : 'Run now'}
-            </button>
+            <div className="mt-auto flex flex-wrap gap-2">
+              <button type="button" onClick={() => run(p.key)} disabled={!!running || !st?.hasLogin}
+                className="inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition hover:border-purple-500/50 hover:text-white disabled:opacity-40">
+                <Play className={`h-3.5 w-3.5 ${running === p.key ? 'animate-pulse' : ''}`} />{running === p.key ? 'Running…' : 'Run now'}
+              </button>
+              {/* every Basic page (about 80 requests): miners missed at any point, not only the newest */}
+              {p.key === 'miners' && (
+                <div className="basis-full space-y-1.5 rounded-lg border border-slate-700/60 p-2">
+                  <p className="text-[11px] text-slate-400">Miners the collector account owns (the numbers before the / on RollerCoin's Collection tabs). RollerCoin lists those first, so new ones are looked for after them.</p>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                    <label className="flex items-center gap-1">Basic <input value={owned.basic} inputMode="numeric" onChange={e => { setOwned(o => ({ ...o, basic: e.target.value.replace(/\D/g, '') })); setOwnedSaved(null) }}
+                      className="h-7 w-16 rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-white focus:border-purple-500 focus:outline-none" /></label>
+                    <label className="flex items-center gap-1">Merge <input value={owned.merge} inputMode="numeric" onChange={e => { setOwned(o => ({ ...o, merge: e.target.value.replace(/\D/g, '') })); setOwnedSaved(null) }}
+                      className="h-7 w-16 rounded-md border border-slate-700 bg-tint-0f0b17 px-1.5 text-white focus:border-purple-500 focus:outline-none" /></label>
+                    <button type="button" onClick={saveOwned} className="h-7 rounded-md border border-slate-700 px-2 font-semibold hover:border-purple-500/50 hover:text-white">Save</button>
+                    {ownedSaved && <span className="text-[11px] text-slate-400">{ownedSaved}</span>}
+                  </div>
+                </div>
+              )}
+              {p.key === 'miners' && (
+                <button type="button" onClick={() => run('miners', true)} disabled={!!running || !st?.hasLogin} title="Reads every Basic page (about 80 requests, a minute or two) to find any miner the site is missing"
+                  className="inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-300 transition hover:border-purple-500/50 hover:text-white disabled:opacity-40">
+                  <RefreshCw className="h-3.5 w-3.5" />Check all
+                </button>
+              )}
+            </div>
           </Card>
         ))}
       </div>

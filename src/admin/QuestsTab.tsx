@@ -64,7 +64,7 @@ export function QuestsTab() {
         </div>
         <p className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-          <span><code>quests/tasks?type=daily</code> · collected automatically every day from 8 AM (UTC+8), retrying every 5 minutes until 9 AM if RollerCoin is late</span>
+          <span><code>quests/tasks?type=daily</code> · collected automatically every day at 8 AM (UTC+8), retrying every 5 minutes until 8:30 if RollerCoin is late</span>
         </p>
         <RcFetchButton className="mb-2" paths={['/api/quests/tasks?type=daily']} onLoaded={([t]) => { setText(t); setDone(null); setError(null) }} />
         <textarea

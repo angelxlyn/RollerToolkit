@@ -191,7 +191,7 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
           onLoaded={texts => { setText(texts.join('\n')); setDone(null); setError(null) }} />
         {autoMsg && <span className={`text-xs ${autoMsg.ok ? 'text-green-400' : 'text-red-400'}`}>{autoMsg.text}</span>}
       </div>
-      <p className="mb-2 text-[11px] text-slate-500">New miners are added automatically every day from 11 PM (UTC+8), retrying every 5 minutes until midnight if RollerCoin is late.</p>
+      <p className="mb-2 text-[11px] text-slate-500">New miners are added automatically every day at 11 PM (UTC+8), retrying every 5 minutes until 11:30 if RollerCoin is late.</p>
       <textarea
         value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
         // drop the downloaded file (or several) onto the box: their contents go in, one after another

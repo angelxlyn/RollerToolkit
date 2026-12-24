@@ -73,7 +73,7 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
             copy the <b>refreshToken</b> value, paste it here, then close that window <b>without logging out</b>.
           </p>
           <p className={`mt-1 text-[11px] ${tone}`}>{label}</p>
-          {st?.hasLogin && <p className="text-[11px] text-slate-500">Daily quest: {st.questAt ? `collected ${ago(st.questAt)}` : 'not collected yet'} (every day from 8 AM UTC+8, retrying every 5 minutes until 9 AM). Event, miner and recipe pages have a Fetch from RollerCoin button.</p>}
+          {st?.hasLogin && <p className="text-[11px] text-slate-500">Daily quest: {st.questAt ? `collected ${ago(st.questAt)}` : 'not collected yet'} (every day at 8 AM UTC+8, retrying every 5 minutes until 8:30). Event, miner and recipe pages have a Fetch from RollerCoin button.</p>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
