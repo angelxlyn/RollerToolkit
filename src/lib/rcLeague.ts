@@ -46,6 +46,27 @@ export async function fetchRcLeague(league: string, signal?: AbortSignal): Promi
   return body as RcLeagueStats
 }
 
+// Live stats older than this: ask the server to collect new ones (in the background; the server itself collects
+// at most every 30 minutes, so one browser asking at most every 10 minutes is plenty)
+const LIVE_STALE_MS = 30 * 60 * 1000
+const ASK_EVERY_MS = 10 * 60 * 1000
+const LS_ASKED = 'rollertoolkit_rc_collect_asked'
+let collecting: Promise<boolean> | null = null
+/** true when the server collected new live stats */
+function askCollect(): Promise<boolean> {
+  if (collecting) return collecting
+  try {
+    if (Date.now() - Number(localStorage.getItem(LS_ASKED) || 0) < ASK_EVERY_MS) return Promise.resolve(false)
+    localStorage.setItem(LS_ASKED, String(Date.now()))
+  } catch { /* no storage: ask anyway */ }
+  collecting = fetch('/api/rollercoin/league?collect=1')
+    .then(r => r.json()).then(j => !!j?.ok).catch(() => false)
+    .finally(() => { collecting = null })
+  return collecting
+}
+const isStale = (d: RcLeagueStats | null) =>
+  !!d && (d.basis !== 'live' || !d.capturedAt || Date.now() - new Date(d.capturedAt).getTime() > LIVE_STALE_MS)
+
 /**
  * League stats from RollerCoin for the chosen league: fetched automatically,
  * kept for 10 minutes per league, last good copy shown while refreshing or offline.
@@ -75,6 +96,11 @@ export function useRcLeague(league: string) {
     try {
       const fresh = await fetchRcLeague(league, c.signal)
       if (!c.signal.aborted) setData(fresh)
+      // old (or only the daily average): have the server collect live stats, then show them
+      if (isStale(fresh)) askCollect().then(ok => {
+        if (!ok || c.signal.aborted) return
+        fetchRcLeague(league, c.signal).then(d => { if (!c.signal.aborted) setData(d) }).catch(() => {})
+      })
     } catch (e) {
       if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'League lookup failed.')
     } finally {

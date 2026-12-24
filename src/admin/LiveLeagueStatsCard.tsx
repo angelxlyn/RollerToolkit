@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileJson, Radio, Upload } from 'lucide-react'
+import { FileJson, KeyRound, Radio, RefreshCw, Upload } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { pushTableToSheets } from '../lib/sheets'
 import { adminMutate } from '../lib/adminApi'
@@ -15,6 +15,77 @@ function ago(iso: string) {
   if (min < 60) return `${min} min ago`
   const h = Math.floor(min / 60)
   return h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`
+}
+
+interface CollectorStatus { hasLogin: boolean; status: string; lastOkAt: string | null; lastRunAt: string | null; lastError: string | null; leagues: number | null }
+
+/**
+ * The collector login: a RollerCoin login session (its refresh key) the server uses to read every league's live
+ * stats by itself, at most every 30 minutes. The key goes to the server only; it's never shown again.
+ */
+function CollectorLogin({ onCollected }: { onCollected: () => void }) {
+  const [st, setSt] = useState<CollectorStatus | null>(null)
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState<'save' | 'collect' | 'clear' | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const loadStatus = useCallback(async () => {
+    try { setSt(await (await fetch('/api/rollercoin/league?collector=status')).json()) } catch { setSt(null) }
+  }, [])
+  useEffect(() => { loadStatus() }, [loadStatus])
+
+  const save = async (value: string) => {
+    setBusy(value ? 'save' : 'clear'); setMsg(null)
+    try {
+      await adminMutate('upsert', 'rc_collector', { id: 1, refresh_token: value })
+      setKey('')
+      setMsg({ ok: true, text: value ? 'Saved. Press Collect now to check it works.' : 'Collector login removed.' })
+      loadStatus()
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not save.' }) } finally { setBusy(null) }
+  }
+  const collect = async () => {
+    setBusy('collect'); setMsg(null)
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token
+      const r = await (await fetch('/api/rollercoin/league?collect=1&force=1', { headers: token ? { Authorization: `Bearer ${token}` } : {} })).json()
+      setMsg(r?.ok ? { ok: true, text: `Collected ${r.leagues} leagues.` } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
+      if (r?.ok) onCollected()
+      loadStatus()
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Collect failed.' }) } finally { setBusy(null) }
+  }
+
+  const tone = !st || !st.hasLogin ? 'text-slate-400' : st.status === 'ok' ? 'text-green-400' : st.status === 'new' ? 'text-slate-300' : 'text-red-400'
+  const label = !st ? 'Checking…'
+    : !st.hasLogin ? 'Not set: live stats only come from your uploads.'
+    : st.status === 'ok' ? `Working · last collected ${st.lastOkAt ? ago(st.lastOkAt) : '—'}${st.leagues ? ` · ${st.leagues} leagues` : ''}`
+    : st.status === 'new' ? 'Set, not used yet.'
+    : st.status === 'expired' ? 'Expired: set a new login below.'
+    : `Problem: ${st.lastError ?? 'unknown'}`
+
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-700/60 bg-slate-950/40 p-3">
+      <div className="flex items-start gap-2">
+        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-purple-300" />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-white">Collector login</p>
+          <p className="text-[11px] text-slate-400">
+            Lets the server read every league's live stats by itself (at most every 30 minutes, when someone opens Earnings).
+            In an InPrivate / Incognito window, log in to RollerCoin, press F12 → Application → Local storage → rollercoin.com,
+            copy the <b>refreshToken</b> value, paste it here, then close that window <b>without logging out</b>.
+          </p>
+          <p className={`mt-1 text-[11px] ${tone}`}>{label}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="password" value={key} onChange={e => { setKey(e.target.value); setMsg(null) }} placeholder={st?.hasLogin ? 'Paste a new refreshToken to replace it' : 'Paste the refreshToken value'}
+          autoComplete="off" spellCheck={false}
+          className="h-8 min-w-0 flex-1 basis-56 rounded-lg border border-slate-700 bg-slate-950/60 px-2.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-purple-500/60 focus:outline-none" />
+        <Button size="sm" onClick={() => save(key)} disabled={!!busy || !key.trim()} icon={<KeyRound className="h-3.5 w-3.5" />}>{busy === 'save' ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" variant="secondary" onClick={collect} disabled={!!busy || !st?.hasLogin} icon={<RefreshCw className={`h-3.5 w-3.5 ${busy === 'collect' ? 'animate-spin' : ''}`} />}>{busy === 'collect' ? 'Collecting…' : 'Collect now'}</Button>
+        {st?.hasLogin && <button type="button" onClick={() => save('')} disabled={!!busy} className="text-xs text-slate-400 hover:text-red-300">Remove</button>}
+      </div>
+      {msg && <p className={`text-[11px] ${msg.ok ? 'text-green-400' : 'text-red-400'}`}>{msg.text}</p>}
+    </div>
+  )
 }
 
 /**
@@ -166,6 +237,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
               : `Read ${ago(parsed.capturedAt)}${parsed.missing.length ? ` · missing: ${parsed.missing.join(', ')}` : ' · all leagues'}`)}
         </span>
       </div>
+      <CollectorLogin onCollected={() => { load(); onBlocksUpdated?.() }} />
     </div>
   )
 }

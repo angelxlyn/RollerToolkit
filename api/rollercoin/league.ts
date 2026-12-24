@@ -1,12 +1,19 @@
 import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { getLeagueData, LEAGUE_IDS } from './_leagueData.js'
 import { createServiceSupabase } from './_supabase.js'
+import { collectLiveStats, collectorStatus } from './_collector.js'
+import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 /**
  * GET /api/rollercoin/league?league=DIAMOND%20III
  *
  * Returns public RollerCoin league statistics. Supabase block settings are
  * refreshed separately by the daily all-league sync.
+ *
+ * GET ?collect=1          collect every league's live stats with the admin's collector login (at most every 30 min;
+ *                         the earnings calculator asks for it in the background when its stats are old)
+ * GET ?collect=1&force=1  the same right away (admins only)
+ * GET ?collector=status   whether the collector login works (never the login itself)
  */
 
 const CACHE_MS = 10 * 60 * 1000
@@ -59,6 +66,20 @@ async function keepDailyCopy(league: string, currencies: Record<string, unknown>
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
+  res.setHeader('Cache-Control', 'no-store')
+  if (req.query.collector === 'status') {
+    try { return res.status(200).json(await collectorStatus()) } catch { return res.status(200).json({ hasLogin: false, status: 'none' }) }
+  }
+  if (req.query.collect) {
+    let force = false
+    if (req.query.force) {
+      try { await getAdminSupabaseClient(req); force = true } catch { return res.status(401).json({ error: 'Admins only.' }) }
+    }
+    try { return res.status(200).json(await collectLiveStats({ force })) } catch (e) {
+      console.error('rc/league collect failed', e instanceof Error ? e.message : e)
+      return res.status(200).json({ ran: false, reason: 'Collector unavailable.' })
+    }
+  }
   const league = String(req.query.league ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
   const leagueId = LEAGUE_IDS[league]
   if (!leagueId) return res.status(400).json({ error: `Unknown league "${req.query.league ?? ''}".` })

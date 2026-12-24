@@ -13,7 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Restrict to allowed tables as a security measure
-    const allowedTables = ['miners', 'racks', 'sets', 'daily_bonus_quests', 'event_data', 'hamsters', 'hamster_sets', 'hamster_expeditions', 'block_rewards', 'block_times', 'league_live_stats', 'change_history', 'sheets_config']
+    const allowedTables = ['miners', 'racks', 'sets', 'daily_bonus_quests', 'event_data', 'hamsters', 'hamster_sets', 'hamster_expeditions', 'block_rewards', 'block_times', 'league_live_stats', 'change_history', 'sheets_config', 'rc_collector']
     if (!allowedTables.includes(table)) {
         return res.status(403).json({ error: `Table '${table}' is not supported for administration.` })
     }
@@ -35,9 +35,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
     }
 
+    // the collector login: set or cleared only, and never sent back
+    if (table === 'rc_collector' && (action !== 'upsert' || !data || Array.isArray(data) || Number(data.id) !== 1)) {
+        return res.status(400).json({ error: 'The collector login can only be set (one row, id 1).' })
+    }
+
     try {
         // getAdminSupabaseClient automatically handles auth validation and allowed_users whitelisting!
         const { supabase } = await getAdminSupabaseClient(req)
+
+        if (table === 'rc_collector') {
+            const token = typeof data.refresh_token === 'string' ? data.refresh_token.trim().replace(/^"|"$/g, '') : null
+            const { error } = await supabase.from('rc_collector').upsert({
+                id: 1, refresh_token: token || null, status: token ? 'new' : 'none', last_error: null,
+                run_id: null, lock_until: null, last_run_at: null, updated_at: new Date().toISOString(),
+            }, { onConflict: 'id' })
+            if (error) return res.status(400).json({ error: error.message })
+            return res.status(200).json({ success: true, data: null })
+        }
 
         const query = supabase.from(table)
         let resultError: any = null

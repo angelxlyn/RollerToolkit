@@ -478,6 +478,24 @@ alter table public.league_live_stats enable row level security;
 drop policy if exists "league live stats are public" on public.league_live_stats;
 create policy "league live stats are public" on public.league_live_stats for select using (true);
 
+-- ── Collector login: a RollerCoin login session the server uses to read every league's live stats ──
+-- One row. refresh_token is RollerCoin's refresh key for that session (it changes on every renewal).
+-- No policies: with row level security on, only the server (service role) can read or write it.
+create table if not exists public.rc_collector (
+  id            integer primary key default 1 check (id = 1),
+  refresh_token text,
+  status        text not null default 'none',   -- 'none' | 'new' | 'ok' | 'expired' | 'error'
+  last_error    text,
+  leagues_ok    integer,
+  run_id        text,                           -- the run that holds the lock
+  lock_until    timestamptz,
+  last_run_at   timestamptz,
+  last_ok_at    timestamptz,
+  updated_at    timestamptz not null default now()
+);
+alter table public.rc_collector enable row level security;
+revoke all on public.rc_collector from anon, authenticated;
+
 -- ── Player feedback (suggestions, bugs) with the admin's reply ──────────────────────────
 -- Players have no accounts: each browser has a random key, and only its SHA-256 hash is kept here.
 -- No policies: with row level security on, only the server (api/feedback, service role) can use it.
