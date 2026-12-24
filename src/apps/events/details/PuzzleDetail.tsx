@@ -192,7 +192,7 @@ export default function PuzzleDetail({ event, now }: DetailProps) {
                       <div role="radiogroup" aria-label="Rewards of" className="ml-auto inline-flex shrink-0 overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
                         {([['board', 'Board'], ['levels', 'Levels'], ['all', 'Total']] as const).map(([id, label]) => (
                           <button key={id} type="button" role="radio" aria-checked={totalsOf === id} onClick={() => setTotalsOf(id)}
-                            className={`whitespace-nowrap px-2.5 py-1.5 transition ${totalsOf === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                            className={`whitespace-nowrap px-2.5 py-1.5 transition ${totalsOf === id ? 'choice-on' : 'text-slate-400 hover:text-white'}`}>{label}</button>
                         ))}
                       </div>
                     )}

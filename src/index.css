@@ -1,6 +1,12 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* the selected option in a set of choices (Forge level, Burn: None / All / Target, period, view switches…):
+   the theme's purple, a little softer than a button's so it marks the choice without shouting */
+@layer components {
+  .choice-on { @apply bg-purple-500/75 text-white; }
+}
+
 
 * {
     margin: 0;

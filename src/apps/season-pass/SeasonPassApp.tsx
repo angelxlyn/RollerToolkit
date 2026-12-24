@@ -491,7 +491,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
         <div className="ml-auto flex overflow-hidden rounded-lg border border-slate-700 text-sm font-semibold">
           {TRACKS.map(([t, label]) => (
             <button key={t} type="button" onClick={() => setTrack(t)} aria-pressed={track === t}
-              className={`px-3.5 py-2 transition ${track === t ? (t === 'gold' ? 'bg-amber-400 text-[#241500]' : t === 'free' ? 'bg-sky-400 text-[#08233d]' : 'bg-purple-500 text-white') : 'text-slate-400 hover:text-white'}`}>
+              className={`px-3.5 py-2 transition ${track === t ? (t === 'gold' ? 'bg-amber-400 text-[#241500]' : t === 'free' ? 'bg-sky-400 text-[#08233d]' : 'choice-on') : 'text-slate-400 hover:text-white'}`}>
               {label}
             </button>
           ))}

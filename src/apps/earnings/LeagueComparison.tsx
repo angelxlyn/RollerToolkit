@@ -184,7 +184,7 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
             <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
               {PERIODS.map(([p, label]) => (
                 <button key={p} type="button" onClick={() => setPeriod(p)} aria-pressed={period === p}
-                  className={`px-3 py-1.5 ${period === p ? 'bg-purple-500 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>{label}</button>
+                  className={`px-3 py-1.5 ${period === p ? 'choice-on' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>{label}</button>
               ))}
             </div>
           </div>
@@ -194,7 +194,7 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
         <div className="order-last ml-auto flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           {PERIODS.map(([p, label]) => (
             <button key={p} type="button" onClick={() => setPeriod(p)} aria-pressed={period === p}
-              className={`px-3 py-1.5 ${period === p ? 'bg-purple-500 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>{label}</button>
+              className={`px-3 py-1.5 ${period === p ? 'choice-on' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>{label}</button>
           ))}
         </div>
         <span className="mr-1 text-xs font-semibold text-slate-400">Mining now</span>

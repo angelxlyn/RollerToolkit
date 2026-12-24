@@ -110,7 +110,7 @@ export default function Merge() {
                 title={FORGE_DISCOUNTS[lvl] ? `${(FORGE_DISCOUNTS[lvl] * 100).toFixed(0)}% off parts and merge fees` : 'No discount'}
                 className={cn(
                   'min-w-[38px] px-2 py-2.5 transition',
-                  forgeLevel === lvl ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white',
+                  forgeLevel === lvl ? 'choice-on' : 'text-slate-400 hover:text-white',
                 )}
                 aria-label={`Forge level ${lvl}`}
               >{lvl}</button>

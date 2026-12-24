@@ -93,7 +93,7 @@ export default function EventsApp() {
   // click an event to open its details; click it again to close them
   const pick = (id: string) => setSelected(cur => (cur === id ? null : id))
 
-  const tabBtn = (on: boolean) => cn('flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition', on ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')
+  const tabBtn = (on: boolean) => cn('flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition', on ? 'choice-on' : 'text-slate-400 hover:text-white')
   const switcher = (
     <div role="tablist" aria-label="Events" className="inline-flex overflow-hidden rounded-xl border border-slate-700">
       <button type="button" role="tab" aria-selected={view === 'current'} onClick={() => setView('current')} className={tabBtn(view === 'current')}>

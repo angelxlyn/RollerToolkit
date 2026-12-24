@@ -142,7 +142,7 @@ function OverviewTab({
           <div className="ml-auto flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
             {([['seconds', 'Time used'], ['opens', 'Times opened']] as const).map(([id, label]) => (
               <button key={id} type="button" onClick={() => setUsageBy(id)} aria-pressed={usageBy === id}
-                className={`px-2.5 py-2 transition ${usageBy === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                className={`px-2.5 py-2 transition ${usageBy === id ? 'choice-on' : 'text-slate-400 hover:text-white'}`}>{label}</button>
             ))}
           </div>
         </div>
@@ -1540,7 +1540,7 @@ function MinersTab() {
                           key={pageVal}
                           onClick={() => setCurrentPage(pageVal)}
                           className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-semibold transition-all ${currentPage === pageVal
-                            ? 'bg-purple-500 text-white'
+                            ? 'choice-on'
                             : 'bg-slate-900/40 text-slate-400 hover:text-white border border-slate-800/85 hover:bg-slate-800/40'
                             }`}
                         >
