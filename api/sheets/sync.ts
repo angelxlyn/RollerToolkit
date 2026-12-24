@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { sheetToMiners, sheetToRecipes, findTab } from './_miners.js'

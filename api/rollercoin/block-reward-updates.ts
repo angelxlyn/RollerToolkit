@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { createServiceSupabase } from './_supabase.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -19,8 +19,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (error) throw new Error(`Could not read the latest block reward report: ${error.message}`)
     const changes = Array.isArray(data?.changes?.reward_changes) ? data.changes.reward_changes : []
-    const sheetPushErrors = Array.isArray(data?.changes?.sheet_push_errors) ? data.changes.sheet_push_errors : []
-    const failedLeagues = Array.isArray(data?.changes?.failed_leagues) ? data.changes.failed_leagues : []
+    // this report is public: say which sheet or league failed, never the raw error (it can name accounts or sheet ids)
+    const SHEET_NAMES: Record<string, string> = { block_rewards: 'Block rewards', block_times: 'Block times' }
+    const sheetPushErrors = Array.isArray(data?.changes?.sheet_push_errors)
+      ? [...new Set((data.changes.sheet_push_errors as unknown[]).map(e => SHEET_NAMES[String(e).split(':')[0].trim()] ?? 'Google Sheets'))]
+      : []
+    const failedLeagues = Array.isArray(data?.changes?.failed_leagues)
+      ? (data.changes.failed_leagues as { league?: unknown }[]).map(f => ({ league: String(f?.league ?? ''), error: '' })).filter(f => f.league)
+      : []
     return res.status(200).json({
       update: data ? {
         id: data.id, syncedAt: data.created_at, source: data.action === 'live_upload' ? 'live' : 'daily',

@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_vercel.js'
 import { createHash } from 'node:crypto'
 import { createServiceSupabase } from './rollercoin/_supabase.js'
 import { getAdminSupabaseClient } from './sheets/_supabaseClient.js'
@@ -12,7 +12,12 @@ import { getAdminSupabaseClient } from './sheets/_supabaseClient.js'
 
 const KINDS = ['suggestion', 'bug', 'other']
 const STATUSES = ['new', 'read', 'done']
-const MAX_PER_HOUR = 5
+const MAX_PER_HOUR = 5          // per browser key
+const MAX_PER_IP_HOUR = 5       // per visitor (the key is made up by the browser, so a bot could make a new one each time)
+const MAX_ALL_HOUR = 60         // from everyone together: a flood stops here even across server instances
+// sends per visitor in the last hour (best effort: kept in this server instance's memory, never stored)
+const sendsByIp = new Map<string, number[]>()
+const ipOf = (req: VercelRequest) => String(req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? '').split(',')[0].trim()
 
 const hashKey = (key: unknown) =>
   typeof key === 'string' && /^[A-Za-z0-9_-]{24,100}$/.test(key) ? createHash('sha256').update(key).digest('hex') : null
@@ -64,10 +69,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const message = text(body.message, 2000)
       if (message.length < 3) return res.status(400).json({ error: 'Please write a little more.' })
       const kind = KINDS.includes(body.kind) ? body.kind : 'other'
-      const since = new Date(Date.now() - 3600_000).toISOString()
-      const { count } = await supabase.from('feedback').select('id', { count: 'exact', head: true })
-        .eq('owner_hash', owner).gte('created_at', since)
-      if ((count ?? 0) >= MAX_PER_HOUR) return res.status(429).json({ error: 'You have sent a lot of feedback this hour. Please try again later.' })
+      const busy = () => res.status(429).json({ error: 'You have sent a lot of feedback this hour. Please try again later.' })
+      const now = Date.now(), ip = ipOf(req)
+      const recent = (sendsByIp.get(ip) ?? []).filter(t => now - t < 3600_000)
+      if (ip && recent.length >= MAX_PER_IP_HOUR) return busy()
+      const since = new Date(now - 3600_000).toISOString()
+      const [{ count }, { count: all }] = await Promise.all([
+        supabase.from('feedback').select('id', { count: 'exact', head: true }).eq('owner_hash', owner).gte('created_at', since),
+        supabase.from('feedback').select('id', { count: 'exact', head: true }).gte('created_at', since),
+      ])
+      if ((count ?? 0) >= MAX_PER_HOUR) return busy()
+      if ((all ?? 0) >= MAX_ALL_HOUR) return res.status(429).json({ error: 'Feedback is very busy right now. Please try again in a little while.' })
+      if (ip) { recent.push(now); sendsByIp.set(ip, recent) }
       const { error } = await supabase.from('feedback').insert({
         owner_hash: owner, kind, message,
         contact: text(body.contact, 100) || null,
@@ -95,6 +108,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Unknown action' })
   } catch (e) {
     const msg = e instanceof Error ? e.message : (e as { message?: string })?.message ?? 'Server error'
-    return res.status(msg.includes('Unauthorized') ? 401 : 500).json({ error: msg })
+    if (msg.includes('Unauthorized')) return res.status(401).json({ error: msg })
+    console.error('Feedback failed:', msg)
+    return res.status(500).json({ error: 'Something went wrong. Please try again later.' })
   }
 }

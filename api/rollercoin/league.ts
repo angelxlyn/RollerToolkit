@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { getLeagueData, LEAGUE_IDS } from './_leagueData.js'
 import { createServiceSupabase } from './_supabase.js'
 

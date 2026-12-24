@@ -36,8 +36,12 @@
           "value": "strict-origin-when-cross-origin"
         },
         {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        },
+        {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://static.rollercoin.com https://rollercoin.com https://productionassets.rollercoin.com https://img.youtube.com https://t.me https://*.telesco.pe https://sunflower-land.com https://www.honeygain.com; connect-src 'self' http://localhost:5173 ws://localhost:5173 https://*.supabase.co wss://*.supabase.co https://api.binance.com https://api.coingecko.com https://api.coincap.io https://generativelanguage.googleapis.com; frame-src https://www.youtube.com;"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://static.rollercoin.com https://rollercoin.com https://productionassets.rollercoin.com https://img.youtube.com https://t.me https://*.telesco.pe https://sunflower-land.com https://www.honeygain.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.binance.com https://api.coingecko.com; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     }

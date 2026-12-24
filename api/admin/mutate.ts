@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

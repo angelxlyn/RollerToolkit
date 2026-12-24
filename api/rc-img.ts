@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './_vercel.js'
 
 const ALLOWED_HOSTS = new Set([
   'static.rollercoin.com',
@@ -77,14 +77,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const upstream = await fetch(target.toString(), {
-      method: req.method,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; RollerToolkit/2.0)',
-        Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-      },
-      signal: AbortSignal.timeout(10_000),
-    })
+    // redirects are followed by hand, and only while they stay on RollerCoin's allowed addresses
+    let url = target
+    let upstream: Response | null = null
+    for (let hop = 0; hop < 4; hop++) {
+      upstream = await fetch(url.toString(), {
+        method: req.method,
+        redirect: 'manual',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; RollerToolkit/2.0)',
+          Accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (upstream.status < 300 || upstream.status >= 400) break
+      const next = upstream.headers.get('location')
+      const allowed = next ? parseAllowedUrl(new URL(next, url).toString()) : null
+      if (!allowed || hop === 3) {
+        res.setHeader('Cache-Control', 'no-store')
+        return res.status(502).json({ error: 'Upstream image fetch failed' })
+      }
+      url = allowed
+    }
+    if (!upstream) throw new Error('no response')
 
     if (!upstream.ok) {
       res.setHeader('Cache-Control', 'no-store')
@@ -94,7 +109,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'HEAD') {
       // can't look at the bytes; trust an image header, or the file extension for an unlabeled file
-      if (!headerType.startsWith('image/') && !ASSET_EXT_RE.test(target.pathname)) {
+      if (!headerType.startsWith('image/') && !ASSET_EXT_RE.test(url.pathname)) {
         res.setHeader('Cache-Control', 'no-store')
         return res.status(502).json({ error: 'Upstream image fetch failed' })
       }
@@ -105,7 +120,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // only pass on real pictures, labelled by what they actually are (never upstream HTML/JSON)
     const body = Buffer.from(await upstream.arrayBuffer())
-    const contentType = sniffImageType(body, target.pathname)
+    const contentType = sniffImageType(body, url.pathname)
     if (!contentType) {
       res.setHeader('Cache-Control', 'no-store')
       return res.status(502).json({ error: 'Upstream image fetch failed' })

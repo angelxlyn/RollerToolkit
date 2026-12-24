@@ -81,12 +81,6 @@ const readPrices = (): PartPrices | null => {
 export function usePartPrices(): [PartPrices, (p: PartPrices) => void] {
   const [prices, setState] = useState<PartPrices>(() => readPrices() ?? DEFAULT_PRICES)
   useEffect(() => {
-    // the shared default prices, unless this browser has its own
-    if (!readPrices()) {
-      supabase.from('parts_prices').select('data').single().then(({ data }) => {
-        if (data?.data && !readPrices()) setState(normalizePartPrices(data.data))
-      }, () => {})
-    }
     const on = () => { const p = readPrices(); if (p) setState(p) }
     window.addEventListener(PRICES_EVENT, on)
     return () => window.removeEventListener(PRICES_EVENT, on)

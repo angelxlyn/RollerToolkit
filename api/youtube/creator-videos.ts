@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 
 /**
  * The latest uploads of the content creators shown on the About page, read from YouTube's public

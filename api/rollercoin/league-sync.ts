@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { randomUUID } from 'node:crypto'
 import { google } from 'googleapis'
 import { CURRENCIES, getLeagueData, LEAGUE_IDS } from './_leagueData.js'

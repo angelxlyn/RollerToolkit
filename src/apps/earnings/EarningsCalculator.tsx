@@ -1686,7 +1686,7 @@ export default function EarningsCalculator() {
                 <div className="overflow-y-auto p-4 sm:p-5">
               {blockNotice.sheetPushErrors && blockNotice.sheetPushErrors.length > 0 && (
                 <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
-                  Supabase updated, but these Google Sheets could not be updated: {blockNotice.sheetPushErrors.join(' ')}
+                  Supabase updated, but these Google Sheets could not be updated: {blockNotice.sheetPushErrors.join(', ')}.
                 </p>
               )}
               {blockNotice.failedLeagues && blockNotice.failedLeagues.length > 0 && (
