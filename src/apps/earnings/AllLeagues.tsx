@@ -1,5 +1,6 @@
 import { CURRENCY_CONFIG } from '../../constants'
-import { formatUSD, RC } from '../../lib/utils'
+import { RC } from '../../lib/utils'
+import { Money } from '../../lib/fiat'
 import { leagueImageUrl } from '../../lib/leagues'
 import type { BlockRewardRow, CurrencyKey } from '../../types'
 
@@ -54,7 +55,7 @@ export function AllLeagues({ rewards, prices, leagueIds, current, onPick }: {
                     <span className="font-display text-xs font-semibold tracking-wide text-white">{r.league}</span>
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right font-semibold tabular-nums text-green-400 whitespace-nowrap">{total > 0 ? formatUSD(total) : '—'}</td>
+                <td className="px-3 py-2 text-right font-semibold tabular-nums text-green-400 whitespace-nowrap">{total > 0 ? <Money usd={total} /> : '—'}</td>
                 {coins.map(c => {
                   const v = Number(row[c] ?? 0)
                   const usd = valueOf(c, v)
@@ -63,7 +64,7 @@ export function AllLeagues({ rewards, prices, leagueIds, current, onPick }: {
                       {v > 0 ? (
                         <>
                           <span className="block font-mono text-slate-100">{amount(v)}</span>
-                          {usd > 0 && <span className="block text-[11px] text-green-400/80">{formatUSD(usd)}</span>}
+                          {usd > 0 && <Money usd={usd} className="block text-[11px] text-green-400/80" />}
                         </>
                       ) : <span className="text-slate-600">—</span>}
                     </td>

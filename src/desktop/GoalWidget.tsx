@@ -7,7 +7,8 @@ import { useIconSize, useShowIcons, cardPx } from './prefs'
 import { useWidgetOpen, useGoalVisible } from './widgets'
 import { usePrices } from '../hooks/usePrices'
 import { CURRENCY_CONFIG } from '../constants'
-import { formatCrypto, formatUSD, RC } from '../lib/utils'
+import { formatCrypto, RC } from '../lib/utils'
+import { useMoney } from '../lib/fiat'
 import { formatEta, etaDate, readEarningsDaily, EARNINGS_DAILY_EVENT, type EarningsDaily } from '../lib/eta'
 import { CoinSelect } from '../apps/earnings/PowerSplitMenu'
 import type { CurrencyKey } from '../types'
@@ -38,6 +39,7 @@ const num = (s: string) => { const v = parseFloat(s.replace(/,/g, '')); return N
  */
 /** `inline`: a card laid out for the phone home screen, not a widget on the desktop */
 export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
+  const money = useMoney()   // amounts in the player's chosen currency
   const [state, setState] = useState<GoalState>(readState)
   const [visible, setVisible] = useGoalVisible()   // switched on in the Earnings Calculator
   const [open, setOpen] = useState(false)
@@ -173,8 +175,8 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   )
   // ≈ estimates under the inputs: a USD goal shows the coins, a coin goal and the balance show USD
   const goalHint = goalIn > 0 && !cfg.inGame && price > 0
-    ? `≈ ${mode === 'usd' ? `${formatCrypto(goalCoins, cfg.symbol)} ${cfg.symbol}` : formatUSD(goalIn * price)}` : ''
-  const balanceHint = have > 0 && !cfg.inGame && price > 0 ? `≈ ${formatUSD(have * price)}` : ''
+    ? `≈ ${mode === 'usd' ? `${formatCrypto(goalCoins, cfg.symbol)} ${cfg.symbol}` : money(goalIn * price).text}` : ''
+  const balanceHint = have > 0 && !cfg.inGame && price > 0 ? `≈ ${money(have * price).text}` : ''
   const balanceShown = editingHave ?? (earned > 0 ? formatCrypto(have, cfg.symbol) : state.have)
   const balanceInput = (
     <input value={balanceShown} inputMode="decimal" placeholder="0" style={inputStyle} className={inputCls}

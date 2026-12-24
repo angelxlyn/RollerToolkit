@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RotateCcw } from 'lucide-react'
 import { CURRENCY_CONFIG } from '../../constants'
 import { fetchRcLeague, type RcLeagueStats } from '../../lib/rcLeague'
-import { formatCrypto, formatUSD, RC } from '../../lib/utils'
+import { formatCrypto, RC } from '../../lib/utils'
+import { Money } from '../../lib/fiat'
 import { leagueImageUrl, type LeagueCatalogEntry } from '../../lib/leagues'
 import type { BlockRewardRow, BlockTimeRow, CurrencyKey } from '../../types'
 
@@ -154,7 +155,7 @@ export function LeagueComparison({ leagues, current, powerGh, prices, rewards, t
       {/* the coin amount, and under it what it's worth; the coin's icon on the right, at the column's edge */}
       <span className="text-right leading-tight">
         <span className="block whitespace-nowrap font-mono text-sm text-slate-100">{formatCrypto(e.perDay * days, e.coin)}</span>
-        <span className="block text-sm font-semibold tabular-nums text-green-400">{formatUSD(e.usd * days)}</span>
+        <Money usd={e.usd * days} className="block text-sm font-semibold tabular-nums text-green-400" />
       </span>
       <img src={RC.currencyIcon(e.coin)} alt={CURRENCY_CONFIG[e.coin].symbol} className="h-6 w-6 shrink-0" onError={ev => { ev.currentTarget.style.display = 'none' }} />
     </div>

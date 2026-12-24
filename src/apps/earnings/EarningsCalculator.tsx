@@ -51,7 +51,10 @@ import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { useLeagues } from '../../hooks/useLeagues'
 import { usePrices } from '../../hooks/usePrices'
 import { CURRENCY_CONFIG } from '../../constants'
-import { formatCrypto, formatUSD, RC } from '../../lib/utils'
+import { formatCrypto, RC } from '../../lib/utils'
+import { useMoney, setCurrency, formatFiat, Money } from '../../lib/fiat'
+import { HoverTip, type TipRow } from '../../components/HoverTip'
+import { CurrencySelect } from '../../components/CurrencySelect'
 import { leagueImageUrl } from '../../lib/leagues'
 import type { CurrencyKey } from '../../types'
 
@@ -425,6 +428,8 @@ export default function EarningsCalculator() {
   const { rewards, times, loading: settingsLoading, error: settingsError, refetch: refetchSettings } = useBlockSettings()
   const { leagues, loading: leaguesLoading, error: leaguesError, refetch: refetchLeagues } = useLeagues()
   const { priceData, loading: pricesLoading, fetchPrices } = usePrices()
+  // money in the player's chosen currency (US dollars by default); hovering shows US dollars too
+  const money = useMoney()
 
   const [power, setPower] = useState<string>('100')
   const [unit, setUnit] = useState<PowerUnit>('Gh/s')
@@ -442,6 +447,13 @@ export default function EarningsCalculator() {
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false)
   // League stats (network power, reward per block, block time) straight from RollerCoin
   const live = useRcLeague(selectedLeague)
+  // after fetching a username (its league may have just changed): refresh that league's stats, collecting new live ones if old
+  const [collectAfterFetch, setCollectAfterFetch] = useState(false)
+  useEffect(() => {
+    if (!collectAfterFetch) return
+    setCollectAfterFetch(false)
+    live.refresh()
+  }, [collectAfterFetch, selectedLeague]) // eslint-disable-line react-hooks/exhaustive-deps
   const [blockNotice, setBlockNotice] = useState<{
     id: string
     syncedAt: string
@@ -529,7 +541,7 @@ export default function EarningsCalculator() {
     setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
     setUnit(u)
     setFetchedName(data.profile.name || data.profileName)
-    setInputOpen(false) // fetched: fold the input away and show the results
+    setCollectAfterFetch(true)   // and get new live stats for that league, if the saved ones are old
   }
 
   const [overrides, setOverrides] = useState<Partial<Record<CurrencyKey, { reward?: number | null; blockTime?: number | null }>>>({}) // null = field cleared while typing
@@ -847,7 +859,7 @@ export default function EarningsCalculator() {
               { main: `${np.value.toFixed(3)} ${np.unit}`, muted: true },
               ...colDefs.map(c => ({
                 main: formatCrypto(c.get(r), r.currency),
-                usd: usdDay != null && c.mult > 0 ? formatUSD(usdDay * c.mult) : undefined,
+                usd: usdDay != null && c.mult > 0 ? money(usdDay * c.mult).text : undefined,
               })),
               { main: r.withdrawDays != null ? formatEta(r.withdrawDays) : '—', sub: r.withdrawDays != null ? etaDate(r.withdrawDays) : undefined },
             ],
@@ -880,11 +892,16 @@ export default function EarningsCalculator() {
     const change = coin === 'usdt' ? undefined : priceData?.changes?.[coin as keyof NonNullable<typeof priceData.changes>]
     const ago = change != null ? now / (1 + change / 100) : null
     const basis = priceData?.changeBasis === 'utc-day' ? 'today 00:00 UTC' : '24h ago'
-    const tip = [`Now: ${formatPrice(now)}`, ago != null ? `${basis[0].toUpperCase()}${basis.slice(1)}: ${formatPrice(ago)}` : null, change != null ? `Change: ${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : null].filter(Boolean).join('\n')
+    // in the chosen currency, with US dollars beside it
+    const local = money.code !== 'USD' && money.rate
+    const p = (v: number) => local ? `${formatFiat(v * money.rate!, money.code)} · ${formatPrice(v)}` : formatPrice(v)
+    const tip: TipRow[] = [['Now', p(now)]]
+    if (ago != null) tip.push([`${basis[0].toUpperCase()}${basis.slice(1)}`, p(ago)])
+    if (change != null) tip.push(['Change', <span key="c" className={change > 0 ? 'text-green-400' : change < 0 ? 'text-red-400' : ''}>{`${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}</span>])
     return (
-      <span className={`cursor-help text-xs font-normal tabular-nums ${change == null || change === 0 ? 'text-slate-400' : change > 0 ? 'text-green-400' : 'text-red-400'}`} title={tip}>
-        {formatPrice(now)}
-      </span>
+      <HoverTip rows={tip} className={`cursor-help text-xs font-normal tabular-nums ${change == null || change === 0 ? 'text-slate-400' : change > 0 ? 'text-green-400' : 'text-red-400'}`}>
+        {money.code !== 'USD' && money.rate ? formatFiat(now * money.rate, money.code) : formatPrice(now)}
+      </HoverTip>
     )
   }
 
@@ -910,11 +927,11 @@ export default function EarningsCalculator() {
         <div className="flex gap-2">
           {live.data || live.loading ? (
             <div className={`flex-1 h-[42px] flex items-center gap-2 px-3 rounded-xl overflow-hidden border ${live.data ? 'bg-green-900/20 border-green-700/30' : 'bg-slate-800/40 border-slate-700'}`}>
-              {live.loading && !live.data
+              {(live.loading && !live.data) || live.collecting
                 ? <RefreshCw className="h-4 w-4 text-slate-400 animate-spin shrink-0" />
                 : <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />}
               <span className={`text-xs font-medium truncate ${live.data ? 'text-green-400' : 'text-slate-400'}`}>
-                {live.data ? `${live.data.basis === 'live' ? 'Live' : 'Daily average'} · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
+                {live.collecting ? 'Updating live stats…' : live.data ? `${live.data.basis === 'live' ? 'Live' : 'Daily average'} · ${Object.keys(live.data.currencies).length} currencies` : 'Getting league stats…'}
               </span>
               <button onClick={live.refresh} disabled={live.loading} title="Refresh from RollerCoin"
                 className="ml-auto text-slate-400 hover:text-purple-400 disabled:opacity-50 transition-colors p-1 rounded-lg">
@@ -1216,6 +1233,16 @@ export default function EarningsCalculator() {
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Currency the money amounts show in */}
+                <div className="space-y-2 pt-4 border-t border-slate-800">
+                  <label className="text-sm font-semibold text-white block">Currency</label>
+                  <p className="text-xs text-slate-400 font-sans">Show money amounts in your own currency. Hover an amount to see it in US dollars too.</p>
+                  <CurrencySelect value={money.code} onChange={setCurrency} />
+                  {money.code !== 'USD' && (
+                    <p className="text-[11px] text-slate-500">{money.rate ? `1 USD = ${formatFiat(money.rate, money.code)} (CoinGecko, updated hourly)` : 'Getting the exchange rate…'}</p>
+                  )}
                 </div>
 
                 {/* 2. Choose what to put in the table */}
@@ -1581,28 +1608,28 @@ export default function EarningsCalculator() {
                       {colOn('perDay') && (
                         <td className="py-3 px-4 text-right">
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perDay, row.currency)}</p>
-                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay)}</p>}
+                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium"><Money usd={usdPerDay} /></p>}
                         </td>
                       )}
 
                       {colOn('perWeek') && (
                         <td className={`py-3 px-4 text-right ${switching || show.sm ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perWeek, row.currency)}</p>
-                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 7)}</p>}
+                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium"><Money usd={usdPerDay * 7} /></p>}
                         </td>
                       )}
 
                       {colOn('perMonth') && (
                         <td className={`py-3 px-4 text-right ${switching || show.md ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perMonth, row.currency)}</p>
-                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 30)}</p>}
+                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium"><Money usd={usdPerDay * 30} /></p>}
                         </td>
                       )}
 
                       {colOn('perYear') && (
                         <td className={`py-3 px-4 text-right ${switching || show.lg ? '' : 'hidden'}`}>
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perYear, row.currency)}</p>
-                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium">{formatUSD(usdPerDay * 365)}</p>}
+                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium"><Money usd={usdPerDay * 365} /></p>}
                         </td>
                       )}
 
@@ -1611,7 +1638,7 @@ export default function EarningsCalculator() {
                           <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perCustom, row.currency)}</p>
                           {usdPerDay != null && (
                             <p className="text-xs text-green-400 font-medium">
-                              {formatUSD(usdPerDay * customDays)}
+                              <Money usd={usdPerDay * customDays} />
                             </p>
                           )}
                         </td>

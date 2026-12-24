@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { CURRENCY_CONFIG } from '../../constants'
-import { formatCrypto, formatUSD, RC } from '../../lib/utils'
+import { formatCrypto, RC } from '../../lib/utils'
+import { useMoney, Money } from '../../lib/fiat'
 import { formatEta, etaDate } from '../../lib/eta'
 import type { CurrencyKey } from '../../types'
 
@@ -29,6 +30,7 @@ export interface TimerRow { currency: CurrencyKey; perDay: number; minWithdraw: 
  * the balances are shared.
  */
 export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: TimerRow[]; prices: Record<string, number>; mode?: 'withdraw' | 'goal' }) {
+  const money = useMoney()   // amounts in the player's chosen currency
   const goal = mode === 'goal'
   const [saved, setSaved] = useState<Saved>(read)
   const [targets, setTargets] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(LS_TARGETS) || '{}') } catch { return {} } })
@@ -119,14 +121,14 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
                   onFocus={() => setEditing({ coin: r.currency, text: shown })} onBlur={() => setEditing(null)}
                   onChange={e => { setEditing({ coin: r.currency, text: e.target.value }); setBalance(r.currency, e.target.value) }}
                   className={`${inputCls} focus:border-sky-500`} />
-                {have > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(have * price)}</span>}
+                {have > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ <Money usd={have * price} /></span>}
               </label>
               {/* the withdrawal timer: the coin's minimum withdrawal beside the balance */}
               {!goal && (
                 <div className="order-first">
                   <span className="text-[10px] uppercase tracking-wide text-slate-500">Minimum</span>
                   <div className="flex h-10 items-center rounded-lg border border-slate-800 bg-tint-0f0b17/60 px-2.5 font-mono text-sm text-slate-300">{min}</div>
-                  {price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {formatUSD(min * price)}</span>}
+                  {price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ <Money usd={min * price} /></span>}
                 </div>
               )}
               {goal && (
@@ -145,7 +147,7 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
                       </button>
                     )}
                   </span>
-                  {target > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {usdTarget ? `${formatCrypto(target, r.currency)} ${cfg.symbol}` : formatUSD(target * price)}</span>}
+                  {target > 0 && price > 0 && <span className="block text-[10px] text-slate-500 mt-0.5">≈ {usdTarget ? `${formatCrypto(target, r.currency)} ${cfg.symbol}` : money(target * price).text}</span>}
                 </label>
               )}
             </div>
@@ -153,7 +155,7 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
             {/* progress */}
             <div className="mt-auto">
               <div className="flex items-baseline justify-between text-[11px] mb-1 gap-2">
-                <span className="text-slate-400 font-mono truncate">{goal && !min ? '' : left > 0 ? `${amount(left, r.currency)} left` : `${goal ? 'target' : 'min'} ${goal ? formatCrypto(min, r.currency) : min} ${cfg.symbol}${price > 0 ? ` · ≈ ${formatUSD(min * price)}` : ''}`}</span>
+                <span className="text-slate-400 font-mono truncate">{goal && !min ? '' : left > 0 ? `${amount(left, r.currency)} left` : `${goal ? 'target' : 'min'} ${goal ? formatCrypto(min, r.currency) : min} ${cfg.symbol}${price > 0 ? ` · ≈ ${money(min * price).text}` : ''}`}</span>
                 <span className="text-white font-semibold">{pct.toFixed(pct >= 10 || pct === 0 ? 0 : 1)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
