@@ -4,6 +4,7 @@ import { createServiceSupabase } from './_supabase.js'
 import { collectLiveStats, collectorStatus, collectDailyQuest, rcGetAuthed, adminPathAllowed } from './_collector.js'
 import { collectNewMiners } from './_rcMiners.js'
 import { collectEvents } from './_rcEvents.js'
+import { collectRecipes } from './_rcRecipes.js'
 import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 /**
@@ -19,6 +20,7 @@ import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
  * GET ?collect=quests      today's daily bonus quest (with CRON_SECRET, or an admin)
  * GET ?collect=miners      add RollerCoin's new miners now (admins only; the evening schedule does it daily)
  * GET ?collect=events      save the running events now (admins only; the evening schedule does it daily)
+ * GET ?collect=recipes     save RollerCoin's new merge recipes now (admins only; &full=1 reads every page)
  * GET ?collect=scheduled   the one schedule for everything timed (Supabase calls it every 5 minutes in RollerCoin's
  *                          update windows, with CRON_SECRET): 00:00–00:30 UTC (8 AM UTC+8) the daily quest;
  *                          15:00–15:30 UTC (11 PM UTC+8) new miners and events. Each part stops once it has today's data.
@@ -108,6 +110,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const minersDone = c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
         const miners = minersDone ? { skipped: 'already got today\'s new miners' } : await collectNewMiners()
         if ('added' in miners && miners.ok && (miners.added.length || miners.filled.length)) await sb.from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
+        // new merge recipes (after the miners, so a new miner's recipes find it): until a run finds some, then done
+        const { data: cr } = await sb.from('rc_collector').select('recipes_at').eq('id', 1).maybeSingle()
+        const recipesDone = cr?.recipes_at && Date.now() - new Date(cr.recipes_at).getTime() < 2 * 3600 * 1000
+        const newMerges = 'newMerges' in miners ? miners.newMerges ?? 0 : 0
+        const recipes = recipesDone ? { skipped: 'already got this evening\'s recipes' } : await collectRecipes({ newMerges })
+        if ('added' in recipes && recipes.ok && recipes.added + recipes.changed > 0) await sb.from('rc_collector').update({ recipes_at: new Date().toISOString() }).eq('id', 1)
         // events: once a run this evening has saved a new one, the rest of the window is skipped (a type with no event
         // today just isn't there; the next evening looks again). Race, Puzzle, Progression are read once; Voting
         // again when its copy is over 2 hours old
@@ -115,7 +123,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const eventsDone = ce?.events_at && Date.now() - new Date(ce.events_at).getTime() < 2 * 3600 * 1000
         const events = eventsDone ? { skipped: 'already saved this evening\'s events' } : await collectEvents()
         if ('saved' in events && events.saved.some(x => x.isNew)) await sb.from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
-        return res.status(200).json({ miners, events })
+        return res.status(200).json({ miners, recipes, events })
       }
       return res.status(200).json({ nothing: `Nothing scheduled at ${hour}:00 UTC.` })
     } catch (e) {
@@ -124,7 +132,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (req.query.collect === 'miners') {
     if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
-    try { return res.status(200).json(await collectNewMiners({ full: req.query.full === '1' })) } catch (e) {
+    try {
+      const r = await collectNewMiners({ full: req.query.full === '1' })
+      // the admin's run counts too: the Auto Updates card shows when new miners were last found
+      if (r.ok && (r.added.length || r.filled.length)) await createServiceSupabase().from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
+      return res.status(200).json(r)
+    } catch (e) {
+      return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
+    }
+  }
+  if (req.query.collect === 'recipes') {
+    if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
+    try {
+      const r = await collectRecipes({ full: req.query.full === '1' })
+      if (r.ok && r.added + r.changed > 0) await createServiceSupabase().from('rc_collector').update({ recipes_at: new Date().toISOString() }).eq('id', 1)
+      return res.status(200).json(r)
+    } catch (e) {
       return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
     }
   }

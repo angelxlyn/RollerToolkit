@@ -56,7 +56,11 @@ function readItems(items: any[], into: Map<string, Found>, skipped: string[] = [
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-export interface MinerRun { ok: boolean; added: string[]; filled: string[]; pages: number; skipped?: string[]; reason?: string }
+export interface MinerRun {
+  ok: boolean; added: string[]; filled: string[]; pages: number; skipped?: string[]; reason?: string
+  newMerges?: number   // new merge rarities (Uncommon to Unreal) saved: each has a recipe, for the recipe run's page count
+}
+const MERGE_RARITIES = ['uncommon', 'rare', 'epic', 'legendary', 'unreal']
 
 /**
  * full: every page of Basic (about 80) instead of stopping at the first page with nothing new, to catch miners that
@@ -114,6 +118,7 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
   const now = new Date().toISOString()
   const inserts: Record<string, unknown>[] = []
   const filled: string[] = []
+  let newMerges = 0
   // newest first, as RollerCoin lists them
   for (const f of found.values()) {
     const old = known(f)
@@ -129,13 +134,17 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
         row[`${r}_power`] = v?.power ?? null; row[`${r}_bonus`] = v?.bonus ?? null; row[`${r}_market_id`] = v?.market_id || null
       }
       inserts.push(row)
+      newMerges += MERGE_RARITIES.filter(r => f.rarities[r as Rarity]).length
       continue
     }
     // a known miner: only the rarities it doesn't have yet
     const values: Record<string, unknown> = {}
     for (const r of RARITIES) {
       const v = f.rarities[r]
-      if (v && old[`${r}_power`] == null) { values[`${r}_power`] = v.power; values[`${r}_bonus`] = v.bonus; values[`${r}_market_id`] = v.market_id || null }
+      if (v && old[`${r}_power`] == null) {
+        values[`${r}_power`] = v.power; values[`${r}_bonus`] = v.bonus; values[`${r}_market_id`] = v.market_id || null
+        if (MERGE_RARITIES.includes(r)) newMerges++
+      }
     }
     if (Object.keys(values).length) {
       const { error } = await sb.from('miners').update({ ...values, updated_at: now }).eq('id', old.id)
@@ -160,5 +169,5 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
       await pushMinersToSheets(sb)
     } catch (e) { console.error('collector: miners Sheets push failed', e instanceof Error ? e.message : e) }
   }
-  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages, skipped: [...new Set(skipped)] }
+  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages, skipped: [...new Set(skipped)], newMerges }
 }

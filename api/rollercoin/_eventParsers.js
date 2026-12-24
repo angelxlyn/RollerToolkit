@@ -1,4 +1,4 @@
-// GENERATED from src/lib/rcRace.ts, rcEvents.ts, rcVoting.ts by scripts/build-server-parsers.mjs: do not edit; rebuild after changing those.
+// GENERATED from src/lib/rcRace.ts, rcEvents.ts, rcVoting.ts, rcRecipes.ts by scripts/build-server-parsers.mjs: do not edit; rebuild after changing those.
 /* eslint-disable */
 
 // src/lib/rcRacks.ts
@@ -532,9 +532,63 @@ function mergeVoting(old, add) {
     offers: sortOffers([...o.offers ?? [], ...add.offers])
   };
 }
+
+// src/lib/rcRecipes.ts
+var MERGE_LEVELS = ["uncommon", "rare", "epic", "legendary", "unreal"];
+var SMALL = 1e6;
+var en = (t) => String(t?.en ?? t ?? "").trim();
+function parseRecipes(text4) {
+  const chunks = jsonChunks(text4);
+  if (chunks.length === 0) throw new Error("No JSON found. Paste the forge/crafting-list responses (group_code=miners_merge).");
+  const list = chunks.flatMap((j) => j?.data?.craftings ?? j?.craftings ?? (Array.isArray(j) ? j : []));
+  if (list.length === 0) throw new Error('No "craftings" found. Paste the forge/crafting-list responses.');
+  const out = /* @__PURE__ */ new Map();
+  let skipped = 0;
+  for (const c of list) {
+    const res = c?.result;
+    const data = res?.item_data ?? {};
+    const filename = String(data.filename ?? "").trim();
+    const level = Number(data.level);
+    const rarity = MERGE_LEVELS[level - 1];
+    const resultId = String(res?._id ?? "").trim();
+    if (res?.type !== "miners" || !filename || !rarity || data.is_old_merge || !resultId) {
+      skipped++;
+      continue;
+    }
+    const req = Array.isArray(c.required_items) ? c.required_items : [];
+    const miners = req.filter((r) => r.type === "miners").map((r) => ({ id: String(r.item_id), count: Number(r.count) || 0 }));
+    const parts = req.filter((r) => r.type === "mutation_components").map((r) => ({ id: String(r.item_id), count: Number(r.count) || 0 }));
+    const other = req.filter((r) => r.type !== "miners" && r.type !== "mutation_components").map((r) => `${r.count}\xD7 ${en(r.name) || r.type}`).join(", ");
+    const amount = Number(c.price?.amount);
+    const recipe = {
+      result_id: resultId,
+      miners,
+      parts,
+      currency: String(c.price?.currency ?? ""),
+      price: Number.isFinite(amount) ? Math.round(amount / SMALL * 1e6) / 1e6 : 0,
+      ...other ? { other } : {}
+    };
+    out.set(`${filename}|${rarity}`, { filename, name: en(res.name) || filename, rarity, recipe });
+  }
+  return { recipes: [...out.values()], entries: list.length, skipped };
+}
+function sameRecipe(a, b) {
+  if (!a) return false;
+  const key = (r) => JSON.stringify([
+    r.result_id,
+    r.currency,
+    Number(r.price),
+    [...r.miners ?? []].map((x) => `${x.id}:${x.count}`).sort(),
+    [...r.parts ?? []].map((x) => `${x.id}:${x.count}`).sort(),
+    r.other ?? ""
+  ]);
+  return key(a) === key(b);
+}
 export {
   mergeVoting,
   parseProgression,
   parseRace,
-  parseVotingEvent
+  parseRecipes,
+  parseVotingEvent,
+  sameRecipe
 };

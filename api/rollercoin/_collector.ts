@@ -154,20 +154,21 @@ export interface CollectorStatus {
   minersAt: string | null   // when the evening run last found new miners
   eventsAt: string | null   // when it last saved an event
   ownedBasic: number | null; ownedMerge: number | null   // the collector account's miner counts (new miners are listed after them)
+  recipesAt: string | null  // when it last found new merge recipes
 }
 
 /** What the admin page shows. Never includes the keys. */
 export async function collectorStatus(): Promise<CollectorStatus> {
   const sb = createServiceSupabase()
   let { data, error } = await sb.from('rc_collector')
-    .select('refresh_token, status, last_ok_at, last_run_at, last_error, leagues_ok, quest_at, miners_at, events_at, owned_basic, owned_merge').eq('id', 1).maybeSingle()
+    .select('refresh_token, status, last_ok_at, last_run_at, last_error, leagues_ok, quest_at, miners_at, events_at, owned_basic, owned_merge, recipes_at').eq('id', 1).maybeSingle()
   // before quest_at is added (schema.sql not run yet)
   if (error) ({ data } = await sb.from('rc_collector').select('refresh_token, status, last_ok_at, last_run_at, last_error, leagues_ok').eq('id', 1).maybeSingle() as any)
   return {
     hasLogin: !!data?.refresh_token,
     status: data?.refresh_token ? String(data.status ?? 'new') : 'none',
     lastOkAt: data?.last_ok_at ?? null, lastRunAt: data?.last_run_at ?? null,
-    lastError: data?.last_error ?? null, leagues: data?.leagues_ok ?? null, questAt: (data as any)?.quest_at ?? null, minersAt: (data as any)?.miners_at ?? null, eventsAt: (data as any)?.events_at ?? null, ownedBasic: (data as any)?.owned_basic ?? null, ownedMerge: (data as any)?.owned_merge ?? null,
+    lastError: data?.last_error ?? null, leagues: data?.leagues_ok ?? null, questAt: (data as any)?.quest_at ?? null, minersAt: (data as any)?.miners_at ?? null, eventsAt: (data as any)?.events_at ?? null, ownedBasic: (data as any)?.owned_basic ?? null, ownedMerge: (data as any)?.owned_merge ?? null, recipesAt: (data as any)?.recipes_at ?? null,
   }
 }
 

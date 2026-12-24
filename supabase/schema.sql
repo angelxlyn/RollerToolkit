@@ -508,6 +508,7 @@ alter table public.rc_collector add column if not exists events_at         times
 -- how many Basic / Merge miners the collector account owns (RollerCoin lists those first, the new ones after them)
 alter table public.rc_collector add column if not exists owned_basic       integer;
 alter table public.rc_collector add column if not exists owned_merge       integer;
+alter table public.rc_collector add column if not exists recipes_at        timestamptz;   -- it last found new merge recipes
 alter table public.rc_collector enable row level security;
 revoke all on public.rc_collector from anon, authenticated;
 

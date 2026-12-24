@@ -230,6 +230,12 @@ export async function pushMinersToSheets(supabase: any) {
   return pushMiners(supabase, sheets, await getSheetId(supabase, 'miners'))
 }
 
+/** The merges (recipes) spreadsheet (the collector, after saving new recipes). supabase: a service client */
+export async function pushMergesToSheets(supabase: any) {
+  const sheets = google.sheets({ version: 'v4', auth: getAuth() })
+  return pushMerges(supabase, sheets, await getSheetId(supabase, 'merges'))
+}
+
 /** Block Rewards and Block Times to their spreadsheets (the live stats collector, after a run). supabase: a service client */
 export async function pushBlocksToSheets(supabase: any) {
   const sheets = google.sheets({ version: 'v4', auth: getAuth() })
