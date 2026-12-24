@@ -83,6 +83,14 @@ const TOOLS = [
     border: 'border-fixed-fuchsia-500/20',
     glow: 'hover:shadow-[0_0_24px_rgba(217,70,239,0.15)]',
   },
+  {
+    id: 'blog',
+    app: 'blog' as AppId,
+    label: 'RollerCoin Blog',
+    description: 'Every RollerCoin blog post in one list: search by title, filter by category, and open any post on RollerCoin.',
+    border: 'border-cyan-500/20',
+    glow: 'hover:shadow-[0_0_24px_rgba(6,182,212,0.15)]',
+  },
 ]
 
 /**

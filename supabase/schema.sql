@@ -502,7 +502,7 @@ create policy "admins read app usage" on public.app_usage for select using (publ
 create or replace function public.bump_app_usage(p_app text, p_opens integer, p_seconds integer)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if p_app not in ('earnings','simulator','merge','miners','hamsters','events','achievements','season_pass','support','welcome','personalize') then return; end if;
+  if p_app not in ('earnings','simulator','merge','miners','hamsters','events','achievements','season_pass','blog','support','welcome','personalize') then return; end if;
   if p_opens < 0 or p_opens > 50 or p_seconds < 0 or p_seconds > 3600 then return; end if;
   insert into public.app_usage as u (app, opens, seconds) values (p_app, p_opens, p_seconds)
   on conflict (app) do update set opens = u.opens + excluded.opens, seconds = u.seconds + excluded.seconds, updated_at = now();

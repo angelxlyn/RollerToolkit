@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import {
-  Calculator, Monitor, Merge, Search, PawPrint, CalendarDays, Heart, Sparkles, Palette, Trophy, Ticket,
+  Calculator, Monitor, Merge, Search, PawPrint, CalendarDays, Heart, Sparkles, Palette, Trophy, Ticket, Newspaper,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -10,7 +10,7 @@ import {
  */
 export type AppId =
   | 'earnings' | 'simulator' | 'merge' | 'miners'
-  | 'hamsters' | 'events' | 'achievements' | 'season_pass' | 'support' | 'welcome' | 'personalize'
+  | 'hamsters' | 'events' | 'achievements' | 'season_pass' | 'blog' | 'support' | 'welcome' | 'personalize'
 
 export interface AppDef {
   id: AppId
@@ -70,6 +70,11 @@ export const APPS: AppDef[] = [
     id: 'season_pass', title: 'Season Pass', icon: Ticket, tint: 'from-fixed-fuchsia-500 to-fixed-violet-700',
     component: lazy(() => import('./season-pass/SeasonPassApp')),
     size: { w: 960, h: 740 }, onDesktop: true, keywords: 'season pass xp levels rewards',
+  },
+  {
+    id: 'blog', title: 'RollerCoin Blog', label: 'RC Blog', icon: Newspaper, tint: 'from-cyan-500 to-fixed-violet-600',
+    component: lazy(() => import('./blog/BlogApp')),
+    size: { w: 1000, h: 760 }, onDesktop: true, keywords: 'blog news announcements updates guides posts articles',
   },
   {
     id: 'support', title: 'Support', icon: Heart, tint: 'from-pink-500 to-fixed-fuchsia-600',

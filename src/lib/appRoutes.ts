@@ -13,6 +13,7 @@ export const APP_SLUG: Record<AppId, string> = {
   events: 'events',
   achievements: 'achievements',
   season_pass: 'season-pass',
+  blog: 'blog',
   support: 'support',
   welcome: 'about',
   personalize: 'personalize',
