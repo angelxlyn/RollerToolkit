@@ -100,7 +100,7 @@ const LS_MODE = 'rollertoolkit_earnings_mode'
 const LS_SPLIT = 'rollertoolkit_power_split'
 
 const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
-  btc: 0.00085, ltc: 5, bnb: 0.06, pol: 300, xrp: 40,
+  btc: 0.00085, ltc: 3, bnb: 0.06, pol: 300, xrp: 40,
   doge: 220, eth: 0.014, trx: 300, sol: 0.6, algo: null, usdt: null,
 }
 
