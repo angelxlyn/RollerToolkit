@@ -460,6 +460,8 @@ create table if not exists public.hamster_expeditions (
   tag         text,
   updated_at  timestamptz not null default now()
 );
+-- RollerCoin's own order of the maps (its "sort"); the site lists them the same way
+alter table public.hamster_expeditions add column if not exists sort integer;
 alter table public.hamster_expeditions enable row level security;
 drop policy if exists "hamster expeditions are public" on public.hamster_expeditions;
 create policy "hamster expeditions are public" on public.hamster_expeditions for select using (true);
@@ -502,6 +504,7 @@ alter table public.rc_collector add column if not exists renew_id          text;
 alter table public.rc_collector add column if not exists renew_lock_until  timestamptz;
 alter table public.rc_collector add column if not exists quest_at          timestamptz;
 alter table public.rc_collector add column if not exists miners_at         timestamptz;   -- the evening run last found new miners
+alter table public.rc_collector add column if not exists events_at         timestamptz;   -- it last saved an event
 alter table public.rc_collector enable row level security;
 revoke all on public.rc_collector from anon, authenticated;
 

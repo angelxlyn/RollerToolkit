@@ -158,7 +158,10 @@ export function EventsTab() {
   const chosen = liveOfType.find(e => e.eventId === target) ?? savedOnly.find(e => e.eventId === target)
     ?? (target === '' && liveOfType.length === 1 ? liveOfType[0] : null)
   // the saved copy of the chosen event (its pictures are filled in below, to see and change)
-  const chosenSaved = chosen ? (saved.find(s => s.id === String(chosen.eventId)) ?? saved.find(s => s.name === chosen.name && typeOf(s.type) === kind) ?? null) : null
+  // by id, else by name, but only a saved event that's still running: RollerCoin calls every race "Race event", so an
+  // old, ended race of the same name isn't this one (its pictures would come along)
+  const chosenSaved = chosen ? (saved.find(s => s.id === String(chosen.eventId))
+    ?? saved.find(s => s.name === chosen.name && typeOf(s.type) === kind && !!s.end_date && new Date(s.end_date).getTime() > now) ?? null) : null
   useEffect(() => {
     const d = chosenSaved?.data ?? {}
     setBanner(d.banner ?? ''); setCardBanner(d.cardBanner ?? ''); setRewardIcon(d.rewardIcon ?? ''); setBoardImage(d.boardImage ?? '')
@@ -199,6 +202,16 @@ export function EventsTab() {
   }, [pasteText, kind, type.ready])
   const p = parsed && 'ok' in parsed ? parsed.ok : null
   const race = parsed && 'race' in parsed ? parsed.race : null
+  // RollerCoin calls every race "Race event": by default it's named after the event that started with it, e.g.
+  // "Better Watch Out Race" (as its banner says), pasted or fetched
+  const raceName = (() => {
+    if (!race) return null
+    const generic = (s: string | null | undefined) => !s || /^race( event)?$/i.test(s.trim())
+    if (!generic(race.name)) return race.name
+    const start = race.start ? new Date(race.start).getTime() : null
+    const partner = start == null ? null : live.find(e => typeOf(e.type) !== 'race_event' && !generic(e.name) && e.start && Math.abs(new Date(e.start).getTime() - start) < 3600 * 1000)
+    return partner ? `${partner.name} Race` : race.name
+  })()
   const burning = parsed && 'burning' in parsed ? parsed.burning : null
   const burnLevels = parsed && 'burnLevels' in parsed ? parsed.burnLevels : null
   const freon = parsed && 'freon' in parsed ? parsed.freon : null
@@ -255,7 +268,7 @@ export function EventsTab() {
       const kept = Object.fromEntries(Object.entries(shared).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)))
       const end = race.end ?? old?.end_date ?? chosen?.end ?? null
       if (!end) { setError('No end time yet: paste the tournament response too.'); setBusy(false); return }
-      await saveRow({ id, type: 'race_event', name: name.trim() || race.name || old?.name || chosen?.name || 'Race',
+      await saveRow({ id, type: 'race_event', name: name.trim() || raceName || old?.name || chosen?.name || 'Race',
         start_date: race.start ?? old?.start_date ?? chosen?.start ?? null, end_date: end,
         data: { ...(old?.data ?? {}), ...kept, ...pictures(old?.data, race) }, updated_at: new Date().toISOString() })
       setDone('Saved. Everyone sees the race goal in the Events app.'); resetPaste(); setName(''); loadSaved()
@@ -459,7 +472,21 @@ export function EventsTab() {
           <RcFetchButton paths={['/api/tournament', '/api/tournament/all-rewards', '/api/tournament/tasks', '/api/game/banners']}
             onLoaded={([tournament, rewards, tasks, banners]) => {
               setRaceBox({ tournament, rewards, tasks }); setDone(null); setError(null)
+              // this race's own banner (replaces one left from an older race)
+              try { const b = JSON.parse(tournament)?.data?.media?.main_banner; if (b) setBanner(b) } catch { /* keep it */ }
               const card = cardBannerFrom(banners, 'race_event'); if (card) setCardBanner(v => v || card)
+              // RollerCoin names every race "Race event": name it after the event running with it (same start), e.g.
+              // "Better Watch Out Race", as its banner does
+              try {
+                const t = JSON.parse(tournament)?.data
+                const generic = (s: string) => !s || /^race( event)?$/i.test(s.trim())
+                const title = String(t?.title?.en ?? '')
+                if (generic(title)) {
+                  const start = t?.date_from ? new Date(t.date_from).getTime() : null
+                  const partner = live.find(e => typeOf(e.type) !== 'race_event' && !generic(e.name) && e.start && start != null && Math.abs(new Date(e.start).getTime() - start) < 3600 * 1000)
+                  if (partner) setName(v => v || `${partner.name} Race`)
+                }
+              } catch { /* keep the name */ }
             }} />
         ) : kind === 'voting_event' ? (
           <RcFetchButton paths={['/api/progression-event/progression-event?type=voting_event', '/api/market/voting-offers/list', '/api/game/banners']}
@@ -619,8 +646,11 @@ export function EventsTab() {
         {race && (
           <div className="mt-3 rounded-xl border border-purple-500/30 bg-purple-500/5 p-3 text-sm">
             {race.banner && <img src={race.banner} alt="" className="mb-2 w-full max-h-28 rounded-lg object-cover" title="Banner from the response (used unless you type another)" />}
-            <p className="text-white font-semibold">{race.name ?? chosen?.name ?? 'Race'}{race.rewards?.length ? <span className="ml-2 text-xs font-normal text-slate-400">· rewards for {race.rewards.length} places</span> : null}
-              {race.qualificationTasks?.length || race.tournamentTasks?.length ? <span className="ml-2 text-xs font-normal text-slate-400">· {race.qualificationTasks?.length ?? 0} qualification + {race.tournamentTasks?.length ?? 0} race tasks</span> : null}</p>
+            {/* the race's name (RollerCoin calls every race "Race event"): typed, or filled in by Fetch */}
+            <input value={name} onChange={e => setName(e.target.value)} placeholder={raceName ?? chosen?.name ?? 'Race'} aria-label="Race name"
+              className="mb-1.5 h-9 w-full max-w-md bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-semibold text-white focus:outline-none focus:border-purple-500" />
+            <p className="text-xs text-slate-400">{race.rewards?.length ? <>Rewards for {race.rewards.length} places</> : null}
+              {race.qualificationTasks?.length || race.tournamentTasks?.length ? <> · {race.qualificationTasks?.length ?? 0} qualification + {race.tournamentTasks?.length ?? 0} race tasks</> : null}</p>
             <p className="text-xs text-slate-400">Qualify with {race.requiredPoints?.toLocaleString()} points by {race.qualifyUntil ? new Date(race.qualifyUntil).toLocaleString() : '?'} · ends {race.end ? new Date(race.end).toLocaleString() : '?'}</p>
           </div>
         )}

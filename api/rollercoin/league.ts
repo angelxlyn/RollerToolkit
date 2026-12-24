@@ -3,6 +3,7 @@ import { getLeagueData, LEAGUE_IDS } from './_leagueData.js'
 import { createServiceSupabase } from './_supabase.js'
 import { collectLiveStats, collectorStatus, collectDailyQuest, rcGetAuthed, adminPathAllowed } from './_collector.js'
 import { collectNewMiners } from './_rcMiners.js'
+import { collectEvents } from './_rcEvents.js'
 import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 /**
@@ -17,6 +18,7 @@ import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
  * GET ?collector=status   whether the collector login works (never the login itself)
  * GET ?collect=quests      today's daily bonus quest (with CRON_SECRET, or an admin)
  * GET ?collect=miners      add RollerCoin's new miners now (admins only; the evening schedule does it daily)
+ * GET ?collect=events      save the running events now (admins only; the evening schedule does it daily)
  * GET ?collect=scheduled   the one schedule for everything timed (Supabase calls it every 5 minutes in RollerCoin's
  *                          update hours, with CRON_SECRET): 00:xx UTC (8 AM UTC+8) the daily quest; 15:xx UTC
  *                          (11 PM UTC+8) the evening updates. Each part stops early once it has today's data.
@@ -103,7 +105,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const minersDone = c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
         const miners = minersDone ? { skipped: 'already got today\'s new miners' } : await collectNewMiners()
         if ('added' in miners && miners.ok && (miners.added.length || miners.filled.length)) await sb.from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
-        return res.status(200).json({ miners })
+        // events (Race, Puzzle, Progression read once; the Voting list again when its copy is over 2 hours old)
+        const events = await collectEvents()
+        if (events.saved.length) await sb.from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
+        return res.status(200).json({ miners, events })
       }
       return res.status(200).json({ nothing: `Nothing scheduled at ${hour}:00 UTC.` })
     } catch (e) {
@@ -114,6 +119,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
     try { return res.status(200).json(await collectNewMiners()) } catch (e) {
       return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
+    }
+  }
+  if (req.query.collect === 'events') {
+    if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
+    try {
+      const events = await collectEvents()
+      if (events.saved.length) await createServiceSupabase().from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
+      return res.status(200).json(events)
+    } catch (e) {
+      return res.status(200).json({ ok: false, saved: [], skipped: [], errors: [], reason: e instanceof Error ? e.message : 'Collector unavailable.' })
     }
   }
   if (req.query.collect === 'quests') {
