@@ -11,6 +11,7 @@ import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStor
 import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, readPref, usePref, type IconSize } from './prefs'
 import type { AppId } from '../apps/registry'
 import { pathForApp } from '../lib/appRoutes'
+import { useUpdateAvailable } from '../lib/updateCheck'
 import MobileShell from '../mobile/MobileShell'
 import { DESK_PAD, onDeskDragging } from './deskGrid'
 import { useIconSize } from './prefs'
@@ -22,11 +23,30 @@ import { useIconSize } from './prefs'
 export default function Desktop({ initialApp }: { initialApp?: AppId }) {
   // phones and tablets get their own home screen and full-screen apps (src/mobile); everything else, the desktop
   const { phone, offer, accept, keep } = useLayoutChoice()
+  const update = useUpdateAvailable()
   return (
     <WindowManagerProvider>
       {phone ? <MobileShell initialApp={initialApp} /> : <DesktopShell initialApp={initialApp} />}
+      {/* the notices at the top: a new version, and switching layout */}
+      <div className="pointer-events-none fixed inset-x-0 top-3 z-[2000] flex flex-col items-center gap-2 px-3">
+      {update.show && (
+        <div role="alertdialog" aria-label="Update available" className="pointer-events-auto flex justify-center">
+          <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
+            <RefreshCw className="h-4 w-4 shrink-0 text-fuchsia-300" />
+            <p className="min-w-0 flex-1">
+              {update.broken
+                ? 'RollerToolkit has been updated. Reload to open this tool.'
+                : 'RollerToolkit has been updated. Reload to get the latest version.'}
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={update.later} className="rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-white/10">Later</button>
+              <button type="button" onClick={update.reload} className="rounded-lg bg-purple-500 px-3 py-1.5 font-semibold text-white hover:bg-purple-600">Reload</button>
+            </div>
+          </div>
+        </div>
+      )}
       {offer && (
-        <div role="alertdialog" aria-label="Switch layout" className="fixed inset-x-0 top-3 z-[2000] flex justify-center px-3">
+        <div role="alertdialog" aria-label="Switch layout" className="pointer-events-auto flex justify-center">
           <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
             <p className="min-w-0 flex-1">
               {offer === 'desktop'
@@ -40,6 +60,7 @@ export default function Desktop({ initialApp }: { initialApp?: AppId }) {
           </div>
         </div>
       )}
+      </div>
     </WindowManagerProvider>
   )
 }
