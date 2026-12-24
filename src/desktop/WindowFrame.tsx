@@ -1,5 +1,5 @@
 import { Component, Suspense, memo, useMemo, useRef, useState, type ErrorInfo, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
-import { Minus, Square, Copy, X, AlertTriangle } from 'lucide-react'
+import { Minus, Square, Copy, X, AlertTriangle, RefreshCw } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
@@ -26,6 +26,11 @@ function resized(start: Rect, dir: Dir, dx: number, dy: number): Rect {
   return { x, y, w, h }
 }
 
+/** the app's file couldn't be fetched: almost always because the site was updated since this tab loaded it (the
+ *  old file is gone). Only a reload helps, since the browser keeps the failed attempt. Wording varies by browser. */
+const isStaleFile = (e: Error) =>
+  /dynamically imported module|importing a module script failed|error loading dynamically imported module|unable to preload|failed to load module script/i.test(e.message)
+
 /** Keeps one app's crash inside its own window. */
 class AppErrorBoundary extends Component<{ title: string; children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
@@ -33,6 +38,16 @@ class AppErrorBoundary extends Component<{ title: string; children: ReactNode },
   componentDidCatch(error: Error, info: ErrorInfo) { console.error(`[${this.props.title}]`, error, info) }
   render() {
     if (!this.state.error) return this.props.children
+    if (isStaleFile(this.state.error)) return (
+      <div className="h-full flex flex-col items-center justify-center gap-3 text-center p-6">
+        <RefreshCw className="h-8 w-8 text-purple-300" />
+        <p className="text-white font-semibold">RollerToolkit has been updated.</p>
+        <p className="text-xs text-slate-400 max-w-sm">Reload the page to open {this.props.title}. Your settings and saved data stay as they are.</p>
+        <button type="button" onClick={() => window.location.reload()} className="mt-1 px-3 py-1.5 rounded-lg bg-purple-500 text-white text-sm hover:bg-purple-600">
+          Reload
+        </button>
+      </div>
+    )
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 text-center p-6">
         <AlertTriangle className="h-8 w-8 text-amber-400" />
