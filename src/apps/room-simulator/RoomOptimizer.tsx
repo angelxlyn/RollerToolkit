@@ -3,7 +3,7 @@ import { InfoTip } from '../../components/InfoTip'
 import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
-  Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, Package, MousePointerClick, Zap, User, Eraser, Pencil, Check, Search, Image as ImageIcon,
+  Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, ChevronUp, Package, MousePointerClick, Zap, User, Eraser, Pencil, Check, Search, Image as ImageIcon,
 } from 'lucide-react'
 import { Card }   from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -30,6 +30,10 @@ import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
 const LS_ROOM = 'rollertoolkit_optimizer_room'
 const LS_INV  = 'rollertoolkit_optimizer_inventory'
 const LS_INV_RACKS = 'rollertoolkit_optimizer_inventory_racks'
+// your own changes to the pasted inventory (added copies, removed items), for the paste they were made on
+const LS_INV_EDITS = 'rollertoolkit_optimizer_inventory_edits'
+interface InvEdits { sig: string; miners: OwnedMiner[]; racks: RoomRack[]; removed: string[] }
+const newUid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const LS_LEAGUE = 'rollertoolkit_optimizer_league'
 const LS_ROOMS = 'rollertoolkit_optimizer_rooms'
 const LS_GOAL = 'rollertoolkit_optimizer_goal'
@@ -546,7 +550,12 @@ function MoveList({ title, icon, lines, tone }: { title: string; icon: ReactNode
 }
 
 /** One inventory line: same miner + rarity grouped. */
-interface InvGroup { key: string; first: OwnedMiner; count: number }
+interface InvGroup {
+  key: string; first: OwnedMiner; count: number
+  // inventory edits: how many of these are your added copies, how many the paste had, whether one can be taken away
+  added?: number; was?: number; canRemove?: boolean
+  uids?: string[]; gone?: string[]   // the copies listed (not in the room), and the pasted ones you removed
+}
 
 // ── Main ──────────────────────────────────────
 
@@ -614,6 +623,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const [roomText, setRoomText] = useState(() => load(LS_ROOM))
   const [invText,  setInvText]  = useState(() => load(LS_INV))
   const [rackText, setRackText] = useState(() => load(LS_INV_RACKS))
+  const [invEditsRaw, setInvEditsRaw] = useState<InvEdits | null>(() => {
+    try { return JSON.parse(localStorage.getItem(LS_INV_EDITS) ?? 'null') } catch { return null }
+  })
   const [league,   setLeague]   = useState<LeagueChoice>(() => load(LS_LEAGUE))
   // null = not chosen yet: use the rooms the room data says you own
   const [activeRoomsPref, setActiveRooms] = useState<number[] | null>(() => {
@@ -651,6 +663,16 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const [mode, setMode] = useState<'wide' | 'medium' | 'narrow'>('narrow')
   const wide = mode === 'wide'
   const [powerOpen, setPowerOpen] = useState(false)
+  // narrow: whether the summary bar is stuck to the top (scrolled down) or still in its place at the top of the page.
+  // A marker just above it goes out of view once it sticks; then the details open over the page instead of in line
+  const [stuck, setStuck] = useState(false)
+  const stuckObs = useRef<IntersectionObserver | null>(null)
+  const stickMarker = useCallback((el: HTMLDivElement | null) => {
+    stuckObs.current?.disconnect()
+    if (!el) return
+    stuckObs.current = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting))
+    stuckObs.current.observe(el)
+  }, [])
   const [settingsOpen, setSettingsOpenState] = useState(() => { try { return localStorage.getItem('rollertoolkit_optimizer_settings_open') !== '0' } catch { return true } })
   const setSettingsOpen = (f: (o: boolean) => boolean) => setSettingsOpenState(o => { const n = f(o); try { localStorage.setItem('rollertoolkit_optimizer_settings_open', n ? '1' : '0') } catch { /* ignore */ } return n })
   const layoutObs = useRef<ResizeObserver | null>(null)
@@ -791,7 +813,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
   // 1. Read the paste (as you type, no button)
   const sig = useMemo(() => hashOf(`${roomText}\u0000${invText}\u0000${rackText}`), [roomText, invText, rackText])
-  const input = useMemo(() => {
+  const pasted = useMemo(() => {
     const warnings: string[] = []
     let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[], ownedRooms: undefined as number[] | undefined }
     let inventory: OwnedMiner[] = []
@@ -824,6 +846,29 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       dbFilled: inventory.filter(m => m.fromDatabase).length,
     }
   }, [roomText, invText, rackText, dbMiners, dbRacks, setCatalog])
+
+  // Inventory edits: copies you add (or take away) on top of the paste. A new paste clears them
+  const invEdits = invEditsRaw && invEditsRaw.sig === sig ? invEditsRaw : null
+  useEffect(() => {
+    if (invEditsRaw && invEditsRaw.sig !== sig) { setInvEditsRaw(null); try { localStorage.removeItem(LS_INV_EDITS) } catch { /* private mode */ } }
+  }, [sig]) // eslint-disable-line react-hooks/exhaustive-deps
+  const editInv = (f: (e: InvEdits) => InvEdits) => {
+    const next = f(invEdits ?? { sig, miners: [], racks: [], removed: [] })
+    const empty = !next.miners.length && !next.racks.length && !next.removed.length
+    setInvEditsRaw(empty ? null : next)
+    try { if (empty) localStorage.removeItem(LS_INV_EDITS); else localStorage.setItem(LS_INV_EDITS, JSON.stringify(next)) } catch { /* private mode */ }
+  }
+  const invEditCount = invEdits ? invEdits.miners.length + invEdits.racks.length + invEdits.removed.length : 0
+  // what the rest of the simulator uses: the paste with your edits
+  const input = useMemo(() => {
+    if (!invEdits) return pasted
+    const rm = new Set(invEdits.removed)
+    const inventory = [...pasted.inventory.filter(m => !rm.has(m.uid)), ...invEdits.miners]
+    const invRacks = [...pasted.invRacks.filter(r => !rm.has(r.id)), ...invEdits.racks]
+    // a room miner can be removed too, once it's taken off its rack (your real room, Reset to it, still has it)
+    const all = [...pasted.room.miners.filter(m => !rm.has(m.uid)), ...inventory]
+    return { ...pasted, inventory, invRacks, all, byUid: new Map(all.map(m => [m.uid, m])) }
+  }, [pasted, invEdits])
 
   const rooms = useMemo(
     () => [...(activeRoomsPref ?? input.room.ownedRooms ?? [1])].sort((a, b) => a - b),
@@ -877,7 +922,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // miners added from the database live in the simulated room only
   const added = useMemo(() => work.extra ?? [], [work.extra])
   const allMiners = useMemo(() => [...input.all, ...added], [input.all, added])
-  const byUid = useMemo(() => new Map(allMiners.map(m => [m.uid, m])), [allMiners])
+  // a removed room miner stays known, so "your real room" still shows it on its rack
+  const byUid = useMemo(() => new Map([...pasted.room.miners, ...allMiners].map(m => [m.uid, m])), [pasted.room.miners, allMiners])
 
   // 2. The simulated room
   const layout = useMemo(
@@ -912,23 +958,87 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // inventory racks not in the room yet, and database matches for "All items"
   const invRackGroups = useMemo(() => {
     const inRoom = new Set(work.racks.map(r => r.id))
-    const map = new Map<string, { key: string; first: RoomRack; count: number }>()
-    for (const r of [...input.invRacks, ...(work.spare ?? [])]) {
-      if (inRoom.has(r.id)) continue
+    const addedIds = new Set((invEdits?.racks ?? []).map(r => r.id))
+    const rm = new Set(invEdits?.removed ?? [])
+    type G = { key: string; first: RoomRack; count: number; added: number; was: number; canRemove: boolean; ids: string[]; gone: string[] }
+    const map = new Map<string, G>()
+    const groupOf = (r: RoomRack) => {
       const k = `${r.name}|${r.rows}|${r.bonus}`
-      const g = map.get(k); if (g) g.count++; else map.set(k, { key: k, first: r, count: 1 })
+      let g = map.get(k)
+      if (!g) { g = { key: k, first: r, count: 0, added: 0, was: 0, canRemove: false, ids: [], gone: [] }; map.set(k, g) }
+      return g
     }
+    const spare = work.spare ?? []
+    for (const r of [...input.invRacks, ...spare]) {
+      if (inRoom.has(r.id) || rm.has(r.id)) continue
+      const g = groupOf(r); g.count++; g.ids.push(r.id); g.canRemove = true
+      if (addedIds.has(r.id)) g.added++
+    }
+    // racks you removed: still listed (0 left) so one tap brings them back
+    const known = [...pasted.invRacks, ...spare, ...input.room.racks]
+    for (const id of rm) { const r = known.find(x => x.id === id); if (r) groupOf(r).gone.push(id) }
+    for (const g of map.values()) g.was = g.count - g.added + g.gone.length
     return [...map.values()].sort((a, b) => b.first.bonus - a.first.bonus || b.first.rows - a.first.rows)
-  }, [input.invRacks, work.racks, work.spare])
+  }, [input.invRacks, input.room.racks, pasted.invRacks, invEdits, work.racks, work.spare])
   // unplaced miners grouped, in paste order (RollerCoin lists the newest first)
   const myMinerGroups = useMemo(() => {
+    const addedIds = new Set((invEdits?.miners ?? []).map(m => m.uid))
     const map = new Map<string, InvGroup>()
-    for (const m of layout.unplaced) {
+    const groupOf = (m: OwnedMiner) => {
       const k = `${m.key}|${m.cells}`
-      const g = map.get(k); if (g) g.count++; else map.set(k, { key: k, first: m, count: 1 })
+      let g = map.get(k)
+      if (!g) { g = { key: k, first: m, count: 0, added: 0, was: 0, canRemove: false, uids: [], gone: [] }; map.set(k, g) }
+      return g
     }
-    return [...map.values()]
-  }, [layout.unplaced])
+    for (const m of layout.unplaced) {
+      const g = groupOf(m); g.count++; g.uids!.push(m.uid)
+      if (addedIds.has(m.uid)) g.added!++
+      g.canRemove = true
+    }
+    // miners you removed: still listed (0 left) so one tap brings them back
+    for (const uid of invEdits?.removed ?? []) { const m = pasted.all.find(x => x.uid === uid); if (m) groupOf(m).gone!.push(uid) }
+    for (const g of map.values()) g.was = g.count - g.added! + g.gone!.length
+    // paste order (newest first), a removed miner keeping its place; miners only you added count as the newest
+    const pos = new Map(pasted.all.map((m, i) => [m.uid, i]))
+    const at = (g: InvGroup) => { const i = Math.min(...[...g.uids!, ...g.gone!].map(u => pos.get(u) ?? Infinity)); return Number.isFinite(i) ? i : -1 }
+    return [...map.values()].sort((x, y) => at(x) - at(y))
+  }, [layout.unplaced, pasted.all, invEdits])
+
+  // ± on an inventory card: one more copy (a removed one comes back first), or one less (your added copies go first)
+  const stepMiner = (g: InvGroup, dir: 1 | -1) => editInv(e => {
+    if (dir > 0) {
+      if (g.gone?.length) return { ...e, removed: e.removed.filter(u => u !== g.gone![0]) }
+      const { rackId: _r, slot: _s, ...rest } = g.first
+      return { ...e, miners: [...e.miners, { ...rest, uid: newUid('e'), source: 'inventory' }] }
+    }
+    const mine = g.uids?.find(u => e.miners.some(m => m.uid === u))
+    if (mine) return { ...e, miners: e.miners.filter(m => m.uid !== mine) }
+    const pastedOne = g.uids?.find(u => pasted.all.some(m => m.uid === u))
+    return pastedOne ? { ...e, removed: [...e.removed, pastedOne] } : e
+  })
+  const stepRack = (g: { first: RoomRack; ids?: string[]; gone?: string[] }, dir: 1 | -1) => editInv(e => {
+    if (dir > 0) {
+      if (g.gone?.length) return { ...e, removed: e.removed.filter(u => u !== g.gone![0]) }
+      return { ...e, racks: [...e.racks, { ...g.first, id: newUid('er'), room: undefined, pos: undefined, assumed: false, inventory: true }] }
+    }
+    const mine = g.ids?.find(id => e.racks.some(r => r.id === id))
+    if (mine) return { ...e, racks: e.racks.filter(r => r.id !== mine) }
+    const pastedOne = g.ids?.[0]
+    return pastedOne ? { ...e, removed: [...e.removed, pastedOne] } : e
+  })
+  /** All items, while editing the inventory: one copy into your inventory (not the room) */
+  const addDbMinerToInv = (d: Miner, level: number) => {
+    const r = d[RARITY_KEYS[level]]
+    if (r?.power == null) return
+    const norm = d.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+    editInv(e => ({ ...e, miners: [...e.miners, {
+      uid: newUid('e'), key: `${norm}:${Math.round(r.power!)}`, name: d.name, cells: d.cell === 1 ? 1 : 2,
+      power: r.power!, bonus: r.bonus ?? 0, level, source: 'inventory', imageId: d.id,
+    }] }))
+  }
+  const addDbRackToInv = (d: DbRack) => editInv(e => ({ ...e, racks: [...e.racks, {
+    id: newUid('er'), name: d.name, rows: Math.max(1, Math.round(d.slots / 2)), bonus: d.bonus, imageId: d.id, fromDatabase: true, inventory: true,
+  }] }))
 
   // League power = room math only; total = RollerCoin's total moved by the changes
   // the player's own freon / hamster % (typed in the power panel), as fractions; empty = RollerCoin's
@@ -1064,7 +1174,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       const first = Math.min(...st.levels.map(l => l.condition_amount))
       return Number.isFinite(first) && have.size >= first
     }
-    const inventory = [...input.invRacks, ...(work.spare ?? [])].filter(r => !work.racks.some(w => w.id === r.id))
+    const removedIds = new Set(invEdits?.removed ?? [])
+    const inventory = [...input.invRacks, ...(work.spare ?? [])].filter(r => !work.racks.some(w => w.id === r.id) && !removedIds.has(r.id))
     const plainRack = (r: RoomRack, k: number): RoomRack =>
       ({ id: `${r.id ?? 'spot'}_plain${k}`, name: '0% Rack 8', rows: 4, bonus: 0, room: r.room, pos: r.pos } as RoomRack)
     let current: RoomRack[]
@@ -1459,10 +1570,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       <dd className={cn(valCls, 'font-bold text-white')}>{formatHashrate(value)}<Delta now={value} was={was} /></dd>
     </div>
   )
-  const powerCard = (
+  // the Total power card's contents; narrow, the top bar turns into this card when opened (with its chevron in the corner)
+  const totalBody = (corner?: ReactNode) => (
     <>
-    {/* everything together; the bar is league power against the league's limit */}
-    <Card padding="sm" className="space-y-3">
       <div className="flex items-center gap-3">
         <div className="h-12 w-12 shrink-0 flex items-center justify-center">
           {leagueImage ? <img src={leagueImage} alt={roomLeague ?? ''} title={roomLeague ?? ''} className="max-h-full max-w-full [image-rendering:pixelated]" /> : <Zap className="h-6 w-6 text-purple-300" />}
@@ -1476,6 +1586,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             </p>
           )}
         </div>
+        {corner}
       </div>
       {targetLeague && capPct != null && (
         <div>
@@ -1489,8 +1600,14 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           </p>
         </div>
       )}
-
-    </Card>
+    </>
+  )
+  const powerCard = (
+    <>
+    {/* everything together; the bar is league power against the league's limit. Narrow: the opened top bar is this card */}
+    {mode !== 'narrow' && <Card padding="sm" className="space-y-3">
+      {totalBody()}
+    </Card>}
 
     {/* what counts for leagues: the room's own power */}
     <Card padding="sm" className="space-y-2">
@@ -1581,6 +1698,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         <RoomInventory editing={editing} source={source} setSource={setSource} setNames={setNames} minerSet={m => minerSetOf(m, setCatalog)?.name ?? null}
           rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={d => (d.set_id && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
           dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={placeRack} onAddDbRack={addDbRack}
+          editCount={invEditCount} onResetEdits={() => editInv(e => ({ ...e, miners: [], racks: [], removed: [] }))}
+          onStepMiner={stepMiner} onStepRack={stepRack} onAddDbMinerToInv={addDbMinerToInv} onAddDbRackToInv={addDbRackToInv}
           emptyHint={{ miners: allMiners.length ? 'Every miner is on a rack.' : 'Paste your inventory miners in the panel to see them here.', racks: input.invRacks.length ? 'Every inventory rack is in the room.' : 'Paste your inventory racks in the panel to see them here.' }} />
   )
   const controls = (
@@ -1588,10 +1707,10 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         {pasteCard}
       <Card padding="sm" className="space-y-2.5">
         {/* the whole card folds away to its header (remembered), Optimize and the two ways back too */}
-        <button type="button" onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsOpen} className="flex w-full items-center gap-2 text-left">
+        <button type="button" onClick={() => setSettingsOpen(o => !o)} aria-expanded={settingsOpen} className="flex w-full items-baseline gap-2 text-left">
           <h3 className="font-display text-sm font-semibold text-white">Optimize</h3>
-          {!settingsOpen && <span className="min-w-0 truncate text-xs text-slate-400">{targetLeague ? `Stay in ${targetLeague}` : 'No limit'} · {GOALS.find(g => g.id === goal)?.label} · rooms {rooms.join(', ')}</span>}
-          <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', settingsOpen && 'rotate-180')} />
+          {!settingsOpen && <span className="min-w-0 truncate text-xs text-slate-400">{targetLeague ? `Stay in ${targetLeague}` : 'No limit'} · {GOALS.find(g => g.id === goal)?.label} · Rooms {rooms.join(', ')}</span>}
+          <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 self-center text-slate-400 transition-transform', settingsOpen && 'rotate-180')} />
         </button>
         {settingsOpen && <>
         <div className="block">
@@ -1629,7 +1748,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
               <button
                 key={g.id} type="button" role="radio" aria-checked={goal === g.id}
                 onClick={() => setGoal(g.id)} title={g.hint}
-                className={cn('flex-auto whitespace-nowrap px-2.5 py-2.5 transition', goal === g.id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}
+                className={cn('flex-auto whitespace-nowrap px-2.5 py-2.5 transition', goal === g.id ? 'choice-on' : 'text-slate-400 hover:text-white')}
               >{g.label}</button>
             ))}
           </div>
@@ -1642,7 +1761,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
               ['plain', '0% racks', 'Every rack a 0% one: your own 0% racks first, then plain 0% racks (with sets on, set racks you can level stay)'],
             ] as const).map(([id, l, hint]) => (
               <button key={id} type="button" role="radio" aria-checked={rackMode === id} title={hint} onClick={() => setRackMode(id)}
-                className={cn('flex-1 whitespace-nowrap px-2.5 py-2.5 transition', rackMode === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
+                className={cn('flex-1 whitespace-nowrap px-2.5 py-2.5 transition', rackMode === id ? 'choice-on' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
         </div>
@@ -1723,15 +1842,28 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
 
     </>
   )
-  // narrow: one line with the result, always in view
+  // narrow: one line with the result, always in view; tap it for the power details. At the top of the page they
+  // open in line (pushing the room down); scrolled down, they open over the page under the bar
   const summaryBar = (
-    <div className="sticky top-0 z-20 flex items-center gap-3 rounded-xl border border-slate-700 bg-tint-1b1830/95 px-3 py-2 backdrop-blur">
-      {leagueImage ? <img src={leagueImage} alt="" className="h-7 w-7 shrink-0 object-contain [image-rendering:pixelated]" /> : <Zap className="h-5 w-5 shrink-0 text-purple-300" />}
-      <span className="font-display text-lg font-bold tabular-nums text-white">{formatHashrate(topTotal)}</span>
-      {targetLeague && capPct != null && (
-        <span className={cn('ml-auto text-right text-[11px] leading-tight', overCap ? 'text-red-300' : 'text-slate-400')}>
-          {overCap ? `${formatHashrate(power.league - capGh)} over` : `${formatHashrate(capGh - power.league)} left`}<br />in {targetLeague}
-        </span>
+    <div className="sticky top-0 z-20">
+      <button type="button" onClick={() => setPowerOpen(o => !o)} aria-expanded={powerOpen} title={powerOpen ? 'Hide the power details' : 'Show the power details'}
+        className={cn('w-full border border-slate-700 text-left', powerOpen ? 'block space-y-3 rounded-t-xl border-b-0 bg-tint-1b1830 p-3' : 'flex items-center gap-3 rounded-xl bg-tint-1b1830/95 px-3 py-2 backdrop-blur')}>
+        {powerOpen ? totalBody(<ChevronUp className="ml-auto h-4 w-4 shrink-0 self-start text-slate-400" />) : (<>
+        {leagueImage ? <img src={leagueImage} alt="" className="h-7 w-7 shrink-0 object-contain [image-rendering:pixelated]" /> : <Zap className="h-5 w-5 shrink-0 text-purple-300" />}
+        <span className="font-display text-lg font-bold tabular-nums text-white">{formatHashrate(topTotal)}</span>
+        {targetLeague && capPct != null && (
+          <span className={cn('ml-auto text-right text-[11px] leading-tight', overCap ? 'text-red-300' : 'text-slate-400')}>
+            {overCap ? `${formatHashrate(power.league - capGh)} over` : `${formatHashrate(capGh - power.league)} left`}<br />in {targetLeague}
+          </span>
+        )}
+        <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400', !(targetLeague && capPct != null) && 'ml-auto')} />
+        </>)}
+      </button>
+      {powerOpen && (
+        <div className={cn('space-y-2.5 rounded-b-xl border border-t-0 border-slate-700 bg-tint-1b1830 p-2.5 pt-0 [&>*]:shadow-none',
+          stuck && 'absolute inset-x-0 top-full max-h-[50vh] overflow-y-auto shadow-2xl shadow-black/60 [scrollbar-width:thin]')}>
+          {powerSide}
+        </div>
       )}
     </div>
   )
@@ -1746,22 +1878,14 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     )
   }
   if (mode === 'narrow') {
-    // one column: the result in one line, the room with the inventory under it, the controls; the power details folded
+    // one column: the result in one line (tap it for the power details), the room with the inventory under it, the controls
     return (
       <div ref={layoutRef} className="space-y-2.5">
+        <div ref={stickMarker} aria-hidden className="h-px -mb-[11px]" />
         {summaryBar}
         {roomCard}
         {inventoryEl}
         {controls}
-        {/* a card like the others (Optimize, Changes); open, the power cards follow under it */}
-        <Card padding="sm" className="space-y-2.5">
-          <button type="button" onClick={() => setPowerOpen(o => !o)} aria-expanded={powerOpen} className="flex w-full items-center gap-2 text-left">
-            <h3 className="font-display text-sm font-semibold text-white">Power details</h3>
-            <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', powerOpen && 'rotate-180')} />
-          </button>
-          {/* the power cards inside it */}
-          {powerOpen && <div className="space-y-2.5">{powerSide}</div>}
-        </Card>
       </div>
     )
   }

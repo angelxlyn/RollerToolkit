@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useElementWidth } from '../../hooks/useElementWidth'
-import { Search, Filter, ArrowUpDown, Check, X, Plus, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Search, Filter, ArrowUpDown, Check, X, Plus, Minus, ChevronLeft, ChevronRight, PencilLine, RotateCcw } from 'lucide-react'
 import { RarityIcon } from '../../components/RarityIcon'
 import { addedTime } from '../../lib/addedOrder'
 import sellableIcon from '../../assets/icons/sellable.svg'
@@ -27,7 +27,11 @@ const CARD_W = 110, GAP = 6, MAX_PER_ROW = 6   // one row of cards: up to 6 (few
 const num = (v: string) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null }
 const toggled = <T,>(set: Set<T>, v: T) => { const n = new Set(set); if (n.has(v)) n.delete(v); else n.add(v); return n }
 
-export interface Group<T> { key: string; first: T; count: number }
+export interface Group<T> {
+  key: string; first: T; count: number
+  // inventory edits: your added copies, how many the paste had, whether one can be taken away
+  added?: number; was?: number; canRemove?: boolean
+}
 
 /** "Page [ 3 ] of 309": type a page and press Enter (or leave the box) to go there */
 function PageJump({ page, pages, onGo }: { page: number; pages: number; onGo: (p: number) => void }) {
@@ -70,29 +74,39 @@ function Pic({ urls, className }: { urls: string[]; className?: string }) {
 }
 
 /** one card, like RollerCoin's inventory: picture, rarity (top-left), count (top-right), name and stats */
-function Card({ pic, rarity, count, name, stats, onClick, active, children }: {
+function Card({ pic, rarity, count, name, stats, onClick, active, children, clickTitle = 'Add to the room', edit, controls }: {
   pic: React.ReactNode; rarity?: string | null; count?: number; name: string; stats: React.ReactNode
-  onClick?: () => void; active: boolean; children?: React.ReactNode
+  onClick?: () => void; active: boolean; children?: React.ReactNode; clickTitle?: string
+  /** your inventory edits on this item: added copies and how many the paste had */
+  edit?: { added?: number; was?: number }
+  controls?: React.ReactNode
 }) {
   const Tag = onClick && active ? 'button' : 'div'
+  const was = edit?.was, changedCount = count != null && was != null && count !== was
   return (
-    <Tag {...(Tag === 'button' ? { type: 'button' as const, onClick, title: 'Add to the room' } : {})}
+    <Tag {...(Tag === 'button' ? { type: 'button' as const, onClick, title: clickTitle } : {})}
       className={cn('group relative flex flex-col rounded-lg border-2 border-slate-700/80 bg-tint-1b1830 p-1 pt-2.5 text-center transition',
         Tag === 'button' && 'hover:border-purple-400/80 hover:bg-tint-241d3e')}>
       {rarity && <span className="absolute left-2 top-2"><RarityIcon rarity={rarity} size={14} /></span>}
-      {count != null && count > 0 && <span className="absolute right-0 top-0 min-w-[26px] rounded-bl-md rounded-tr-md bg-slate-600 px-1.5 py-0.5 text-sm font-bold text-white">{count}</span>}
+      {count != null && (count > 0 || changedCount) && (
+        <span title={changedCount ? `Pasted: ${was} · now: ${count}` : undefined}
+          className={cn('absolute right-0 top-0 min-w-[26px] rounded-bl-md rounded-tr-md px-1.5 py-0.5 text-sm font-bold text-white',
+            !changedCount ? 'bg-slate-600' : count! > was! ? 'bg-emerald-600' : 'bg-red-600/80')}>{count}</span>
+      )}
       {Tag === 'button' && <span className="absolute right-1 bottom-1 hidden rounded bg-purple-500 p-0.5 text-white group-hover:block"><Plus className="h-3 w-3" /></span>}
-      <div className="mx-auto flex h-16 w-full items-center justify-center">{pic}</div>
+      <div className={cn('mx-auto flex h-16 w-full items-center justify-center', count === 0 && 'opacity-35 grayscale')}>{pic}</div>
       {children}
       <div className="mt-1 rounded-md bg-tint-2a2742 px-1 py-1">
         <p className="truncate text-[12px] text-slate-200" title={name}>{name}</p>
         <p className="whitespace-nowrap text-[11px] font-bold leading-tight tabular-nums tracking-tight text-white">{stats}</p>
       </div>
+      {controls}
     </Tag>
   )
 }
 
-export function RoomInventory({ editing, source, setSource, setNames, minerSet, rackSet, dbMinerSet, myMiners, myRacks, dbMiners, dbRacks, imageFor, onAddMiner, onAddDbMiner, onAddRack, onAddDbRack, emptyHint }: {
+export function RoomInventory({ editing, source, setSource, setNames, minerSet, rackSet, dbMinerSet, myMiners, myRacks, dbMiners, dbRacks, imageFor, onAddMiner, onAddDbMiner, onAddRack, onAddDbRack, emptyHint,
+  editCount, onResetEdits, onStepMiner, onStepRack, onAddDbMinerToInv, onAddDbRackToInv }: {
   editing: boolean
   source: 'mine' | 'all'; setSource: (s: 'mine' | 'all') => void
   myMiners: Group<OwnedMiner>[]       // in paste order (RollerCoin lists newest first)
@@ -102,11 +116,23 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   onAddMiner: (m: OwnedMiner) => void; onAddDbMiner: (d: Miner, level: number) => void
   onAddRack: (r: RoomRack) => void; onAddDbRack: (d: DbRack) => void
   emptyHint: { miners: string; racks: string }
+  /** editing the inventory itself: ± on your cards, All items add to it; a new paste clears the edits */
+  editCount: number; onResetEdits: () => void
+  onStepMiner: (g: Group<OwnedMiner>, dir: 1 | -1) => void; onStepRack: (g: Group<RoomRack>, dir: 1 | -1) => void
+  onAddDbMinerToInv: (d: Miner, level: number) => void; onAddDbRackToInv: (d: DbRack) => void
   /** sets, for the Set filter: every set's name, and the set (name) of an item or null */
   setNames: string[]
   minerSet: (m: OwnedMiner) => string | null; rackSet: (r: RoomRack) => string | null; dbMinerSet: (d: Miner) => string | null
 }) {
   const [tab, setTab] = useState<'racks' | 'miners'>('miners')
+  const [invEditing, setInvEditing] = useState(false)
+  // a short "Added …" after adding from All items (that list doesn't change, so say so)
+  const [addedMsg, setAddedMsg] = useState<string | null>(null)
+  const addedTimer = useRef<number>()
+  const sayAdded = (name: string) => {
+    setAddedMsg(`Added ${name}.`); window.clearTimeout(addedTimer.current)
+    addedTimer.current = window.setTimeout(() => setAddedMsg(null), 2500)
+  }
   // each tab keeps its own filters: a filter set on racks doesn't carry over to miners (and back)
   type Filters = { cells: Set<number>; rars: Set<number>; powerMin: string; powerMax: string; bonusMin: string; bonusMax: string; setF: string; sell: Set<'yes' | 'no'> }
   const emptyFilters = (): Filters => ({ cells: new Set(), rars: new Set(), powerMin: '', powerMax: '', bonusMin: '', bonusMax: '', setF: '', sell: new Set() })
@@ -175,10 +201,10 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   // Not searching: always one line (from about 400 px), the parts shrinking to fit (the search can get as small as
   // its icon). Searching (typing, or a search typed): one line only if the search keeps at least 115 px (the
   // sort shrinks first); otherwise the search gets the first line's room and the switches go to the next line.
-  const oneLine = barW >= 400 && !(searching && barW < 545)
-  const tight = oneLine && barW < 600
-  const tighter = oneLine && barW < 520
-  const wrappedSearch = !oneLine && searching && barW >= 400   // small screens keep their usual two lines
+  const oneLine = barW >= 446 && !(searching && barW < 591)
+  const tight = oneLine && barW < 646
+  const tighter = oneLine && barW < 566
+  const wrappedSearch = !oneLine && searching && barW >= 446   // small screens keep their usual two lines
   // small screens: the search and the sort on the first line, the filter with the switches on the second
   const small = !oneLine && !wrappedSearch
   const [perPage, setPerPage] = useState(6)
@@ -203,12 +229,13 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
     return [...list].sort((a, b) => (f(a) - f(b)) * dir)
   }
 
-  // my items
-  const miners = useMemo(() => order(myMiners.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(Math.min(2, g.first.cells)))
-    && inPower(g.first.power) && inBonus(g.first.bonus) && (!rars.size || (g.first.level != null && rars.has(g.first.level))) && inSet(minerSet(g.first)) && inSell(minerSellable.get(norm(g.first.name)))), g => g.first.power, g => g.first.bonus), [myMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, minerSet, sell, minerSellable]) // eslint-disable-line react-hooks/exhaustive-deps
-  const racks = useMemo(() => order(myRacks.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(g.first.rows * 2)) && inBonus(g.first.bonus) && inSet(rackSet(g.first))
+  // my items. Ones you brought down to 0 go last, except while editing: then they keep their place, to bring back
+  const zerosLast = <T extends { count: number }>(l: T[]) => invEditing ? l : [...l.filter(g => g.count > 0), ...l.filter(g => !g.count)]
+  const miners = useMemo(() => zerosLast(order(myMiners.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(Math.min(2, g.first.cells)))
+    && inPower(g.first.power) && inBonus(g.first.bonus) && (!rars.size || (g.first.level != null && rars.has(g.first.level))) && inSet(minerSet(g.first)) && inSell(minerSellable.get(norm(g.first.name)))), g => g.first.power, g => g.first.bonus)), [myMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, minerSet, sell, minerSellable, invEditing]) // eslint-disable-line react-hooks/exhaustive-deps
+  const racks = useMemo(() => zerosLast(order(myRacks.filter(g => (!q || g.first.name.toLowerCase().includes(q)) && (!cells.size || cells.has(g.first.rows * 2)) && inBonus(g.first.bonus) && inSet(rackSet(g.first))
     && inSell((g.first.imageId ? rackSellable.get(g.first.imageId) : undefined) ?? rackSellable.get(norm(g.first.name)))),
-    () => 0, g => g.first.bonus), [myRacks, q, cells, bMin, bMax, sort, setF, rackSet, sell, rackSellable]) // eslint-disable-line react-hooks/exhaustive-deps
+    () => 0, g => g.first.bonus)), [myRacks, q, cells, bMin, bMax, sort, setF, rackSet, sell, rackSellable, invEditing]) // eslint-disable-line react-hooks/exhaustive-deps
   // everything in the database: a miner shows the rarities that pass the ranges
   const rarities = (d: Miner) => RARITY_KEYS.map((k, i) => [k, i] as const).filter(([k, i]) => d[k]?.power != null && (!rars.size || rars.has(i)) && inPower(d[k]!.power!) && inBonus(d[k]!.bonus ?? 0))
   // every miner at every rarity it has, as its own card (like your inventory), so each shows its power and bonus
@@ -230,6 +257,15 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const inputCls = 'h-7 w-20 rounded-md border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white focus:border-purple-500 focus:outline-none'
   const iconBtn = (on: boolean) => cn('relative grid h-10 w-10 place-items-center rounded-xl border transition', on ? 'border-slate-500 bg-slate-700 text-white' : 'border-slate-700 text-slate-400 hover:text-white')
   const minerName = (m: OwnedMiner) => m.level != null ? LEVEL_NAMES[m.level]?.toLowerCase() : null
+  // − count + under a card while editing the inventory
+  const stepper = (count: number, canRemove: boolean | undefined, step: (dir: 1 | -1) => void) => (
+    <div className="mt-1 flex items-center justify-between gap-1 px-0.5">
+      <button type="button" onClick={() => step(-1)} disabled={!canRemove || count === 0} aria-label="One less"
+        title="One less" className="grid h-5 w-5 place-items-center rounded bg-slate-700 text-white transition enabled:hover:bg-purple-500 disabled:opacity-30"><Minus className="h-3 w-3" /></button>
+      <span className="text-xs font-bold tabular-nums text-white">{count}</span>
+      <button type="button" onClick={() => step(1)} aria-label="One more" title="One more" className="grid h-5 w-5 place-items-center rounded bg-slate-700 text-white transition enabled:hover:bg-purple-500 disabled:opacity-30"><Plus className="h-3 w-3" /></button>
+    </div>
+  )
   const switchTab = (t: 'racks' | 'miners') => {
     if (t === tab) return
     saved.current[tab] = { cells, rars, powerMin, powerMax, bonusMin, bonusMax, setF, sell }
@@ -260,19 +296,23 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
         <button ref={filterBtnRef} type="button" onClick={() => setShowFilters(s => !s)} className={cn(iconBtn(showFilters || anyFilter), small && 'order-last')} title="Filters" aria-expanded={showFilters}>
           <Filter className="h-4 w-4" />{anyFilter && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-400" />}
         </button>
+        <button type="button" onClick={() => setInvEditing(v => !v)} className={cn(iconBtn(invEditing), small && 'order-last')} aria-pressed={invEditing}
+          title={invEditing ? 'Done editing your inventory' : 'Edit your inventory: add, remove or change how many you have'}>
+          <PencilLine className="h-4 w-4" />{editCount > 0 && !invEditing && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-400" />}
+        </button>
         {/* a choice (what the list shows), so the same solid joined buttons as My items / All items */}
         <div className={cn('flex items-center', oneLine ? 'ml-auto shrink-0 flex-nowrap' : 'ml-auto flex-wrap', small && 'order-last', tight ? 'gap-1.5' : 'gap-2')}>
         <div role="radiogroup" aria-label="Racks or miners" className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
           {(['racks', 'miners'] as const).map(t => (
             <button key={t} type="button" role="radio" onClick={() => switchTab(t)} aria-checked={tab === t}
-              className={cn(tighter ? 'px-1.5 py-2.5 text-[11px]' : tight ? 'px-2 py-2.5' : 'px-2.5 py-2.5', 'capitalize transition', tab === t ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{t}</button>
+              className={cn(tighter ? 'px-1.5 py-2.5 text-[11px]' : tight ? 'px-2 py-2.5' : 'px-2.5 py-2.5', 'capitalize transition', tab === t ? 'choice-on' : 'text-slate-400 hover:text-white')}>{t}</button>
           ))}
         </div>
         {(
           <div className="flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold" title="Your inventory, or anything from the database">
             {([['mine', 'My items'], ['all', 'All items']] as const).map(([id, l]) => (
               <button key={id} type="button" onClick={() => { setSource(id); setPage(0) }} aria-pressed={source === id}
-                className={cn('whitespace-nowrap py-2.5 transition', tighter ? 'px-1.5 text-[11px]' : tight ? 'px-2' : 'px-2.5', source === id ? 'bg-purple-500 text-white' : 'text-slate-400 hover:text-white')}>{l}</button>
+                className={cn('whitespace-nowrap py-2.5 transition', tighter ? 'px-1.5 text-[11px]' : tight ? 'px-2' : 'px-2.5', source === id ? 'choice-on' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
         )}
@@ -340,7 +380,25 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
       )}
       </div>
 
-
+      {/* editing the inventory: what a tap does, and the way back to the paste */}
+      {(invEditing || editCount > 0) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-xs text-slate-300">
+          <span className="min-w-0">
+            {invEditing
+              ? (addedMsg ?? (all ? 'Click an item to add it to your inventory.' : 'Use − and + on a card to change how many you have.'))
+              : `Inventory edited · ${editCount} change${editCount === 1 ? '' : 's'}`}
+            <span className="text-slate-500"> · Cleared when you paste again</span>
+          </span>
+          <span className="ml-auto flex items-center gap-3">
+            {editCount > 0 && (
+              <button type="button" onClick={onResetEdits} className="inline-flex items-center gap-1 text-purple-300 hover:text-white" title="Back to exactly what you pasted">
+                <RotateCcw className="h-3.5 w-3.5" />Reset Edits
+              </button>
+            )}
+            {invEditing && <button type="button" onClick={() => setInvEditing(false)} className="font-semibold text-white hover:text-purple-200">Done</button>}
+          </span>
+        </div>
+      )}
 
       <div className="flex items-stretch gap-1">
       <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Previous"
@@ -349,22 +407,28 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
       </button>
       <div ref={rowRef} className="grid min-w-0 flex-1" style={{ gridTemplateColumns: `repeat(${perPage}, minmax(0, 1fr))`, gap: GAP }}>
         {tab === 'miners' && !all && miners.slice(from, to).map(g => (
-          <Card key={g.key} active={editing} onClick={() => onAddMiner(g.first)} rarity={minerName(g.first)} count={g.count} name={g.first.name}
+          <Card key={g.key} active={editing && !invEditing && g.count > 0} onClick={() => onAddMiner(g.first)} rarity={minerName(g.first)} count={g.count} name={g.first.name}
+            edit={g} controls={invEditing && stepper(g.count, g.canRemove, dir => onStepMiner(g, dir))}
             pic={<Pic urls={imageFor(g.first)} />}
             stats={<>{formatHashrate(g.first.power)}<span className="font-normal text-slate-500"> | </span><span className="text-cyan-300">{g.first.bonus}%</span></>} />
         ))}
         {tab === 'miners' && all && dbM.slice(from, to).map(x => (
-          <Card key={`${x.d.id}:${x.k}`} active={editing} onClick={() => onAddDbMiner(x.d, x.lvl)} rarity={x.k} name={x.d.name}
+          <Card key={`${x.d.id}:${x.k}`} active={editing || invEditing} rarity={x.k} name={x.d.name}
+            onClick={() => { if (invEditing) { onAddDbMinerToInv(x.d, x.lvl); sayAdded(`${x.d.name} (${LEVEL_NAMES[x.lvl]})`) } else onAddDbMiner(x.d, x.lvl) }}
+            clickTitle={invEditing ? 'Add to your inventory' : undefined}
             pic={<Pic urls={[RC.minerImage(x.d.id), RC.minerImagePng(x.d.id)]} />}
             stats={<>{formatHashrate(x.power)}<span className="font-normal text-slate-500"> | </span><span className="text-cyan-300">{x.bonus}%</span></>} />
         ))}
         {tab === 'racks' && !all && racks.slice(from, to).map(g => (
-          <Card key={g.key} active={editing} onClick={() => onAddRack(g.first)} count={g.count} name={g.first.name}
+          <Card key={g.key} active={editing && !invEditing && g.count > 0} onClick={() => onAddRack(g.first)} count={g.count} name={g.first.name}
+            edit={g} controls={invEditing && stepper(g.count, g.canRemove, dir => onStepRack(g, dir))}
             pic={<Pic urls={[RC.rackImage(g.first.imageId ?? '5a4e4aca032ecc8ffe42ed81')]} />}
             stats={<span className="text-cyan-300">{g.first.bonus}%</span>} />
         ))}
         {tab === 'racks' && all && dbR.slice(from, to).map(d => (
-          <Card key={d.id ?? d.name} active={editing} onClick={() => onAddDbRack(d)} name={d.name} pic={d.id ? <Pic urls={[RC.rackImage(d.id)]} /> : null}
+          <Card key={d.id ?? d.name} active={editing || invEditing} name={d.name}
+            onClick={() => { if (invEditing) { onAddDbRackToInv(d); sayAdded(d.name) } else onAddDbRack(d) }}
+            clickTitle={invEditing ? 'Add to your inventory' : undefined} pic={d.id ? <Pic urls={[RC.rackImage(d.id)]} /> : null}
             stats={<span className="text-cyan-300">{d.bonus}%</span>} />
         ))}
         {list === 0 && <p className="col-span-full grid min-h-[140px] place-items-center text-center text-sm text-slate-500">{q || anyFilter ? 'Nothing matches.' : tab === 'miners' ? emptyHint.miners : emptyHint.racks}</p>}
