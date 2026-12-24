@@ -349,6 +349,8 @@ create policy "admins read sheets config" on public.sheets_config for select usi
 insert into public.sheets_config (table_name)
 values ('miners'), ('merges'), ('racks'), ('sets'), ('block_rewards'), ('block_times'), ('expedition')
 on conflict (table_name) do nothing;
+-- hamsters and expeditions share one sheet ("Hamsters / Expedition" = expedition); an old separate row goes
+delete from public.sheets_config where table_name = 'hamsters';
 
 -- ── Change history (admin only) ─────────────────────────────────────────────────────────
 create table if not exists public.change_history (
@@ -493,8 +495,29 @@ create table if not exists public.rc_collector (
   last_ok_at    timestamptz,
   updated_at    timestamptz not null default now()
 );
+-- the short-lived login it gives (reused until it nearly expires), one renewal at a time, and the daily quest run
+alter table public.rc_collector add column if not exists access_token      text;
+alter table public.rc_collector add column if not exists access_expires_at timestamptz;
+alter table public.rc_collector add column if not exists renew_id          text;
+alter table public.rc_collector add column if not exists renew_lock_until  timestamptz;
+alter table public.rc_collector add column if not exists quest_at          timestamptz;
+alter table public.rc_collector add column if not exists miners_at         timestamptz;   -- the evening run last found new miners
 alter table public.rc_collector enable row level security;
 revoke all on public.rc_collector from anon, authenticated;
+
+-- Timed collecting: Supabase calls the site every 5 minutes in RollerCoin's two update hours, 00:xx UTC (8 AM UTC+8:
+-- the daily quest) and 15:xx UTC (11 PM UTC+8: the evening updates). RollerCoin is sometimes late; once a part has
+-- today's data its later calls stop before asking RollerCoin. One schedule for all of it. Vercel's free plan can only run a job once a day and
+-- up to an hour late, so this runs in Supabase (Database → Extensions: pg_cron and pg_net). Replace YOUR_CRON_SECRET
+-- with the CRON_SECRET from Vercel's environment variables before running it. (vercel.json keeps one 01:10 UTC run
+-- as a backup.)
+-- create extension if not exists pg_cron;
+-- create extension if not exists pg_net;
+-- select cron.schedule('rollertoolkit-collect', '*/5 0,15 * * *', $$
+--   select net.http_get(
+--     url := 'https://rollertoolkit.vercel.app/api/rollercoin/league?collect=scheduled',
+--     headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'))
+-- $$);
 
 -- ── Player feedback (suggestions, bugs) with the admin's reply ──────────────────────────
 -- Players have no accounts: each browser has a random key, and only its SHA-256 hash is kept here.

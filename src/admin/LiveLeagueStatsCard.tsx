@@ -17,7 +17,7 @@ function ago(iso: string) {
   return h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`
 }
 
-interface CollectorStatus { hasLogin: boolean; status: string; lastOkAt: string | null; lastRunAt: string | null; lastError: string | null; leagues: number | null }
+interface CollectorStatus { hasLogin: boolean; status: string; lastOkAt: string | null; lastRunAt: string | null; lastError: string | null; leagues: number | null; questAt?: string | null }
 
 /**
  * The collector login: a RollerCoin login session (its refresh key) the server uses to read every league's live
@@ -73,6 +73,7 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
             copy the <b>refreshToken</b> value, paste it here, then close that window <b>without logging out</b>.
           </p>
           <p className={`mt-1 text-[11px] ${tone}`}>{label}</p>
+          {st?.hasLogin && <p className="text-[11px] text-slate-500">Daily quest: {st.questAt ? `collected ${ago(st.questAt)}` : 'not collected yet'} (every day from 8 AM UTC+8, retrying every 5 minutes until 9 AM). Event, miner and recipe pages have a Fetch from RollerCoin button.</p>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

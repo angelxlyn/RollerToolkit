@@ -13,6 +13,7 @@ import { parseFreon } from '../lib/rcFreon'
 import { parseVotingEvent, mergeVoting, type VotingData } from '../lib/rcVoting'
 import { kindOf } from '../apps/events/eventTypes'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from '../lib/localAdmin'
+import { RcFetchButton } from '../components/RcFetchButton'
 
 interface LiveEvent { type: string; eventId: string | null; name: string; start: string | null; end: string | null }
 /** an ISO time as a datetime-local input's value (local time, to the minute) */
@@ -35,6 +36,44 @@ const TYPES = [
 ] as const
 type TypeId = typeof TYPES[number]['id']
 const typeOf = (t: string): TypeId | 'other' => (TYPES.find(x => x.match.test(t))?.id ?? 'other')
+
+/**
+ * The event's card picture from RollerCoin's home page banners (/api/game/banners): the running banner for that kind
+ * of event (by its link or type), newest first. Its picture: static/img/banners/<banner id>/<file>.
+ */
+function cardBannerFrom(text: string, kind: string): string | null {
+  try {
+    const list: any[] = JSON.parse(text)?.data ?? []
+    const match = (b: any) => {
+      const url = String(b?.url ?? '')
+      if (kind === 'spin_event') return /puzzle-event/.test(url)
+      if (kind === 'voting_event') return /voting-event/.test(url)
+      if (kind === 'race_event') return /tournament|race/i.test(url) || b?.type === 'tournament'
+      if (kind === 'progression_event') return b?.type === 'progression_event' || /progression/.test(url)
+      return false
+    }
+    const now = Date.now()
+    const b = list.filter(x => x?.active !== false && match(x) && (!x.end_date || new Date(x.end_date).getTime() > now))
+      .sort((a, c) => new Date(c.start_date ?? 0).getTime() - new Date(a.start_date ?? 0).getTime())[0]
+    const file = b?.images?.desktop || b?.images?.mobile
+    return b && file ? `https://static.rollercoin.com/static/img/banners/${b._id}/${file}` : null
+  } catch { return null }
+}
+
+/** a progression event's start: its home page banner's start_date, else the last 15:00 UTC (11 PM UTC+8), when events start */
+function progressionStart(bannersText: string): string {
+  try {
+    const now = Date.now()
+    const b = ((JSON.parse(bannersText)?.data ?? []) as any[])
+      .filter(x => (x?.type === 'progression_event' || /progression/.test(String(x?.url ?? ''))) && x.start_date && new Date(x.start_date).getTime() <= now && (!x.end_date || new Date(x.end_date).getTime() > now))
+      .sort((a, c) => new Date(c.start_date).getTime() - new Date(a.start_date).getTime())[0]
+    if (b) return new Date(b.start_date).toISOString()
+  } catch { /* no banners: the usual start time */ }
+  const d = new Date(); d.setUTCMinutes(0, 0, 0)
+  if (d.getUTCHours() < 15) d.setUTCDate(d.getUTCDate() - 1)
+  d.setUTCHours(15)
+  return d.toISOString()
+}
 
 const fmt = (d: string | null) => (d ? new Date(d).toLocaleString() : '?')
 const counts = (d: Partial<ProgressionData & VotingData> | null | undefined) =>
@@ -401,6 +440,42 @@ export function EventsTab() {
           </p>
         ) : (
         <>
+        {/* the same responses, read from RollerCoin with the collector login: the boxes fill in as if pasted */}
+        {/* the last response is always the home page's banners: the event's card picture comes from there */}
+        {kind === 'spin_event' ? (
+          <RcFetchButton paths={['/api/progression-event/progression-event?type=spin_event', '/api/events/spin-event/tasks-list', '/api/events/spin-event/progress', '/api/events/spin-event/config', '/api/game/banners']}
+            onLoaded={([event, tasks, progress, config, banners]) => {
+              setPuz({ event, tasks, progress }); setDone(null); setError(null)
+              // the puzzle's own pictures: the icon on the level track, the picture behind the board, its header
+              try {
+                const f = JSON.parse(config)?.data?.files ?? {}
+                if (f.reward_icon) setRewardIcon(v => v || f.reward_icon)
+                if (f.background_img) setBoardImage(v => v || f.background_img)
+                if (f.header_img) setBanner(v => v || f.header_img)
+              } catch { /* keep what's typed */ }
+              const card = cardBannerFrom(banners, 'spin_event'); if (card) setCardBanner(v => v || card)
+            }} />
+        ) : kind === 'race_event' ? (
+          <RcFetchButton paths={['/api/tournament', '/api/tournament/all-rewards', '/api/tournament/tasks', '/api/game/banners']}
+            onLoaded={([tournament, rewards, tasks, banners]) => {
+              setRaceBox({ tournament, rewards, tasks }); setDone(null); setError(null)
+              const card = cardBannerFrom(banners, 'race_event'); if (card) setCardBanner(v => v || card)
+            }} />
+        ) : kind === 'voting_event' ? (
+          <RcFetchButton paths={['/api/progression-event/progression-event?type=voting_event', '/api/market/voting-offers/list', '/api/game/banners']}
+            onLoaded={([event, list, banners]) => {
+              setVotingBox({ event, list }); setDone(null); setError(null)
+              const card = cardBannerFrom(banners, 'voting_event'); if (card) setCardBanner(v => v || card)
+            }} />
+        ) : kind === 'progression_event' ? (
+          <RcFetchButton paths={['/api/progression-event/progression-event?', '/api/progression-event/progression-tasks?', '/api/progression-event/progression-multiplier-tasks?', '/api/game/banners']}
+            onLoaded={([event, tasks, multipliers, banners]) => {
+              setProg({ event, tasks, multipliers }); setDone(null); setError(null)
+              const card = cardBannerFrom(banners, 'progression_event'); if (card) setCardBanner(v => v || card)
+              // its start (RollerCoin's response only has the end): the banner's start, else the last 11 PM (UTC+8)
+              setStartAt(toLocalInput(progressionStart(banners)))
+            }} />
+        ) : null}
         {kind === 'spin_event' ? (
           <div className="grid gap-3 lg:grid-cols-3">
             {([['event', 'progression-event?type=spin_event'], ['tasks', 'tasks-list'], ['progress', 'progress']] as const).map(([k, label]) => (

@@ -8,6 +8,10 @@
     {
       "path": "/api/rollercoin/league-sync",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/rollercoin/league?collect=scheduled",
+      "schedule": "10 1 * * *"
     }
   ],
   "rewrites": [

@@ -13,6 +13,7 @@ import { PART_IDS, PART_LABELS, RARITY_LABELS } from '../constants'
 import { parseRecipes, sameRecipe, type ParsedRecipe } from '../lib/rcRecipes'
 import { ImportPreview, type PreviewItem } from './ImportPreview'
 import type { MergeRecipe } from '../types'
+import { RcFetchButton } from '../components/RcFetchButton'
 
 const CHUNK = 200
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'unreal', 'legacy'] as const
@@ -121,6 +122,8 @@ export function RecipesTab() {
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
           <p><b>Forge → Merge → Miners</b>: <code>crafting-list</code></p>
         </div>
+        <RcFetchButton className="mb-2" label="Fetch newest recipes" paths={[0, 12, 24, 36, 48, 60].map(skip => `/api/forge/crafting-list?sort=created&sort_direction=-1&group_code=miners_merge&is_craftable=false&skip=${skip}&limit=12&group=merge`)}
+          onLoaded={texts => { setText(texts.join('\n')); setDone(null); setError(null) }} />
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
           placeholder='{"success":true,"data":{"craftings":[…]}}' spellCheck={false}

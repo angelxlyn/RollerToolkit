@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '../_vercel.js'
 import { getLeagueData, LEAGUE_IDS } from './_leagueData.js'
 import { createServiceSupabase } from './_supabase.js'
-import { collectLiveStats, collectorStatus } from './_collector.js'
+import { collectLiveStats, collectorStatus, collectDailyQuest, rcGetAuthed, adminPathAllowed } from './_collector.js'
+import { collectNewMiners } from './_rcMiners.js'
 import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
 
 /**
@@ -14,6 +15,13 @@ import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
  *                         the earnings calculator asks for it in the background when its stats are old)
  * GET ?collect=1&force=1  the same right away (admins only)
  * GET ?collector=status   whether the collector login works (never the login itself)
+ * GET ?collect=quests      today's daily bonus quest (with CRON_SECRET, or an admin)
+ * GET ?collect=miners      add RollerCoin's new miners now (admins only; the evening schedule does it daily)
+ * GET ?collect=scheduled   the one schedule for everything timed (Supabase calls it every 5 minutes in RollerCoin's
+ *                          update hours, with CRON_SECRET): 00:xx UTC (8 AM UTC+8) the daily quest; 15:xx UTC
+ *                          (11 PM UTC+8) the evening updates. Each part stops early once it has today's data.
+ * GET ?rc=<path>           an admin page's RollerCoin response, read with the collector's login (admins only; only
+ *                          the paths the admin pages paste)
  */
 
 const CACHE_MS = 10 * 60 * 1000
@@ -69,6 +77,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.query.collector === 'status') {
     try { return res.status(200).json(await collectorStatus()) } catch { return res.status(200).json({ hasLogin: false, status: 'none' }) }
+  }
+  const isCron = !!process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`
+  const isAdmin = async () => { try { await getAdminSupabaseClient(req); return true } catch { return false } }
+  if (req.query.rc) {
+    const path = String(req.query.rc)
+    if (!adminPathAllowed(path)) return res.status(400).json({ error: 'That RollerCoin address isn\'t one the admin pages read.' })
+    if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
+    try {
+      const r = await rcGetAuthed(path)
+      return r.ok ? res.status(200).json({ ok: true, status: r.status, data: r.json }) : res.status(200).json({ ok: false, error: r.error })
+    } catch (e) {
+      return res.status(200).json({ ok: false, error: e instanceof Error ? e.message : 'Could not read RollerCoin.' })
+    }
+  }
+  if (req.query.collect === 'scheduled') {
+    if (!isCron && !(await isAdmin())) return res.status(401).json({ error: 'Unauthorized' })
+    const hour = new Date().getUTCHours()
+    try {
+      if (hour === 0 || hour === 1) return res.status(200).json({ quests: await collectDailyQuest() })
+      if (hour === 15) {
+        // the evening updates (11 PM UTC+8). New miners: until a run finds some (RollerCoin can be late), then done for the day
+        const sb = createServiceSupabase()
+        const { data: c } = await sb.from('rc_collector').select('miners_at').eq('id', 1).maybeSingle()
+        const minersDone = c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
+        const miners = minersDone ? { skipped: 'already got today\'s new miners' } : await collectNewMiners()
+        if ('added' in miners && miners.ok && (miners.added.length || miners.filled.length)) await sb.from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
+        return res.status(200).json({ miners })
+      }
+      return res.status(200).json({ nothing: `Nothing scheduled at ${hour}:00 UTC.` })
+    } catch (e) {
+      return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
+    }
+  }
+  if (req.query.collect === 'miners') {
+    if (!(await isAdmin())) return res.status(401).json({ error: 'Admins only.' })
+    try { return res.status(200).json(await collectNewMiners()) } catch (e) {
+      return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
+    }
+  }
+  if (req.query.collect === 'quests') {
+    if (!isCron && !(await isAdmin())) return res.status(401).json({ error: 'Unauthorized' })
+    try { return res.status(200).json(await collectDailyQuest()) } catch (e) {
+      return res.status(200).json({ ok: false, reason: e instanceof Error ? e.message : 'Collector unavailable.' })
+    }
   }
   if (req.query.collect) {
     let force = false

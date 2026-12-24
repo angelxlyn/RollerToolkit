@@ -29,8 +29,7 @@ import {
   MessageSquare,
   Merge,
   Wrench,
-  BarChart3,
-} from 'lucide-react'
+  BarChart3, Bot } from 'lucide-react'
 import { APP_BY_ID, isAppId } from '../apps/registry'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -61,22 +60,26 @@ import { PartsCraftingCard } from './PartsCraftingCard'
 import { RoomAppearancesCard } from './RoomAppearancesCard'
 import { HamstersTab } from './HamstersTab'
 import { LiveLeagueStatsCard } from './LiveLeagueStatsCard'
+import { AutoUpdatesTab } from './AutoUpdatesTab'
 import { FeedbackTab } from './FeedbackTab'
 import { RarityIcon } from '../components/RarityIcon'
 import { adminFeedbackList, type FeedbackItem } from '../lib/feedbackApi'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../types'
 
-type Tab = 'overview' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'feedback' | 'history'
+type Tab = 'overview' | 'auto' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'feedback' | 'history'
 
 const CURRENCY_ORDER: CurrencyKey[] = [
   'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
 ]
 
+/** the spreadsheets the site syncs (api/sheets push and sync) */
+const SHEET_TABLES = ['miners', 'merges', 'racks', 'sets', 'block_rewards', 'block_times', 'expedition']
+
 const formatTableName = (name: string) => {
   if (name === 'block_rewards') return 'Block Rewards'
   if (name === 'block_times') return 'Block Times'
   if (name === 'merges') return 'Merges (Miner Recipes)'
-  if (name === 'expedition') return 'Expedition (hamster backup)'
+  if (name === 'expedition') return 'Hamsters / Expedition'
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
@@ -446,7 +449,9 @@ function SheetsSyncTab() {
   useEffect(() => {
     supabase.from('sheets_config').select('*').then(({ data }) => {
       if (data) {
-        const sorted = (data as SheetsConfig[]).sort((a, b) => {
+        // only the spreadsheets the site can sync (an old extra row, like a separate "hamsters", is left out:
+        // hamsters and expeditions share the one Hamsters / Expedition sheet)
+        const sorted = (data as SheetsConfig[]).filter(c => SHEET_TABLES.includes(c.table_name)).sort((a, b) => {
           const nameA = formatTableName(a.table_name).toLowerCase()
           const nameB = formatTableName(b.table_name).toLowerCase()
           return nameA.localeCompare(nameB)
@@ -1659,6 +1664,7 @@ export default function AdminDashboard() {
 
   const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
     { id: 'overview', label: 'Overview', icon: Database },
+    { id: 'auto', label: 'Auto Updates', icon: Bot },
     { id: 'quests', label: 'Bonus Quest', icon: Sparkles },
     { id: 'blocks', label: 'Block Settings', icon: Settings },
     { id: 'events', label: 'Events', icon: CalendarDays },
@@ -1735,6 +1741,7 @@ export default function AdminDashboard() {
           {tab === 'blocks' && <BlockSettingsTab />}
           {tab === 'feedback' && <FeedbackTab />}
           {tab === 'history' && <HistoryTab />}
+          {tab === 'auto' && <AutoUpdatesTab />}
           {tab === 'miners' && <MinerSection />}
           {tab === 'room_backgrounds' && <RoomAppearancesCard />}
           {tab === 'overview' && (

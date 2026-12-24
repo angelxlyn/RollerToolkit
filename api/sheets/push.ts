@@ -222,6 +222,12 @@ async function pushBlockTimes(supabase: any, sheets: any, sheetId: string, sheet
   return { count: rows.length }
 }
 
+/** The miners spreadsheet (the collector, after adding new miners). supabase: a service client */
+export async function pushMinersToSheets(supabase: any) {
+  const sheets = google.sheets({ version: 'v4', auth: getAuth() })
+  return pushMiners(supabase, sheets, await getSheetId(supabase, 'miners'))
+}
+
 /** Block Rewards and Block Times to their spreadsheets (the live stats collector, after a run). supabase: a service client */
 export async function pushBlocksToSheets(supabase: any) {
   const sheets = google.sheets({ version: 'v4', auth: getAuth() })

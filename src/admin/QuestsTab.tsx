@@ -8,6 +8,7 @@ import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { parseBonusQuest, rewardText, questTitle, type BonusQuest } from '../lib/rcQuests'
 import { LOCAL_ADMIN, localRows, localUpsert } from '../lib/localAdmin'
+import { RcFetchButton } from '../components/RcFetchButton'
 
 /** Admin: paste today's daily quests; the hidden bonus quest shows on everyone's desktop. */
 export function QuestsTab() {
@@ -63,8 +64,9 @@ export function QuestsTab() {
         </div>
         <p className="text-xs text-slate-400 mb-3 flex items-start gap-1.5">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
-          <span><code>quests/tasks?type=daily</code></span>
+          <span><code>quests/tasks?type=daily</code> · collected automatically every day from 8 AM (UTC+8), retrying every 5 minutes until 9 AM if RollerCoin is late</span>
         </p>
+        <RcFetchButton className="mb-2" paths={['/api/quests/tasks?type=daily']} onLoaded={([t]) => { setText(t); setDone(null); setError(null) }} />
         <textarea
           value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
           placeholder='{"success":true,"data":{"available":true,"tasks":[...],"end_date":"..."}}' spellCheck={false}

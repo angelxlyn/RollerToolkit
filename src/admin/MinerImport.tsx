@@ -12,6 +12,7 @@ import { RARITY_LABEL } from '../components/RarityIcon'
 import { RARITY_COLUMNS, parseCollectionResponses, type CollectionMiner } from '../lib/rcCollection'
 import { ImportPreview, diff, type PreviewItem } from './ImportPreview'
 import type { Miner } from '../types'
+import { RcFetchButton } from '../components/RcFetchButton'
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 const fmtBonus = (b: number) => `+${b.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`
@@ -27,6 +28,20 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // the evening run, now: RollerCoin's newest pages until nothing is new; new miners saved straight away
+  const [autoBusy, setAutoBusy] = useState(false)
+  const [autoMsg, setAutoMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const addNewNow = async () => {
+    setAutoBusy(true); setAutoMsg(null)
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token
+      const r = await (await fetch('/api/rollercoin/league?collect=miners', { headers: token ? { Authorization: `Bearer ${token}` } : {} })).json()
+      if (!r?.ok) throw new Error(r?.reason || r?.error || 'Could not add new miners.')
+      const n = r.added.length, f = r.filled.length
+      setAutoMsg({ ok: true, text: n || f ? `Added ${n} new miner${n === 1 ? '' : 's'}${f ? `, new rarities for ${f}` : ''}${n ? `: ${r.added.slice(0, 5).join(', ')}${n > 5 ? '…' : ''}` : ''}.` : 'Nothing new.' })
+      if (n || f) onDone()
+    } catch (e) { setAutoMsg({ ok: false, text: e instanceof Error ? e.message : 'Failed.' }) } finally { setAutoBusy(false) }
+  }
 
   const parsed = useMemo(() => {
     if (!text.trim()) return null
@@ -164,6 +179,19 @@ export function MinerImport({ miners, sets, onDone }: { miners: Miner[]; sets: {
         <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />
         <p><b>Storage → Collection</b>: <code>collection/items</code> (Basic, Merge), or drop the console script's <code>rollercoin-collection.json</code> here</p>
       </div>
+      {/* read with the collector login: new miners are added every evening (11 PM UTC+8) by themselves; "Add new
+          miners now" does that run straight away; "Fetch" fills the box with the 96 newest of each, for the preview */}
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={autoBusy} onClick={addNewNow}
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-green-500/40 bg-green-500/10 px-3 text-xs font-semibold text-green-200 transition hover:bg-green-500/20 disabled:opacity-50">
+          <Upload className={`h-3.5 w-3.5 ${autoBusy ? 'animate-pulse' : ''}`} />{autoBusy ? 'Adding…' : 'Add new miners now'}
+        </button>
+        <RcFetchButton label="Fetch newest miners" paths={(['basic', 'merge'] as const).flatMap(t => [0, 24, 48, 72].map(skip =>
+          `/api/storage/collection/items?type=${t}&sort=date&sort_direction=-1&skip=${skip}&limit=24`))}
+          onLoaded={texts => { setText(texts.join('\n')); setDone(null); setError(null) }} />
+        {autoMsg && <span className={`text-xs ${autoMsg.ok ? 'text-green-400' : 'text-red-400'}`}>{autoMsg.text}</span>}
+      </div>
+      <p className="mb-2 text-[11px] text-slate-500">New miners are added automatically every day from 11 PM (UTC+8), retrying every 5 minutes until midnight if RollerCoin is late.</p>
       <textarea
         value={text} onChange={e => { setText(e.target.value); setDone(null); setError(null) }}
         // drop the downloaded file (or several) onto the box: their contents go in, one after another
