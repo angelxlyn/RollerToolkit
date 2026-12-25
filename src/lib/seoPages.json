@@ -2,7 +2,7 @@
   "site": "https://rollertoolkit.vercel.app",
   "home": {
     "title": "RollerToolkit – RollerCoin Earnings Calculator, Room Simulator & Tools",
-    "description": "Free tools for RollerCoin players: calculate your daily, weekly and monthly earnings for every coin and league with live block rewards, optimize your room, browse every miner, and plan merges."
+    "description": "Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges."
   },
   "pages": {
     "earnings": { "slug": "earnings", "title": "RollerCoin Earnings Calculator", "description": "See how much you earn per block, day, week and month for every coin in your league, using live block rewards and network power. Fetch your stats with your username." },
