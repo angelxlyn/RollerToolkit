@@ -68,11 +68,13 @@ const digits = (amount: number) => (Math.abs(amount) >= 1 ? 2 : Math.abs(amount)
 export function formatFiat(amount: number, c: string, plain = false) {
   if (c === 'USD' && !plain) return formatUSD(amount)
   const d = digits(amount)
+  // like USD: cents always shown from 1 up; smaller amounts without the zeros they end with
+  const min = Math.abs(amount) >= 1 ? Math.min(2, d) : 0
   try {
-    const n = new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: d, maximumFractionDigits: d }).format(amount)
-    return plain ? `${c} ${amount.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}` : n
+    const n = new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: min, maximumFractionDigits: d }).format(amount)
+    return plain ? `${c} ${amount.toLocaleString('en-US', { minimumFractionDigits: min, maximumFractionDigits: d })}` : n
   } catch {
-    return `${c} ${amount.toFixed(d)}`
+    return `${c} ${Number(amount.toFixed(d))}`
   }
 }
 

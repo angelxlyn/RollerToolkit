@@ -5,8 +5,12 @@
  * A month or more: months + days (3m 20d). A year or more: years, months, days (1y 1m 23d).
  * Months and years follow the real calendar.
  */
+/** past this the dates mean nothing (and very large ones aren't valid dates at all) */
+const MAX_DAYS = 100 * 365
+
 export function formatEta(days: number): string {
   if (!Number.isFinite(days) || days <= 0) return '—'
+  if (days > MAX_DAYS) return '100y+'
   if (days * 24 < 1) return '< 1h'
   const hours = Math.ceil(days * 24)
   if (hours < 24) return `${hours}h`
@@ -24,6 +28,7 @@ export function formatEta(days: number): string {
 
 /** "Nov 29" this year, "Jan 7, 2028" for another year. */
 export function etaDate(days: number): string {
+  if (!Number.isFinite(days) || days <= 0 || days > MAX_DAYS) return ''
   const end = new Date(Date.now() + days * 86400000)
   const sameYear = end.getFullYear() === new Date().getFullYear()
   return end.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })

@@ -1676,7 +1676,7 @@ export default function EarningsCalculator() {
 
                       <td className="py-3 px-4 text-right">
                         {row.withdrawDays != null ? (
-                          <div title={`Minimum withdrawal ${row.minWithdraw} ${cfg.symbol} · around ${new Date(Date.now() + row.withdrawDays * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`}>
+                          <div title={`Minimum withdrawal ${row.minWithdraw} ${cfg.symbol}${row.withdrawDays <= 36500 ? ` · around ${new Date(Date.now() + row.withdrawDays * 86400000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}` : ' · more than 100 years at this power'}`}>
                             <p className="text-sm font-mono text-slate-300">{formatEta(row.withdrawDays)}</p>
                             <p className="text-xs text-slate-500">{etaDate(row.withdrawDays)}</p>
                           </div>

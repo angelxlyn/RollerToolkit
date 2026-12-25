@@ -18,36 +18,30 @@ export function formatPower(gh: number): string {
     return `${(gh * 1000).toFixed(2)} Mh/s`
 }
 
-// Format crypto amounts with smart decimal places
-export function formatCrypto(amount: number, symbol: string): string {
-    const upperSymbol = symbol.toUpperCase()
-
-    // In-game currencies — show as whole or 2 decimal
-    if (['RLT', 'RST', 'HMT'].includes(upperSymbol)) {
-        return amount < 1
-            ? amount.toFixed(4)
-            : amount.toFixed(2)
-    }
-
-    // BTC — show 8 decimals
-    if (upperSymbol === 'BTC') return amount.toFixed(8)
-
-    // ETH — show 6 decimals
-    if (upperSymbol === 'ETH') return amount.toFixed(6)
-
-    // USDT — show 4 decimals
-    if (upperSymbol === 'USDT') return amount.toFixed(4)
-
-    // Default — show 4 decimals
-    return amount.toFixed(4)
+/** a fixed-decimals number without the zeros it ends with: 1.3900 -> 1.39, 175.00 -> 175, 0.0000 -> 0 */
+function trimZeros(text: string): string {
+    return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text
 }
 
-// Format USD values
+// Format crypto amounts with smart decimal places (zeros at the end left off)
+export function formatCrypto(amount: number, symbol: string): string {
+    const upperSymbol = symbol.toUpperCase()
+    let places = 4                                                         // default
+    if (['RLT', 'RST', 'HMT'].includes(upperSymbol)) places = amount < 1 ? 4 : 2   // in-game currencies
+    else if (upperSymbol === 'BTC') places = 8
+    else if (upperSymbol === 'ETH') places = 6
+    const text = trimZeros(amount.toFixed(places))
+    // too small to show at these decimals: say so instead of a plain 0
+    return text === '0' && amount > 0 ? `<${(1 / 10 ** places).toFixed(places)}` : text
+}
+
+// Format USD values (cents always shown from $1 up; smaller amounts without zeros at the end)
 export function formatUSD(amount: number): string {
     // full amount with thousands separators: $3,300.12 (no K / M)
     if (amount >= 1) return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    if (amount >= 0.01) return `$${amount.toFixed(4)}`
-    return `$${amount.toFixed(8)}`
+    if (amount >= 0.01) return `$${trimZeros(amount.toFixed(4))}`
+    const text = trimZeros(amount.toFixed(8))
+    return text === '0' && amount > 0 ? '<$0.00000001' : `$${text}`
 }
 
 // Format percentage
