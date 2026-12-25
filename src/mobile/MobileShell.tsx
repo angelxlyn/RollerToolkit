@@ -585,7 +585,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
                 <div className={`mx-auto flex min-h-full flex-col pb-16 ${tablet ? 'max-w-5xl px-8' : 'max-w-md px-4'}`} style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}>
                   {p === 0 && (
                     <header className="flex items-center gap-3 px-1">
-                      <img src="/icons/logo-128.png" alt="" className="h-11 w-11 object-contain" />
+                      <img src="/icons/favicon-96.png" alt="" className="h-11 w-11 object-contain" />
                       <div className="min-w-0 flex-1">
                         <p className="font-display text-lg font-bold leading-tight">RollerToolkit</p>
                         <p className="text-xs text-purple-200/80">Tools for RollerCoin</p>

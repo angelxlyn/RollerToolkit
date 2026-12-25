@@ -51,7 +51,7 @@ export default function WelcomeApp() {
         <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
           <div className="min-w-0 flex-1 basis-[240px] max-w-xl space-y-3">
             <div className="flex items-center gap-3">
-              <img src="/icons/logo-128.png" alt="" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]" />
+              <img src="/icons/favicon-96.png" alt="" className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]" />
               <div>
                 <p className="font-display text-lg font-bold leading-tight text-white">Roller<span className="text-purple-300">Toolkit</span></p>
                 <p className="text-sm text-slate-400">

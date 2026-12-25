@@ -60,7 +60,7 @@ function StartMenu({ onClose }: { onClose: () => void }) {
       style={{ bottom: TASKBAR_H + 8 }}
     >
       <div className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-violet-800/70 to-fuchsia-700/50 border-b border-fuchsia-300/20">
-        <img src="/icons/logo-128.png" alt="" className="h-10 w-10 object-contain" />
+        <img src="/icons/favicon-96.png" alt="" className="h-10 w-10 object-contain" />
         <p className="font-display font-bold text-lg leading-none text-white">Roller<span className="text-fuchsia-300">Toolkit</span></p>
         {/* the apps' order: A–Z or most used */}
         <div className="ml-auto flex rounded-full bg-black/25 p-0.5 text-[11px] font-semibold" role="group" aria-label="Order">
@@ -225,7 +225,7 @@ export const Taskbar = memo(function Taskbar() {
             startOpen ? 'bg-fuchsia-500/25' : 'hover:bg-white/10',
           )}
         >
-          <img src="/icons/logo-128.png" alt="" className="h-9 w-9 object-contain" />
+          <img src="/icons/favicon-96.png" alt="" className="h-9 w-9 object-contain" />
         </button>
 
         {/* Search (results open right above the box) */}

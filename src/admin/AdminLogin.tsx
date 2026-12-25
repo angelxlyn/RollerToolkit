@@ -84,7 +84,7 @@ export default function AdminLogin() {
         <div className="overflow-hidden rounded-2xl border border-slate-700/60 bg-tint-1a1328/90 shadow-[0_24px_64px_rgba(0,0,0,0.55)] backdrop-blur">
           {/* the site's logo and name, as in the admin dashboard's header */}
           <div className="flex flex-col items-center border-b border-slate-700/60 bg-gradient-to-b from-purple-500/10 to-transparent px-8 pb-6 pt-8 text-center">
-            <img src="/icons/logo-128.png" alt="" className="h-16 w-16 object-contain drop-shadow-[0_4px_12px_rgba(168,85,247,0.35)]" />
+            <img src="/icons/favicon-192.png" alt="" className="h-16 w-16 object-contain drop-shadow-[0_4px_12px_rgba(168,85,247,0.35)]" />
             <h1 className="mt-3 font-display text-2xl font-bold text-white">
               Roller<span className="text-purple-400">Toolkit</span>
             </h1>

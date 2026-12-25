@@ -1686,7 +1686,7 @@ export default function AdminDashboard() {
       {/* Top bar */}
       <header className="sticky top-0 z-40 bg-tint-1a1328/90 backdrop-blur-md border-b border-slate-700/50 px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <img src="/icons/logo-128.png" alt="" className="h-9 w-9 object-contain" />
+          <img src="/icons/favicon-96.png" alt="" className="h-9 w-9 object-contain" />
           <span className="font-display font-bold text-white">
             Roller<span className="text-purple-400">Toolkit</span>
             <span className="text-slate-400 font-normal text-sm ml-2">Admin</span>
