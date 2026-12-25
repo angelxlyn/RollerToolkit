@@ -18,10 +18,12 @@ export function formatPower(gh: number): string {
     return `${(gh * 1000).toFixed(2)} Mh/s`
 }
 
-/** a fixed-decimals number without the zeros it ends with: 1.3900 -> 1.39, 175.00 -> 175, 0.0000 -> 0 */
+/** a fixed-decimals number without the extra zeros it ends with, keeping at least 2 decimals: 1.3900 -> 1.39, 175.0000 -> 175.00, 0.0030 -> 0.003 */
 function trimZeros(text: string): string {
-    return text.includes('.') ? text.replace(/0+$/, '').replace(/\.$/, '') : text
+    const [whole, frac = ''] = text.split('.')
+    return `${whole}.${frac.replace(/0+$/, '').padEnd(2, '0')}`
 }
+const isZero = (text: string) => /^0\.0+$/.test(text)
 
 // Format crypto amounts with smart decimal places (zeros at the end left off)
 export function formatCrypto(amount: number, symbol: string): string {
@@ -31,11 +33,11 @@ export function formatCrypto(amount: number, symbol: string): string {
     else if (upperSymbol === 'BTC') places = 8
     else if (upperSymbol === 'ETH') places = 6
     const text = trimZeros(amount.toFixed(places))
-    if (text !== '0' || amount <= 0) return text
+    if (!isZero(text) || amount <= 0) return text
     // too small for those decimals: more of them (3 significant digits), down to the coin's own smallest unit
     const most = ['RLT', 'RST', 'HMT', 'USDT'].includes(upperSymbol) ? 6 : upperSymbol === 'BTC' ? 10 : 8
     const small = trimZeros(amount.toFixed(Math.min(most, Math.max(places, 2 - Math.floor(Math.log10(amount))))))
-    return small !== '0' ? small : `<${(1 / 10 ** most).toFixed(most)}`
+    return !isZero(small) ? small : `<${(1 / 10 ** most).toFixed(most)}`
 }
 
 // Format USD values (cents always shown from $1 up; smaller amounts without zeros at the end)
@@ -44,7 +46,7 @@ export function formatUSD(amount: number): string {
     if (amount >= 1) return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     if (amount >= 0.01) return `$${trimZeros(amount.toFixed(4))}`
     const text = trimZeros(amount.toFixed(8))
-    return text === '0' && amount > 0 ? '<$0.00000001' : `$${text}`
+    return isZero(text) && amount > 0 ? '<$0.00000001' : `$${text}`
 }
 
 // Format percentage
