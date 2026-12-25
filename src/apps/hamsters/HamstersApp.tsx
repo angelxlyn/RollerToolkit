@@ -2,7 +2,10 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { createPortal } from 'react-dom'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { NumberStepper } from '../../components/NumberStepper'
-import { hamsterIconUrl } from '../../lib/hamsterIcons'
+import { hamsterIconUrl, hasLocalHamsterIcon } from '../../lib/hamsterIcons'
+
+/** a debuff's own icon when we have one (negative_loot_percent), else its buff's icon */
+const abilityIcon = (code: string) => hasLocalHamsterIcon(code) ? code : code.replace(/^negative_/, '')
 import { X, Check, Filter, ChevronDown, RotateCcw, Search, ArrowUpDown, ArrowLeft, ArrowDownWideNarrow, Scale, Zap, Gift, Timer, Shield, Sparkles, Hourglass, Gamepad2, Tag, Share2, Users, Bed, ExternalLink, ChevronLeft, ChevronRight, Eraser } from 'lucide-react'
 import {
   byRelease, releaseTime, fixedExtras,
@@ -1616,7 +1619,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     {
       id: 'abilities', title: 'Abilities', rows: [
         ...passiveCodes.map(code => ({
-          label: <span className="inline-flex items-center gap-1.5"><HamIcon name={code.replace(/^negative_/, '')} size={14} />{abilityName(code)}</span>,
+          label: <span className="inline-flex items-center gap-1.5"><HamIcon name={abilityIcon(code)} size={14} />{abilityName(code)}</span>,
           cell: (d: D) => (d.passives[code] ? <BonusValue code={code} value={d.passives[code]} /> : '-'),
           key: (d: D) => d.passives[code] ?? null,
         })),
@@ -1929,7 +1932,7 @@ function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; lev
             <tr key={i} className="border-t border-slate-700/50">
               <td className="py-1 pr-2">
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-200">
-                  <BonusIcon code={e.code.replace(/^negative_/, '')} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
+                  <BonusIcon code={abilityIcon(e.code)} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
                 </span>
               </td>
               {steps.map(step => {
@@ -1999,7 +2002,7 @@ function BonusValue({ code, value, className, description, named, probability }:
   const shown = bonusShown(code, value, false, probability)
   return (
     <span className={`inline-flex items-center gap-1 font-bold tabular-nums ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
-      <BonusIcon code={base} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}{shown}
+      <BonusIcon code={abilityIcon(code)} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}{shown}
     </span>
   )
 }

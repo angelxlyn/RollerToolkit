@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { PawPrint, CheckCircle, AlertTriangle, Info, Plus, Trash2, Pencil, Check, X, ExternalLink, Copy } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, STATS, bonusSign, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
+import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, ULT_LABEL, STATS, bonusSign, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
 import { loadHamsterDb, saveHamsterDb } from '../lib/hamsterStore'
 import { pushTableToSheets } from '../lib/sheets'
 import { EMPTY_DB } from '../lib/rcHamsters'
@@ -309,9 +309,7 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
 }) {
   const [extraDraft, setExtraDraft] = useState<{ code: string; value: string } | null>(null)
   const startExtraDraft = () => {
-    let index = 1
-    while (Object.prototype.hasOwnProperty.call(extras, `ability_${index}`)) index++
-    setExtraDraft({ code: `ability_${index}`, value: '' })
+    setExtraDraft({ code: '', value: '' })
   }
   const saveExtraDraft = () => {
     if (!extraDraft) return
@@ -334,9 +332,8 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                 {ultimates.map((ability, index) => (
                   <div key={index} className="grid items-end gap-2 rounded-lg border border-slate-800 p-2 sm:grid-cols-[minmax(140px,2fr)_repeat(3,minmax(70px,1fr))_auto]">
                     <FieldLabel text="Code">
-                      <input value={ability.code} placeholder="e.g. boost_mode" title="The page names it from the code (boost_mode → Boost Mode)"
-                        onChange={e => setUltimates(items => items.map((item, i) => i === index ? { ...item, code: e.target.value } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
+                      <CodePicker value={ability.code} options={ULTIMATE_CODES} choose="Choose ultimate…" placeholder="new code, e.g. fast_track"
+                        onChange={code => setUltimates(items => items.map((item, i) => i === index ? { ...item, code } : item))} />
                     </FieldLabel>
                     <FieldLabel text="Effect">
                       <NumField value={ability.effect} onChange={v => setUltimates(items => items.map((item, i) => i === index ? { ...item, effect: v } : item))}
@@ -388,9 +385,9 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                 ))}
                 {extraDraft && (
                   <div className="grid gap-2 sm:grid-cols-[minmax(150px,2fr)_1fr_auto_auto]">
-                    <input aria-label="New passive ability code" value={extraDraft.code}
-                      onChange={e => setExtraDraft(draft => draft ? { ...draft, code: e.target.value } : draft)}
-                      className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
+                    <CodePicker value={extraDraft.code} options={PASSIVE_CODES.filter(o => !Object.prototype.hasOwnProperty.call(extras, o.code))}
+                      choose="Choose ability…" placeholder="new code, e.g. lucky_charge"
+                      onChange={code => setExtraDraft(draft => draft ? { ...draft, code } : draft)} />
                     <input aria-label="New passive ability value" type="number" value={extraDraft.value}
                       onChange={e => setExtraDraft(draft => draft ? { ...draft, value: e.target.value } : draft)}
                       className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
@@ -441,6 +438,40 @@ const normalizeBuilder = (slots: BuilderSlot[]): BuilderSlot[] => slots.map(slot
 const BUILDER_LEVELS = [1, 10, 20, 30, 40, 50]
 
 /** abilities a build can use, by their buff code (a debuff is the same code with negative_ in front) */
+/** a code from the list, or "Other" to type a new one (a new hamster with an ability the site doesn't know yet) */
+function CodePicker({ value, options, onChange, choose, placeholder }: {
+  value: string; options: { code: string; label: string }[]; onChange: (code: string) => void; choose: string; placeholder: string
+}) {
+  const known = options.some(o => o.code === value)
+  const [typing, setTyping] = useState(() => !!value && !known)
+  const other = typing || (!!value && !known)
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <select aria-label="Ability code" value={other ? '__other' : value}
+        onChange={e => { const v = e.target.value; if (v === '__other') { setTyping(true); onChange('') } else { setTyping(false); onChange(v) } }}
+        className="h-8 w-full min-w-0 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white">
+        <option value="">{choose}</option>
+        {options.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
+        <option value="__other">Other (type its code)…</option>
+      </select>
+      {other && (
+        <input aria-label="New ability code" autoFocus value={value} placeholder={placeholder} spellCheck={false}
+          onChange={e => onChange(e.target.value.trim().toLowerCase().replace(/\s+/g, '_'))}
+          className="h-8 w-full min-w-0 rounded border border-slate-700 bg-tint-0f0b17 px-2 font-mono text-xs text-white" />
+      )}
+    </div>
+  )
+}
+const codeWords = (code: string) => code.replace(/^ultimate_/, '').replace(/_/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase())
+/** the passive abilities the site knows (buffs and their debuff versions), by name */
+const PASSIVE_CODES = Object.keys(BONUS_LABEL)
+  .map(code => ({ code, label: `${BONUS_LABEL[code]}${code.startsWith('negative_') ? ' (debuff)' : ''}` }))
+  .sort((a, b) => a.label.localeCompare(b.label))
+/** the ultimates the site knows, by name (with their code, since several share a name) */
+const ULTIMATE_CODES = [...new Set([...Object.keys(ULT_LABEL), 'ultimate_remote_bonus', 'loot_percent', 'loot_conversion', 'rest_relay'])]
+  .map(code => ({ code, label: `${(ULT_LABEL[code] ?? BONUS_LABEL[code] ?? codeWords(code)).replace(/\s*\(.*\)$/, '')} · ${code}` }))
+  .sort((a, b) => a.label.localeCompare(b.label))
+
 const BUILDER_ABILITIES = [...new Set(Object.keys(BONUS_LABEL).map(code => code.replace(/^negative_/, '')))]
   .sort((a, b) => BONUS_LABEL[a].localeCompare(BONUS_LABEL[b]))
 const abilityBase = (code: string) => code.replace(/^negative_/, '')
