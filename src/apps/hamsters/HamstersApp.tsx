@@ -1889,6 +1889,8 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
+  // Speed Up Walk: "1 Speed Up / 2h (failed: / 4h alive)"
+  if (base === 'speed_up_walk') { const v = +Math.abs(value).toFixed(2); return short ? `${v}/2h` : `${v} Speed Up / 2h · Failed: ${v} / 4h Alive` }
   if (PER_HOUR[base]) return PER_HOUR[base](Math.abs(value))   // "5 min/h", "0.15 RLT/h"
   return base === 'rest_relay' ? `${+(value / 60).toFixed(1)} min`
     : base === 'remote_bonus' ? (short ? `×${v}%` : `(Stats Sum) × ${v}%`)

@@ -549,7 +549,8 @@ export const PER_HOUR: Record<string, (v: number) => string> = {
   rest_relay: v => `${+(v / 60).toFixed(1)} min/h`,
   charge_relay: v => `${+(v / 60).toFixed(1)} min/h`,
   rlt_walk: v => `${+v.toFixed(4)} RLT/h`,
-  speed_up_walk: v => `${+v.toFixed(2)} Speed Up/h`,
+  // Speed Up Walk (BB Smoke, RollerCoin's blog): items per 2 full hours of a won expedition, per 4 hours alive in a lost one
+  speed_up_walk: v => `${+v.toFixed(2)} Speed Up/2h`,
 }
 /** Lucky Haul: its value is the extra loot in % (400 = loot ×5), with a % chance */
 export const luckyMultiplier = (value: number) => +(1 + Math.abs(value) / 100).toFixed(2)
@@ -566,6 +567,7 @@ export function bonusSign(code: string): 1 | -1 {
 export function bonusText(code: string, value: number, probability?: number): string {
   const base = code.replace(/^negative_/, '')
   if (base === 'lucky_haul') return `Lucky Haul ${probability ?? 100}% Chance: Loot ×${luckyMultiplier(value)}`
+  if (base === 'speed_up_walk') return `Speed Up Walk: ${speedUpWalkDoes(value)}`
   if (PER_HOUR[base]) return `${BONUS_LABEL[base] ?? base} ${PER_HOUR[base](Math.abs(value))}`
   if (base === 'local_expert') return `Local Expert: ${LOCAL_EXPERT_DOES}`
   if (base === 'lucky_charge') return `Lucky Charge: ${luckyChargeDoes(value)}`
@@ -580,6 +582,15 @@ export function bonusText(code: string, value: number, probability?: number): st
 export const luckyChargeDoes = (value: number) => value > 1
   ? `${+value.toFixed(2)}% chance to fully charge the Ultimate after an expedition`
   : 'chance to fully charge the Ultimate after an expedition'
+/**
+ * Speed Up Walk (BB Smoke, RollerCoin's blog): Speed Up items for every 2 full hours of a successful expedition, and for
+ * every 4 full hours the hamster stayed alive in a failed one (from the original duration, rounded down; a 24 h trip = 12)
+ */
+export const speedUpWalkDoes = (value: number) => {
+  const v = +Math.abs(value).toFixed(2)
+  const items = (n: number) => `${n} Speed Up item${n === 1 ? '' : 's'}`
+  return `${items(v)} per 2 full hours of a successful expedition (${items(v)} per 4 hours alive if it fails)`
+}
 export const ULT_LABEL: Record<string, string> = {
   fast_track: 'Fast Track',
   sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',
