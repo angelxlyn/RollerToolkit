@@ -294,7 +294,7 @@ export default function PersonalizeApp() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 pb-4">
-      <h1 className={cn('font-display font-bold text-white', phone ? 'text-xl' : 'text-2xl')}>Personalization</h1>
+      <h2 className={cn('font-display font-bold text-white', phone ? 'text-xl' : 'text-2xl')}>Personalization</h2>
 
       <div className="flex flex-wrap items-center gap-4">
         {phone ? <PhonePreview url={currentUrl} focus={currentFocus} tablet={tablet} span={span} colors={[themeNow.main[500], themeNow.second[400]]} /> : <DesktopPreview url={currentUrl} fit={fit} focus={currentFocus} />}

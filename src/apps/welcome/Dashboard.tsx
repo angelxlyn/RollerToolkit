@@ -576,9 +576,9 @@ export default function Dashboard() {
 
         <div className="relative z-10 min-w-0">
           <div className="min-w-0">
-            <h1 className={`font-display font-bold ${wide ? 'text-5xl' : 'text-3xl'} text-white mb-3 leading-tight break-words`}>
+            <h2 className={`font-display font-bold ${wide ? 'text-5xl' : 'text-3xl'} text-white mb-3 leading-tight break-words`}>
               Roller<span className="text-purple-400">Toolkit</span>
-            </h1>
+            </h2>
             <p className={`text-slate-400 ${wide ? 'text-lg' : 'text-base'} max-w-xl leading-relaxed`}>
               Your all-in-one suite for optimizing your RollerCoin mining empire.
               Calculate earnings, plan your room, and find any miner.

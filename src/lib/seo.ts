@@ -1,5 +1,5 @@
 import type { AppId } from '../apps/registry'
-import { pathForApp } from './appRoutes'
+import { pathForApp, appForSlug } from './appRoutes'
 import SEO from './seoPages.json'
 
 /**
@@ -17,7 +17,21 @@ function tag(selector: string, make: () => HTMLElement) {
   return (document.head.querySelector(selector) as HTMLElement | null) ?? document.head.appendChild(make())
 }
 
-export function setPageMeta(id: AppId | null) {
+/**
+ * Windows that open by themselves at startup (the About window, a restored session) aren't the page that was asked
+ * for: until the visitor clicks or types, the details stay those of the address that was loaded. Otherwise the home
+ * page would tell search engines it's a copy of /about. After that they follow the window in front, like the address.
+ */
+let visitorActed = false
+const loadedApp: AppId | null = typeof window === 'undefined' ? null : appForSlug(window.location.pathname.replace(/^\/+|\/+$/g, '')) ?? null
+if (typeof window !== 'undefined') {
+  const acted = () => { visitorActed = true }
+  window.addEventListener('pointerdown', acted, { once: true, capture: true })
+  window.addEventListener('keydown', acted, { once: true, capture: true })
+}
+
+export function setPageMeta(front: AppId | null) {
+  const id = visitorActed ? front : loadedApp
   try {
     const desc = (id && PAGES[id]?.description) || HOME_DESCRIPTION
     tag('meta[name="description"]', () => Object.assign(document.createElement('meta'), { name: 'description' })).setAttribute('content', desc)
