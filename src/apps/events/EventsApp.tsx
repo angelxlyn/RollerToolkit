@@ -55,12 +55,12 @@ export default function EventsApp() {
     try {
       const t0 = Date.now()
       const r = await fetch('/api/rollercoin/events')
-      const j = await r.json()
+      const j = await r.json().catch(() => ({}))   // a cut-off or empty response: treated as a failed load below
       noteServerTime(j.serverTime, t0, Date.now())   // count down on RollerCoin's clock, not the device's
       setNow(serverNow())
-      if (!r.ok) throw new Error(j.error ?? 'Could not load events')
+      if (!r.ok || !Array.isArray(j.events)) throw new Error(j.error ?? 'Could not load events')
       setLive(j.events ?? [])
-    } catch (e: any) { setError(e.message ?? 'Could not load events'); setLive([]) } finally { setLoading(false) }
+    } catch { setError('Couldn\'t reach RollerCoin\'s event schedule right now. Try refreshing in a moment.'); setLive([]) } finally { setLoading(false) }
     if (LOCAL_ADMIN) { setSaved(localRows<SavedEvent>('event_data').filter(r => r.type !== 'season_pass').map(r => ({ ...r, data: tidyRewardLabels(r.data) }))); return }
     supabase.from('event_data').select('id, type, name, start_date, end_date, data')
       .neq('type', 'season_pass')
@@ -122,7 +122,8 @@ export default function EventsApp() {
       </div>
 
 
-      {error && <p className="text-sm text-amber-300">{error}</p>}
+      {/* the saved events still show without RollerCoin's schedule: the note is only for an empty page */}
+      {error && !events.length && <p className="text-sm text-amber-300">{error}</p>}
       {!live && !error && <p className="text-sm text-slate-500">Loading…</p>}
       {live && !events.length && !error && <p className="text-sm text-slate-400">No event is running right now.</p>}
 
