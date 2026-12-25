@@ -510,7 +510,7 @@ revoke all on public.rc_collector from anon, authenticated;
 -- as a backup.)
 -- create extension if not exists pg_cron;
 -- create extension if not exists pg_net;
--- select cron.schedule('rollertoolkit-collect', '0-30/5 0,15 * * *', $$
+-- select cron.schedule('rollertoolkit-collect', '1-31/5 0,15 * * *', $$
 --   select net.http_get(
 --     url := 'https://rollertoolkit.vercel.app/api/rollercoin/league?collect=scheduled',
 --     headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'))

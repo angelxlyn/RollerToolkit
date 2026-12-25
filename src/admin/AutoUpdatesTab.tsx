@@ -88,13 +88,13 @@ export function AutoUpdatesTab() {
   const parts = [
     { key: 'stats' as const, icon: Radio, title: 'Live league stats', at: st?.lastOkAt, schedule: 'While Earnings is in use: when it opens, every 15 minutes while it is in front, on refresh or a username fetch (at most every 15 minutes site-wide)',
       detail: st?.lastOkAt ? `${st.leagues ?? '?'} leagues · rewards, block times and Google Sheets updated` : 'Not collected yet.', good: !!st?.lastOkAt },
-    { key: 'quests' as const, icon: Sparkles, title: 'Daily bonus quest', at: st?.questAt, schedule: 'Every day at 8 AM (UTC+8), retrying every 5 minutes until 8:30 if RollerCoin is late',
+    { key: 'quests' as const, icon: Sparkles, title: 'Daily bonus quest', at: st?.questAt, schedule: 'Every day at 8:01 AM (UTC+8), retrying every 5 minutes until 8:31 if RollerCoin is late',
       detail: questToday ? `Today: ${questTitle(quest!.bonus)} · ${quest!.bonus.rewards.map(rewardText).join(' + ')}` : 'Today\'s quest isn\'t saved yet.', good: !!questToday },
-    { key: 'miners' as const, icon: Zap, title: 'New miners', at: st?.minersAt, schedule: 'Every day at 11 PM (UTC+8), retrying every 5 minutes until 11:30 if RollerCoin is late',
+    { key: 'miners' as const, icon: Zap, title: 'New miners', at: st?.minersAt, schedule: 'Every day at 11:01 PM (UTC+8), retrying every 5 minutes until 11:31 if RollerCoin is late',
       detail: st?.minersAt ? `Up to date · found new miners ${ago(st.minersAt)}` : 'Hasn\'t found new miners yet.', good: true },
-    { key: 'recipes' as const, icon: Merge, title: 'Merge recipes', at: st?.recipesAt, schedule: 'Every day at 11 PM (UTC+8), after new miners, retrying every 5 minutes until 11:30 if RollerCoin is late',
+    { key: 'recipes' as const, icon: Merge, title: 'Merge recipes', at: st?.recipesAt, schedule: 'Every day at 11:01 PM (UTC+8), after new miners, retrying every 5 minutes until 11:31 if RollerCoin is late',
       detail: st?.recipesAt ? `Up to date · found new recipes ${ago(st.recipesAt)}` : 'Hasn\'t found new recipes yet.', good: true },
-    { key: 'events' as const, icon: CalendarDays, title: 'Events', at: st?.eventsAt, schedule: 'Every day at 11 PM (UTC+8), checking every 5 minutes until 11:30; each event type stops once saved, so one that starts late is still caught',
+    { key: 'events' as const, icon: CalendarDays, title: 'Events', at: st?.eventsAt, schedule: 'Every day at 11:01 PM (UTC+8), checking every 5 minutes until 11:31; each event type stops once saved, so one that starts late is still caught',
       detail: st?.eventsAt ? `Last saved an event ${ago(st.eventsAt)}` : 'Hasn\'t saved an event yet.', good: true },
   ]
 

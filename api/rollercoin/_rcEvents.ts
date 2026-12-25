@@ -141,7 +141,13 @@ export async function collectEvents(): Promise<EventsRun> {
 
       if (kind === 'voting_event') {
         const old = saved.find(s => s.id === String(ev.eventId)) ?? byName ?? null
-        if (old && now - new Date(old.updated_at).getTime() < VOTING_EVERY_MS) { run.skipped.push(`${label}: ${old.name} (read recently)`); continue }
+        // RollerCoin changes the voting offers daily at 15:00 UTC (11 PM UTC+8): a copy read before 15:01 may still be the
+        // day before's (a run right at 15:00 can land a moment before the change), so it's read again on the next try.
+        // The schedule's first try is 15:01 (Supabase: '1-31/5 0,15 * * *')
+        const dailyChange = new Date(now); dailyChange.setUTCHours(15, 0, 0, 0)
+        if (dailyChange.getTime() > now) dailyChange.setUTCDate(dailyChange.getUTCDate() - 1)
+        const readAt = old ? new Date(old.updated_at).getTime() : 0
+        if (old && now - readAt < VOTING_EVERY_MS && readAt >= dailyChange.getTime() + 60 * 1000) { run.skipped.push(`${label}: ${old.name} (read recently)`); continue }
         const voting = parseVotingEvent(await responses(['/api/progression-event/progression-event?type=voting_event', '/api/market/voting-offers/list']))
         const id = String(ev.eventId ?? voting.id ?? old?.id ?? '')
         const merged = mergeVoting(old?.data, voting)
