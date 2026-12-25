@@ -14,7 +14,9 @@ import { Pager } from '../../components/Pager'
  * The list is kept in this browser and refreshed when it's older than half an hour.
  */
 
-const API = 'https://rollercoin.com/blog/wp-json/wp/v2'
+// RollerCoin's blog feed through this site's own address (vercel.json passes /rc-blog/… on to it): browsers with
+// Brave Shields or a blocker refused the request to rollercoin.com itself ("Failed to fetch")
+const API = '/rc-blog'
 const LS_BLOG = 'rollertoolkit_blog'
 const FRESH_MS = 30 * 60 * 1000
 const PER_PAGE = 24     // fills whole rows of 2, 3 or 4 cards

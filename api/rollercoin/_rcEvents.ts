@@ -84,10 +84,23 @@ export async function collectEvents(): Promise<EventsRun> {
   let live: Live[]
   try { live = await liveEvents() } catch (e) { return { ...run, ok: false, reason: `Could not read RollerCoin's event schedule: ${e instanceof Error ? e.message : e}` } }
   const ours = live.filter(e => kindOf(e.type))
-  if (!ours.length) return run
-
   const { data: savedRows } = await sb.from('event_data').select('id, type, name, start_date, end_date, data, updated_at')
   const saved = (savedRows ?? []) as any[]
+
+  // RollerCoin's schedule (/api/events/config) leaves progression events out even while one runs: ask the progression
+  // endpoint itself (what the admin's Fetch button reads), unless a running one is already saved with its details
+  const progressionSaved = saved.some(s => kindOf(s.type) === 'progression_event' && s.end_date && new Date(s.end_date).getTime() > Date.now()
+    && s.data?.levels?.length && s.data?.tasks?.length)
+  if (!ours.some(e => kindOf(e.type) === 'progression_event') && !progressionSaved) {
+    try {
+      const r = await rcGetAuthed('/api/progression-event/progression-event?')
+      const p = r.ok ? parseProgression(r.text) : null
+      if (p?.id && p.end && new Date(p.end).getTime() > Date.now()) {
+        ours.push({ type: 'progression_event', eventId: String(p.id), name: p.name || 'Progression event', start: p.start ?? null, end: p.end })
+      }
+    } catch { /* no progression event running (or RollerCoin didn't answer): nothing to add */ }
+  }
+  if (!ours.length) return run
   let banners: any[] | null = null
   const getBanners = async () => {
     if (banners) return banners

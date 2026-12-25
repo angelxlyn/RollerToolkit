@@ -498,7 +498,41 @@ function LatestVideosRow({ onMaximize, width }: { onMaximize: (video: Video, sta
 }
 
 // ── Dashboard ─────────────────────────────────
+
+/**
+ * The tools, most used first (every visitor's opens, counted on the server; only the order comes back, never the
+ * numbers). The last order is kept in the browser so the cards don't jump around while it loads.
+ */
+const LS_TOOL_ORDER = 'rollertoolkit_tool_order'
+function sortTools(order: string[]) {
+  const rank = (app: string) => { const i = order.indexOf(app); return i < 0 ? order.length : i }
+  return [...TOOLS].sort((a, b) => rank(a.app) - rank(b.app))   // a stable sort: tools with no count keep their place
+}
+function useToolOrder() {
+  const [tools, setTools] = useState(() => {
+    try { return sortTools(JSON.parse(localStorage.getItem(LS_TOOL_ORDER) ?? '[]')) } catch { return TOOLS }
+  })
+  useEffect(() => {
+    // the order changes once a day (00:00 UTC): asked again only on a new UTC day
+    const today = new Date().toISOString().slice(0, 10)
+    try { if (localStorage.getItem(LS_TOOL_ORDER + '_day') === today) return } catch { /* ask */ }
+    const controller = new AbortController()
+    fetch('/api/youtube/creator-videos?tools=order', { signal: controller.signal })
+      .then(r => r.json())
+      .then((j: { order?: unknown }) => {
+        if (!Array.isArray(j.order) || !j.order.length) return
+        const order = j.order.map(String)
+        try { localStorage.setItem(LS_TOOL_ORDER, JSON.stringify(order)); localStorage.setItem(LS_TOOL_ORDER + '_day', today) } catch { /* storage off */ }
+        setTools(sortTools(order))
+      })
+      .catch(() => { /* keep the order shown */ })
+    return () => controller.abort()
+  }, [])
+  return tools
+}
+
 export default function Dashboard() {
+  const tools = useToolOrder()
   const windows = useOptionalWindowManager()
   const { videos, loading: videosLoading, error: videosError, refetch: refetchVideos } = useVideos()
   const [activeVideo, setActiveVideo] = useState<Video | null>(null)
@@ -519,7 +553,7 @@ export default function Dashboard() {
   const visibleVideoCount = useCarouselVisibleCount(VIDEO_BREAKPOINTS, width)
 
   // one card at a time; past the last position it goes back to the start (and the other way)
-  const toolEnd = lastStart(TOOLS.length, visibleToolCount)
+  const toolEnd = lastStart(tools.length, visibleToolCount)
   const videoEnd = lastStart(videos?.length ?? 0, visibleVideoCount)
   const nextTool = () => setActiveToolIndex(prev => (prev >= toolEnd ? 0 : prev + 1))
   const prevTool = () => setActiveToolIndex(prev => (prev <= 0 ? toolEnd : prev - 1))
@@ -530,7 +564,7 @@ export default function Dashboard() {
   useEffect(() => { setActiveVideoIndex(i => Math.min(i, videoEnd)) }, [videoEnd])
 
   const getVisibleTools = (count: number) => {
-    return Array.from({ length: count }, (_, i) => TOOLS[(activeToolIndex + i) % TOOLS.length])
+    return Array.from({ length: count }, (_, i) => tools[(activeToolIndex + i) % tools.length])
   }
 
   const getVisibleVideos = (count: number) => {
@@ -591,14 +625,14 @@ export default function Dashboard() {
       <div>
         <div className="mb-4 flex items-center justify-between px-6">
           <h2 className="font-display font-bold text-xl text-white">Tools</h2>
-          <span className={`text-sm text-slate-500 ${visibleToolCount >= TOOLS.length ? 'hidden' : ''}`}>Tool {activeToolIndex + 1} of {TOOLS.length}</span>
+          <span className={`text-sm text-slate-500 ${visibleToolCount >= tools.length ? 'hidden' : ''}`}>Tool {activeToolIndex + 1} of {tools.length}</span>
         </div>
         <div
           onMouseEnter={() => setIsToolsHovered(true)}
           onMouseLeave={() => setIsToolsHovered(false)}
           className="relative flex items-center group/tools"
         >
-          <Strip items={TOOLS} count={visibleToolCount} index={activeToolIndex} keyOf={tool => tool.id} render={tool => (
+          <Strip items={tools} count={visibleToolCount} index={activeToolIndex} keyOf={tool => tool.id} render={tool => (
             <Card
               hover
               className={`h-full cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300`}
@@ -617,7 +651,7 @@ export default function Dashboard() {
         <div className="mt-2 flex items-center justify-center gap-3">
           <button onClick={prevTool} className="shrink-0 p-1 text-slate-400 transition-colors hover:text-white" aria-label="Previous tool"><ChevronLeft className="h-4 w-4" /></button>
           <div className="flex items-center gap-1.5">
-          {TOOLS.slice(0, toolEnd + 1).map((tool, idx) => (
+          {tools.slice(0, toolEnd + 1).map((tool, idx) => (
             <button
               key={tool.id}
               onClick={() => setActiveToolIndex(idx)}

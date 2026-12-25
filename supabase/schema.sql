@@ -5,7 +5,7 @@
 --
 --  Who can do what:
 --    • Everyone (the public site) can READ miners, racks, sets, block rewards/times,
---      achievement catalog, videos, the daily bonus quest, event data, the hamster database
+--      achievement catalog, the daily bonus quest, event data, the hamster database
 --      and the live league stats.
 --    • Only admins (signed in AND listed in allowed_users) can read sheets_config and
 --      change_history.
@@ -392,19 +392,9 @@ alter table public.event_data enable row level security;
 drop policy if exists "event data is public" on public.event_data;
 create policy "event data is public" on public.event_data for select using (true);
 
--- ── YouTube video guides shown on the Welcome page ──────────────────────────────────────
-create table if not exists public.videos (
-  id          uuid primary key default gen_random_uuid(),
-  title       text not null,
-  youtube_id  text not null,
-  order_index integer not null default 0,
-  created_at  timestamptz not null default now(),
-  deleted_at  timestamptz
-);
-create index if not exists videos_order_idx on public.videos (order_index);
-alter table public.videos enable row level security;
-drop policy if exists "videos are public" on public.videos;
-create policy "videos are public" on public.videos for select using (true);
+-- ── (removed) The "RollerCoin 101" videos now come straight from the YouTube playlist (api/youtube/creator-videos
+-- ?playlist=rc-101), so the old videos table isn't used. To delete it:
+drop table if exists public.videos;
 
 -- ── Shared hamster catalog (pasted and maintained by an admin) ──────────────────────────
 create table if not exists public.hamsters (

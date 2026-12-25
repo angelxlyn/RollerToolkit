@@ -25,6 +25,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // the RollerCoin blog's feed through this site's own address, as vercel.json does on the live site
+    proxy: {
+      '/rc-blog': { target: 'https://rollercoin.com', changeOrigin: true, rewrite: p => p.replace(/^\/rc-blog/, '/blog/wp-json/wp/v2') },
+    },
   },
   build: {
     outDir: 'dist',
