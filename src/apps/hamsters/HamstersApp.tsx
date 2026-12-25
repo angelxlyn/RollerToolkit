@@ -486,6 +486,8 @@ const ULT_DOES: Record<string, string> = {
   boost_mode: 'All stats become 150',
   sure_win: 'The expedition always succeeds',
   rest_relay: 'Cuts the rest time of all hamsters',
+  // RollerCoin's blog: activated before an expedition; rewards, XP, survival chance and rest time stay the same
+  fast_track: 'Shortens the next expedition (rewards and XP unchanged)',
 }
 /** Title Case, leaving small words like "of" and "the" lowercase (but not the first word): "Skips the Rest of 3 Hamsters" */
 const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with'])
@@ -509,6 +511,7 @@ function ultEffectText(u: { code: string; effect?: number; targetCount?: number 
     // the blog: doubles the next expedition's rewards (XP too), makes it 1.5x as long, and skips the rest after it
     case 'high_risk_high_reward': return `Rewards ×${e}${u.targetCount ? ` · Expedition Time ×${u.targetCount}` : ''} · Skips Rest`
     case 'loot_percent': return `+${e}%`   // its name already says Extra Loot
+    case 'fast_track': return `Expedition Time ${e < 0 ? '−' : '+'}${Math.abs(e)}%`
     case 'sure_win': case 'boost_mode': case 'loot_conversion': return null
     default: return e > 1 ? `×${e}` : null
   }
@@ -1878,6 +1881,8 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
   if (base === 'lucky_haul') return short ? `${probability ?? 100}% · ×${luckyMultiplier(value)}` : `${probability ?? 100}% Chance · Loot ×${luckyMultiplier(value)}`
   const label = bonusText(code, value)
   if (base === 'local_expert') return short ? 'Difficulty max 5' : 'Difficulty above 5 counts as 5'
+  // Lucky Charge: "15% · Full charge" (a chance of fully charging the ultimate after an expedition)
+  if (base === 'lucky_charge') return value > 1 ? (short ? `${+value.toFixed(2)}% · Full charge` : `${+value.toFixed(2)}% Chance · Full Ultimate Charge`) : (short ? 'Full charge' : 'Chance of a Full Ultimate Charge')
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")

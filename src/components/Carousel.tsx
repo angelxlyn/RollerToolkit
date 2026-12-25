@@ -32,7 +32,9 @@ export function Carousel<T>({ items, minWidth, keyOf, render, gap = 8, label = '
     <div>
       <div ref={box} className="overflow-hidden">
         <div className="flex transition-transform duration-500 ease-in-out" style={{ gap, transform: `translateX(calc(-1 * ${step}))` }}>
-          {items.map(t => <div key={keyOf(t)} className="shrink-0" style={{ width: cardW }}>{render(t)}</div>)}
+          {/* no dark drop shadow on the cards: the row cuts it off at its edges and neighbours' shadows darken the gaps
+              (the cards looked like they sat on a darker panel); hover glows still show */}
+          {items.map(t => <div key={keyOf(t)} className="shrink-0 [&>*]:shadow-none" style={{ width: cardW }}>{render(t)}</div>)}
         </div>
       </div>
       {last > 0 && (

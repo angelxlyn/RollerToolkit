@@ -24,72 +24,54 @@ const TOOLS = [
     app: 'earnings' as AppId,
     label: 'Earnings Calculator',
     description: 'Estimate your earnings per block, day, month and year based on your mining power and league.',
-    border: 'border-fixed-purple-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
   },
   {
     id: 'merge',
     app: 'merge' as AppId,
     label: 'Merges',
     description: 'Plan part and miner merges, and compare crafting with marketplace prices and Forge discount.',
-    border: 'border-blue-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(59,130,246,0.15)]',
   },
   {
     id: 'simulator',
     app: 'simulator' as AppId,
     label: 'Room Simulator',
     description: 'Fetch or paste your room and inventory, then optimize it for your league.',
-    border: 'border-fixed-purple-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(168,85,247,0.15)]',
   },
   {
     id: 'miners',
     app: 'miners' as AppId,
     label: 'Miner Collection',
     description: 'Search every miner, compare power, bonus, and rarities, and open marketplace listings.',
-    border: 'border-green-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(34,197,94,0.15)]',
   },
   {
     id: 'hamsters',
     app: 'hamsters' as AppId,
     label: 'Expedition',
     description: 'Browse hamsters and sets, compare stats, and plan expeditions.',
-    border: 'border-amber-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(245,158,11,0.15)]',
   },
   {
     id: 'events',
     app: 'events' as AppId,
     label: 'Events',
     description: 'Track event progress, levels, tasks, rewards, and history.',
-    border: 'border-sky-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(14,165,233,0.15)]',
   },
   {
     id: 'achievements',
     app: 'achievements' as AppId,
     label: 'Achievements',
     description: 'Browse RollerCoin achievements and track your progress.',
-    border: 'border-amber-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(245,158,11,0.15)]',
   },
   {
     id: 'season_pass',
     app: 'season_pass' as AppId,
     label: 'Season Pass',
     description: 'Every level of the current RollerCoin Season Pass, with free and gold pass rewards and totals.',
-    border: 'border-fixed-fuchsia-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(217,70,239,0.15)]',
   },
   {
     id: 'blog',
     app: 'blog' as AppId,
     label: 'RollerCoin Blog',
     description: 'Search and filter RollerCoin blog posts.',
-    border: 'border-cyan-500/20',
-    glow: 'hover:shadow-[0_0_24px_rgba(6,182,212,0.15)]',
   },
 ]
 
@@ -104,7 +86,9 @@ function Strip<T>({ items, count, index, keyOf, render }: { items: T[]; count: n
     <div className="w-full min-w-0 px-6 py-1">
       <div className="overflow-hidden">
         <div className="-mx-2 flex transition-transform duration-500 ease-in-out" style={{ transform: `translateX(-${index * pct}%)` }}>
-          {items.map(t => <div key={keyOf(t)} className="shrink-0 px-2" style={{ width: `${pct}%` }}>{render(t)}</div>)}
+          {/* no dark drop shadow on the cards: the strip cuts it off at its edges and neighbours' shadows darken the gaps
+              (the cards looked like they sat on a darker panel); hover glows still show */}
+          {items.map(t => <div key={keyOf(t)} className="shrink-0 px-2 [&>*]:shadow-none" style={{ width: `${pct}%` }}>{render(t)}</div>)}
         </div>
       </div>
     </div>
@@ -347,8 +331,10 @@ function VideoCard({
   }
 
   return (
-    <motion.div whileHover={{ y: -2 }} className="group relative">
-      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-tint-1a1328 hover:border-red-500/40 transition-all duration-200 shadow-lg">
+    <motion.div className="group relative">
+      {/* no dark drop shadow and no lift on hover: these cards sit in a carousel, which cut both off at its edges (and the
+          shadows darkened the gaps) */}
+      <div className="relative rounded-xl overflow-hidden border border-slate-700/50 bg-tint-1a1328 hover:border-red-500/40 transition-all duration-200">
         {isPlayingInline ? (
           <div className="relative aspect-video w-full bg-black">
             <iframe
@@ -633,9 +619,14 @@ export default function Dashboard() {
           className="relative flex items-center group/tools"
         >
           <Strip items={tools} count={visibleToolCount} index={activeToolIndex} keyOf={tool => tool.id} render={tool => (
+            // one look for every tool card, the same purple gradient as the intro and footer panels and a purple edge
+            // (a grey one stood out against the purple background); no dark drop shadow (the carousel cut it off at its edges
+            // and neighbouring cards' shadows darkened the gap, so the cards looked like they sat on a darker panel); a purple
+            // glow on hover; no lift (the carousel clips
+            // anything above its box, which cut off the lifted card's top border)
             <Card
-              hover
-              className={`h-full cursor-pointer border ${tool.border} ${tool.glow} transition-all duration-300`}
+              glow
+              className="h-full cursor-pointer border-purple-500/20 shadow-none bg-gradient-to-br from-tint-1a1328 via-tint-201734 to-tint-1a1328 transition-all duration-300"
               onClick={() => windows?.open(tool.app)}
             >
               <div className="flex h-full flex-col gap-3.5 p-5">

@@ -134,6 +134,8 @@ function extrasOf(o: Obj): { extras: Record<string, number>; loot: string[] } {
     if (!k) continue
     const x = n(isObj(v) ? v.value : v)
     if (x != null && x !== 0) extras[k] = x
+    // Lucky Charge (Krampus): its value is just "full charge" (1); what matters is its chance, kept instead (15 = 15%)
+    if (k === 'lucky_charge' && isObj(v) && n(v.probability) != null) extras[k] = n(v.probability)!
     if (k === 'loot_percent' && isObj(v) && Array.isArray(v.allowed_items)) loot = v.allowed_items
   }
   return { extras, loot }
@@ -534,10 +536,10 @@ export const BONUS_LABEL: Record<string, string> = {
   survive_percent: 'Survive Chance', negative_survive_percent: 'Survive Chance', speed_percent: 'Expedition Time', negative_speed_percent: 'Expedition Time',
   loot_percent: 'Extra Loot', negative_loot_percent: 'Extra Loot', xp_percent: 'Extra XP', negative_xp_percent: 'Extra XP',
   cooldown_percent: 'Relax Time', negative_cooldown_percent: 'Relax Time', games_boost_percent: 'Games Boost', negative_games_boost_percent: 'Games Boost',
-  buyback_discount: 'Buyback Discount', negative_buyback_discount: 'Buyback Discount', base_xp_share_percent: 'XP Share', rapid_lvl_up: 'Rapid Level Up',
+  buyback_discount: 'Buyback Discount', negative_buyback_discount: 'Buyback Discount', base_xp_share_percent: 'Influencer', rapid_lvl_up: 'Rapid Level Up',
   overtime_duty_percent: 'Overtime Duty', remote_bonus: 'Remote Bonus', remote_power: 'Remote Power', rlt_chest: 'RLT Chest',
   season_xp_chest: 'Season XP Chest', keep_it_going: 'Keep It Going', rest_speed_up_chest: 'Rest Speed Up Chest', rest_relay: 'Rest Relay', set_influencer: 'Set Influencer',
-  lucky_haul: 'Lucky Haul', charge_relay: 'Charge Relay', rlt_walk: 'RLT Walk', speed_up_walk: 'Speed Up Walk', local_expert: 'Local Expert',
+  lucky_haul: 'Lucky Haul', lucky_charge: 'Lucky Charge', charge_relay: 'Charge Relay', rlt_walk: 'RLT Walk', speed_up_walk: 'Speed Up Walk', local_expert: 'Local Expert',
 }
 /**
  * Abilities that give an amount per hour (RollerCoin's "5 mins/hour", "0.15 RLT/h", "0.5 Speed Up/h"):
@@ -566,11 +568,20 @@ export function bonusText(code: string, value: number, probability?: number): st
   if (base === 'lucky_haul') return `Lucky Haul ${probability ?? 100}% Chance: Loot ×${luckyMultiplier(value)}`
   if (PER_HOUR[base]) return `${BONUS_LABEL[base] ?? base} ${PER_HOUR[base](Math.abs(value))}`
   if (base === 'local_expert') return `Local Expert: ${LOCAL_EXPERT_DOES}`
+  if (base === 'lucky_charge') return `Lucky Charge: ${luckyChargeDoes(value)}`
   const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
   // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
   return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase())} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
 }
+/**
+ * Lucky Charge (Krampus, RollerCoin's blog): after an expedition (won or lost), a chance to fully charge the ultimate,
+ * Overcharged ones up to Tier III. Saved as its chance in % (15); an older paste saved only 1, without the chance.
+ */
+export const luckyChargeDoes = (value: number) => value > 1
+  ? `${+value.toFixed(2)}% chance to fully charge the Ultimate after an expedition`
+  : 'chance to fully charge the Ultimate after an expedition'
 export const ULT_LABEL: Record<string, string> = {
+  fast_track: 'Fast Track',
   sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',
   high_risk_high_reward: 'High Risk High Reward', boost_mode: 'Boost Mode (all stats 150)',
   ultimate_rest_skipper: 'Rest Skipper',

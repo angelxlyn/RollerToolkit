@@ -290,8 +290,7 @@ function HamsterRow({ s, sets, rank, total, onMove, onSave, onDelete }: {
           <div className="space-y-4">
             <AbilitiesEditor ultimates={ultimates} setUltimates={setUltimates} extras={extras} setExtras={setExtras} builder={builder} setBuilder={setBuilder} />
 
-            <div className="flex items-center justify-between gap-3 border-t border-slate-800 pt-3">
-              <p className="text-[10px] text-slate-500">From `ultimate_abilities`, `passive_abilities_groups` and `extra_characteristics`.</p>
+            <div className="flex items-center justify-end gap-3 border-t border-slate-800 pt-3">
               <Button size="sm" onClick={saveAbilities}>Save abilities</Button>
             </div>
           </div>
@@ -362,10 +361,8 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
           <section className="space-y-3">
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wide text-emerald-300">Passive abilities</h4>
-              <p className="mt-0.5 text-[10px] text-slate-500">Passive effects and optional Ability Builder choices for this hamster type.</p>
             </div>
             <div>
-              <p className="mb-2 text-[10px] text-slate-500">Imported from `extra_characteristics`.</p>
               <div className="space-y-1.5">
                 {(Object.keys(extras).length > 0 || extraDraft) && (
                   <div className="grid gap-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:grid-cols-[minmax(150px,2fr)_1fr_auto]">
@@ -584,8 +581,7 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
         </h5>
         {/* every slot of a hamster works the same way, so this is picked once for all of them */}
         <label className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-          Players pick
-          <select value={builderKind} onChange={e => { const kind = e.target.value as 'builds' | 'abilities'; setBuilderKind(kind); builder.forEach((_, si) => setKind(si, kind)) }}
+          <select aria-label="What players pick" value={builderKind} onChange={e => { const kind = e.target.value as 'builds' | 'abilities'; setBuilderKind(kind); builder.forEach((_, si) => setKind(si, kind)) }}
             className={`${field} normal-case tracking-normal font-normal`}>
             <option value="builds">Create Your Own Build</option>
             <option value="abilities">Choose 3 Passive Abilities</option>
