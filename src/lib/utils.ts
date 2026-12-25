@@ -31,8 +31,11 @@ export function formatCrypto(amount: number, symbol: string): string {
     else if (upperSymbol === 'BTC') places = 8
     else if (upperSymbol === 'ETH') places = 6
     const text = trimZeros(amount.toFixed(places))
-    // too small to show at these decimals: say so instead of a plain 0
-    return text === '0' && amount > 0 ? `<${(1 / 10 ** places).toFixed(places)}` : text
+    if (text !== '0' || amount <= 0) return text
+    // too small for those decimals: more of them (3 significant digits), down to the coin's own smallest unit
+    const most = ['RLT', 'RST', 'HMT', 'USDT'].includes(upperSymbol) ? 6 : upperSymbol === 'BTC' ? 10 : 8
+    const small = trimZeros(amount.toFixed(Math.min(most, Math.max(places, 2 - Math.floor(Math.log10(amount))))))
+    return small !== '0' ? small : `<${(1 / 10 ** most).toFixed(most)}`
 }
 
 // Format USD values (cents always shown from $1 up; smaller amounts without zeros at the end)
