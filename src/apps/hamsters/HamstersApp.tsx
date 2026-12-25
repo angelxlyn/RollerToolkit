@@ -491,9 +491,14 @@ const ULT_DOES: Record<string, string> = {
   rest_relay: 'Cuts the rest time of all hamsters',
   // RollerCoin's blog: activated before an expedition; rewards, XP, survival chance and rest time stay the same
   fast_track: 'Shortens the next expedition (rewards and XP unchanged)',
+  // RollerCoin's blog (Lady Minerra): activated for an expedition; which rewards and how much RLT depend on the chests
+  loot_conversion: 'Turns expedition\'s rewards into RLT',
+  // RollerCoin's blog (Davy Coins): after a successful expedition, each reward you choose has a 50% chance to be tripled
+  // or lost; the hamster then skips its rest
+  pirate_luck: 'After a successful expedition, each chosen reward has a 50% chance to triple or vanish; skips the rest after',
 }
 /** Title Case, leaving small words like "of" and "the" lowercase (but not the first word): "Skips the Rest of 3 Hamsters" */
-const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'with'])
+const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'per', 'the', 'to', 'with'])
 const titleCase = (text: string) => text.replace(/[A-Za-z][\w']*/g, (word, at: number) =>
   at > 0 && SMALL_WORDS.has(word.toLowerCase()) ? word.toLowerCase() : word[0].toUpperCase() + word.slice(1))
 /** what an ultimate's effect number means, in RollerCoin's own words where there are some */
@@ -515,8 +520,16 @@ function ultEffectText(u: { code: string; effect?: number; targetCount?: number 
     case 'high_risk_high_reward': return `Rewards ×${e}${u.targetCount ? ` · Expedition Time ×${u.targetCount}` : ''} · Skips Rest`
     case 'loot_percent': return `+${e}%`   // its name already says Extra Loot
     case 'fast_track': return `Expedition Time ${e < 0 ? '−' : '+'}${Math.abs(e)}%`
-    case 'sure_win': case 'boost_mode': case 'loot_conversion': return null
-    default: return e > 1 ? `×${e}` : null
+    // the blog: Tier I converts 2 rewards, II 3, III 5 (the RLT each gives depends on the chest)
+    case 'loot_conversion': return u.targetCount ? `Converts ${u.targetCount} reward${u.targetCount === 1 ? '' : 's'} into RLT` : null
+    // the blog: +1 stat point per successful expedition, and no rest after it
+    case 'smart_study': return `${e ? `+${e} stat point${e === 1 ? '' : 's'} · ` : ''}Skips Rest`
+    case 'sure_win': case 'boost_mode': case 'pirate_luck': return null
+    default:
+      // a chest it gives (common_parts_chest, speed_ups_chest…): "+1", like the passive chests
+      // (a single one needs no number)
+      if (/_chest$/.test(u.code)) return e > 1 ? `+${e}` : null
+      return e > 1 ? `×${e}` : null
   }
 }
 /** the charge an ultimate needs: the charging points icon and the number */
@@ -1397,11 +1410,14 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                   const single = g.tiers.length === 1
                   return (
                     <div key={g.code} className="space-y-1 text-sm">
-                      {/* name — what it does, then (one tier) its effect and charge on the same line */}
-                      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5"><HamIcon name={g.code} size={16} /><b className="text-purple-200">{ultName(g.code)}</b>
-                        {does && <span className="text-slate-300">— {does}</span>}
-                        {single && ultEffect(g.tiers[0]) && <><span className="text-slate-500">·</span><b className="text-slate-100">{ultEffect(g.tiers[0])}</b></>}
-                        {single && <><span className="text-slate-500">·</span><span className="text-slate-300"><Charge energy={g.tiers[0].energy} /></span></>}
+                      {/* name — what it does, then (one tier) its effect and charge: one flowing line of text that wraps
+                          like a sentence (as separate boxes, a long description jumped to its own line and the charge to
+                          another) */}
+                      <p className="leading-relaxed">
+                        <span className="mr-1.5 inline-block align-[1px]"><HamIcon name={g.code} size={16} /></span><b className="text-purple-200">{ultName(g.code)}</b>
+                        {does && <span className="text-slate-300"> — {does}</span>}
+                        {single && ultEffect(g.tiers[0]) && <><span className="text-slate-500"> · </span><b className="text-slate-100">{ultEffect(g.tiers[0])}</b></>}
+                        {single && <><span className="text-slate-500"> · </span><span className="inline-block whitespace-nowrap align-[-2px] text-slate-300"><Charge energy={g.tiers[0].energy} /></span></>}
                       </p>
                       {!single && (
                         <div className="inline-grid grid-cols-[auto_auto_auto] items-center gap-x-4 gap-y-0.5 rounded-lg bg-black/20 px-3 py-1.5">
@@ -1889,8 +1905,12 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
-  // Speed Up Walk: "1 Speed Up / 2h (failed: / 4h alive)"
-  if (base === 'speed_up_walk') { const v = +Math.abs(value).toFixed(2); return short ? `${v}/2h` : `${v} Speed Up / 2h · Failed: ${v} / 4h Alive` }
+  // Speed Up Walk: "1 Speed Up/2h · Failed: 1 Speed Up/4h Alive"
+  if (base === 'speed_up_walk') { const v = +Math.abs(value).toFixed(2); return short ? `${v}/2h` : `${v} Speed Up/2h · Failed: ${v} Speed Up/4h Alive` }
+  // Keep It Going: an on/off ability (its value doesn't matter)
+  if (base === 'keep_it_going') return short ? 'No rest' : 'No Rest After a Win · 3× Rest After a Loss'
+  // a single chest needs no number (two or more: "+2")
+  if (/_chest$/.test(base) && Math.abs(value) === 1) return ''
   if (PER_HOUR[base]) return PER_HOUR[base](Math.abs(value))   // "5 min/h", "0.15 RLT/h"
   return base === 'rest_relay' ? `${+(value / 60).toFixed(1)} min`
     : base === 'remote_bonus' ? (short ? `×${v}%` : `(Stats Sum) × ${v}%`)
