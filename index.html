@@ -8,7 +8,23 @@
   <link rel="apple-touch-icon" href="/icons/logo-256.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
-    content="RollerToolkit — Earnings calculator, parts crafting, room simulator, and miner database for RollerCoin players." />
+    content="Free tools for RollerCoin players: calculate your daily, weekly and monthly earnings for every coin and league with live block rewards, optimize your room, browse every miner, and plan merges." />
+  <link rel="canonical" href="https://rollertoolkit.vercel.app/" />
+  <!-- link previews (Discord, Facebook, X…) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="RollerToolkit" />
+  <meta property="og:title" content="RollerToolkit – RollerCoin Earnings Calculator, Room Simulator &amp; Tools" />
+  <meta property="og:description" content="Free tools for RollerCoin players: calculate your daily, weekly and monthly earnings for every coin and league with live block rewards, optimize your room, browse every miner, and plan merges." />
+  <meta property="og:url" content="https://rollertoolkit.vercel.app/" />
+  <meta property="og:image" content="https://rollertoolkit.vercel.app/icons/logo-256.png" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="RollerToolkit – RollerCoin Earnings Calculator, Room Simulator &amp; Tools" />
+  <meta name="twitter:description" content="Free tools for RollerCoin players: calculate your daily, weekly and monthly earnings for every coin and league with live block rewards, optimize your room, browse every miner, and plan merges." />
+  <meta name="twitter:image" content="https://rollertoolkit.vercel.app/icons/logo-256.png" />
+  <!-- tells search engines this is a free web app -->
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"WebApplication","name":"RollerToolkit","url":"https://rollertoolkit.vercel.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Free tools for RollerCoin players: calculate your daily, weekly and monthly earnings for every coin and league with live block rewards, optimize your room, browse every miner, and plan merges.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
   <meta name="theme-color" content="#a855f7" />
 
   <!-- Fonts hosted on the site (Rajdhani, DM Sans, JetBrains Mono): nothing is sent to Google -->
@@ -21,6 +37,22 @@
 
 <body>
   <div id="root"></div>
+  <noscript>
+    <h1>RollerToolkit – RollerCoin Earnings Calculator, Room Simulator &amp; Tools</h1>
+    <p>Free tools for RollerCoin players. RollerToolkit needs JavaScript turned on.</p>
+    <ul>
+      <li><a href="/earnings">RollerCoin Earnings Calculator</a>: earnings per block, day, week and month for every coin in your league, with live block rewards.</li>
+      <li><a href="/room-simulator">RollerCoin Room Simulator &amp; Optimizer</a>: your total power and the best layout for your target league.</li>
+      <li><a href="/merges">RollerCoin Merge Calculator</a>: part and miner merges, crafting vs. marketplace prices, Forge discount.</li>
+      <li><a href="/miner-collection">RollerCoin Miner Database</a>: every miner's power, bonus and rarities.</li>
+      <li><a href="/expedition">RollerCoin Expedition (Hamsters) Calculator</a>: survival chance for each expedition.</li>
+      <li><a href="/events">RollerCoin Events</a>: races, puzzles, progression and voting events with rewards and tasks.</li>
+      <li><a href="/achievements">RollerCoin Achievements</a></li>
+      <li><a href="/season-pass">RollerCoin Season Pass Rewards</a></li>
+      <li><a href="/blog">RollerCoin Blog &amp; News</a></li>
+      <li><a href="/about">About RollerToolkit</a></li>
+    </ul>
+  </noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

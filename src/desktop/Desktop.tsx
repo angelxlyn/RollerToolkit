@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { setPageMeta } from '../lib/seo'
 import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
 import { DesktopIcons, cellsByName, cellsByUse } from './DesktopIcons'
@@ -152,6 +153,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const front = wm.activeId && wm.windows.some(w => w.id === wm.activeId && !w.minimized) ? wm.activeId : null
   const firstSync = useRef(true)
   useEffect(() => {
+    setPageMeta(front)   // what search engines show for this page
     const path = pathForApp(front)
     if (window.location.pathname === path) { firstSync.current = false; return }
     window.history.replaceState(window.history.state, '', path + window.location.search + window.location.hash)

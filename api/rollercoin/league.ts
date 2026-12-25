@@ -13,7 +13,7 @@ import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
  * Returns the league's live RollerCoin statistics (what the collector saved). RollerCoin's per-day averages are no
  * longer used: at midnight UTC they can be a part-day figure and made correct live rewards look changed.
  *
- * GET ?collect=1          collect every league's live stats with the admin's collector login (at most every 30 min;
+ * GET ?collect=1          collect every league's live stats with the admin's collector login (at most every 15 min;
  *                         the earnings calculator asks for it in the background when its stats are old)
  * GET ?collect=1&force=1  the same right away (admins only)
  * GET ?collector=status   whether the collector login works (never the login itself)
@@ -167,7 +167,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json(live)
   }
 
-  // not recent: collect now (at most every 30 minutes site-wide), then the newest live stats however old
+  // not recent: collect now (at most every 15 minutes site-wide), then the newest live stats however old
   try { await collectLiveStats() } catch { /* the collector is down: use what's saved */ }
   const fresh = (await liveSnapshot(league, leagueId)) ?? (await liveSnapshot(league, leagueId, true))
   if (fresh && fresh.basis === 'live') {

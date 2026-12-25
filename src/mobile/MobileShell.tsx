@@ -11,6 +11,7 @@ import { GoalWidget } from '../desktop/GoalWidget'
 import { sortApps, useAppOrder, readPref, PREF_SHOW_WELCOME } from '../desktop/prefs'
 import { InPhoneShell } from './shellContext'
 import { pathForApp } from '../lib/appRoutes'
+import { setPageMeta } from '../lib/seo'
 import { flow, inReadingOrder, rowsUsed, settle, type Placed, type Size } from './homeGrid'
 
 /**
@@ -94,6 +95,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   // history, so the phone's Back button (or swipe) returns to the home screen instead of leaving the site
   const firstSync = useRef(true)
   useEffect(() => {
+    setPageMeta(front)   // what search engines show for this page
     const path = pathForApp(front)
     const st = window.history.state as { rtApp?: AppId; rtPushed?: boolean } | null
     if (front) {

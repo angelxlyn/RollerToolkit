@@ -21,7 +21,7 @@ interface CollectorStatus { hasLogin: boolean; status: string; lastOkAt: string 
 
 /**
  * The collector login: a RollerCoin login session (its refresh key) the server uses to read every league's live
- * stats by itself, at most every 30 minutes. The key goes to the server only; it's never shown again.
+ * stats by itself, at most every 15 minutes. The key goes to the server only; it's never shown again.
  */
 function CollectorLogin({ onCollected }: { onCollected: () => void }) {
   const [st, setSt] = useState<CollectorStatus | null>(null)
@@ -71,7 +71,7 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
         <div className="min-w-0">
           <p className="text-xs font-semibold text-white">Collector login</p>
           <p className="text-[11px] text-slate-400">
-            Lets the server read every league's live stats by itself (at most every 30 minutes, when someone opens Earnings).
+            Lets the server read every league's live stats by itself (at most every 15 minutes, while someone uses Earnings).
             In an InPrivate / Incognito window, log in to RollerCoin, press F12 → Application → Local storage → rollercoin.com,
             copy the <b>refreshToken</b> value, paste it here, then close that window <b>without logging out</b>.
           </p>

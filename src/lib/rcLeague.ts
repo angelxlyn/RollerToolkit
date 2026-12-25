@@ -47,8 +47,9 @@ export async function fetchRcLeague(league: string, signal?: AbortSignal): Promi
 }
 
 // Live stats older than this: when Earnings opens, the player refreshes or fetches a username, ask the server to
-// collect new ones (no checking while it just sits open; the server itself collects at most every 30 minutes)
-const LIVE_STALE_MS = 30 * 60 * 1000
+// collect new ones (the calculator also refreshes every 15 minutes while it's in front; the server collects at most
+// every 15 minutes for the whole site)
+const LIVE_STALE_MS = 15 * 60 * 1000
 const ASK_EVERY_MS = 10 * 60 * 1000
 const LS_ASKED = 'rollertoolkit_rc_collect_asked'
 let collecting: Promise<boolean> | null = null

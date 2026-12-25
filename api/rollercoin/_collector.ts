@@ -8,7 +8,7 @@
  *  - RollerCoin hands out a NEW refresh key on every renewal and the old one stops working, so the new one is saved
  *    before anything else, and only one renewal runs at a time. The short-lived login it gives is reused until it
  *    nearly expires.
- *  - Live league stats: at most one run every 30 minutes (a lock stops two at once): 22 league requests, two at a time.
+ *  - Live league stats: at most one run every 15 minutes (a lock stops two at once): 22 league requests, two at a time.
  *    Each run saves them like an admin upload: live stats, Block Rewards / Block Times, and those two in Google Sheets.
  */
 import { createServiceSupabase } from './_supabase.js'
@@ -16,7 +16,7 @@ import { RC, mapLimit } from './_rollercoin.js'
 import { LEAGUE_IDS } from './_leagueData.js'
 import { parseBonusQuest } from './_quests.js'
 
-const EVERY_MS = 30 * 60 * 1000      // collect league stats at most this often
+const EVERY_MS = 15 * 60 * 1000      // collect league stats at most this often
 const LOCK_MS = 3 * 60 * 1000        // a run that died keeps the lock this long at most
 const TIMEOUT_MS = 15 * 1000
 
