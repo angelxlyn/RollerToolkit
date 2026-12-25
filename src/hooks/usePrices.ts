@@ -119,6 +119,8 @@ export function usePrices() {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const fetchingRef = useRef(false)
+    const retriesRef = useRef(0)
+    const fetchPricesRef = useRef<(() => Promise<void>) | null>(null)
 
     const fetchPrices = useCallback(async (ignoreCache = false) => {
         if (fetchingRef.current) return
@@ -197,7 +199,10 @@ export function usePrices() {
         setError('APIs unavailable — prices initialized to zero')
         setLoading(false)
         fetchingRef.current = false
+        // nothing loaded (a cut-off request, a moment offline): try again by itself, up to 3 times
+        if (retriesRef.current < 3) { retriesRef.current++; window.setTimeout(() => { void fetchPricesRef.current?.() }, 20000 * retriesRef.current) }
     }, [])
 
+    fetchPricesRef.current = () => fetchPrices(true)
     return { priceData, loading, error, fetchPrices }
 }

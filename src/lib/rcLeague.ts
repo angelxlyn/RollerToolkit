@@ -39,9 +39,9 @@ export async function fetchRcLeague(league: string, signal?: AbortSignal): Promi
   if (!body) {
     throw new Error(text.trimStart().startsWith('<')
       ? 'League stats need the server functions: run the site with "npm run dev" (or "vercel dev"), or use the deployed site.'
-      : `League lookup failed (${res.status}).`)
+      : 'Couldn\'t load league stats right now. Try Refresh in a moment, or paste the stats.')
   }
-  if (!res.ok) throw new Error(body.error || `League lookup failed (${res.status}).`)
+  if (!res.ok) throw new Error(body.error || 'Couldn\'t load league stats right now. Try Refresh in a moment, or paste the stats.')
   try { localStorage.setItem(LS_PREFIX + league, JSON.stringify(body)) } catch { /* storage full */ }
   return body as RcLeagueStats
 }
@@ -110,7 +110,8 @@ export function useRcLeague(league: string) {
       // live stats old: collect new ones (opening: at most once per 10 minutes per browser; refresh / username: now)
       if (isStale(fresh)) collect.current(force)
     } catch (e) {
-      if (!c.signal.aborted) setError(e instanceof Error ? e.message : 'League lookup failed.')
+      // a cut-off request or no connection: a plain note (the raw browser error means nothing to a player)
+      if (!c.signal.aborted) setError(e instanceof Error && /^(Couldn't|No live|Could not|League stats need)/.test(e.message) ? e.message : 'Couldn\'t load league stats right now. Try Refresh in a moment, or paste the stats.')
     } finally {
       if (!c.signal.aborted) setLoading(false)
     }

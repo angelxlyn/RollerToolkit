@@ -977,9 +977,9 @@ export default function EarningsCalculator() {
           : live.data?.basis === 'live' && live.data.capturedAt
             ? `Live stats from RollerCoin, read ${agoText(live.data.capturedAt)}.`
             : live.data
-            ? `RollerCoin's average so far today (${live.data.date}, UTC). Paste stats for a live snapshot.`
+            ? `League stats from ${live.data.date} (UTC).`
             : live.error
-              ? `${live.error} You can paste the stats instead.`
+              ? live.error
               : 'Click Paste Stats or History to configure network details'}
       </p>
     </div>
@@ -1416,7 +1416,7 @@ export default function EarningsCalculator() {
       {priceData?.isStale && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-900/20 border border-amber-700/30 text-amber-400 text-sm">
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>{priceData.source === 'fallback' ? 'Live API services are currently unreachable. Cached or zeroed prices in use.' : 'Using cached conversion prices. Force reload using Settings or Refresh.'}</span>
+          <span>{priceData.source === 'fallback' ? 'Couldn\'t load coin prices right now, so dollar values show as 0. They\'ll update once prices load.' : 'Couldn\'t load the latest coin prices, so the last saved prices are shown.'}</span>
         </div>
       )}
 
