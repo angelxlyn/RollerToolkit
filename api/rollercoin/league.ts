@@ -57,6 +57,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
   res.setHeader('Cache-Control', 'no-store')
   if (req.query.collector === 'status') {
+    // admins only: its last error and counts are for the admin pages
+    try { await getAdminSupabaseClient(req) } catch { return res.status(401).json({ hasLogin: false, status: 'none' }) }
     try { return res.status(200).json(await collectorStatus()) } catch { return res.status(200).json({ hasLogin: false, status: 'none' }) }
   }
   const isCron = !!process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`
@@ -96,9 +98,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // events: once a run this evening has saved a new one, the rest of the window is skipped (a type with no event
         // today just isn't there; the next evening looks again). Race, Puzzle, Progression are read once; Voting
         // again when its copy is over 2 hours old
-        const { data: ce } = await sb.from('rc_collector').select('events_at').eq('id', 1).maybeSingle()
-        const eventsDone = ce?.events_at && Date.now() - new Date(ce.events_at).getTime() < 2 * 3600 * 1000
-        const events = eventsDone ? { skipped: 'already saved this evening\'s events' } : await collectEvents()
+        // every try until 11:30: each type stops once saved (collectEvents skips those: only the public schedule is asked
+        // again), so a type that starts late (a progression after the race) is still caught
+        const events = await collectEvents()
         if ('saved' in events && events.saved.some(x => x.isNew)) await sb.from('rc_collector').update({ events_at: new Date().toISOString() }).eq('id', 1)
         return res.status(200).json({ miners, recipes, events })
       }

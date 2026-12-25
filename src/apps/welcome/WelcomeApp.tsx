@@ -77,6 +77,24 @@ export default function WelcomeApp() {
             <p className="text-xs leading-relaxed text-slate-500">
               RollerToolkit is an independent project and is not officially affiliated with RollerCoin. This website was created to provide helpful tools and guides for the RollerCoin community.
             </p>
+            {/* privacy: what the site keeps and where (no cookies of its own, no ads, nothing sold) */}
+            <details className="group text-xs leading-relaxed text-slate-500">
+              <summary className="cursor-pointer list-none font-semibold text-slate-400 hover:text-slate-200">
+                Privacy <span className="inline-block transition-transform group-open:rotate-90">›</span>
+              </summary>
+              <div className="mt-2 space-y-2">
+                {([
+                  ['Data stored on your device', 'Your settings, imported data and inventory are stored locally in your browser and are not uploaded to our servers. You can remove them at any time by clearing this site\'s data in your browser.'],
+                  ['RollerCoin profiles', 'When you look up a username, RollerToolkit retrieves only the public profile information that RollerCoin displays to all visitors.'],
+                  ['Feedback', 'Feedback submissions, including any contact details you choose to provide, are stored so that we can review and respond to them. Submissions are associated with an anonymous identifier stored in your browser, not with your identity.'],
+                  ['Analytics', 'We use Vercel Web Analytics to measure site traffic. It does not use cookies or collect personal information.'],
+                  ['Third-party services', 'Cryptocurrency prices are provided by Binance and CoinGecko, and game images are loaded from RollerCoin. Fonts are hosted on this site. Embedded videos are provided by YouTube, which may set cookies once a video is played.'],
+                  ['Advertising', 'RollerToolkit does not display advertisements, use tracking cookies, or sell or share your information.'],
+                ] as const).map(([title, body]) => (
+                  <p key={title}><span className="font-semibold text-slate-400">{title}.</span> {body}</p>
+                ))}
+              </div>
+            </details>
           </div>
           {SOCIALS.length > 0 && (
             <div className="w-full max-w-[340px]">

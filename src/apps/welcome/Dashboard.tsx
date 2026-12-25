@@ -181,7 +181,7 @@ function VideoModal({
     const handshakeInterval = setInterval(sendHandshake, 800)
 
     const handleMessage = (event: MessageEvent) => {
-      if (!event.origin.includes('youtube.com')) return
+      if (event.origin !== 'https://www.youtube.com') return
       try {
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
         if (data) {
@@ -301,7 +301,7 @@ function VideoCard({
     const handshakeInterval = setInterval(sendHandshake, 800)
 
     const handleMessage = (event: MessageEvent) => {
-      if (!event.origin.includes('youtube.com')) return
+      if (event.origin !== 'https://www.youtube.com') return
       try {
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
         if (data) {

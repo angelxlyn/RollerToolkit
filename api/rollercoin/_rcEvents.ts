@@ -166,7 +166,7 @@ export async function collectEvents(): Promise<EventsRun> {
       let start = old?.start_date ?? ev.start ?? merged.start
       if (!start) { const d = new Date(); d.setUTCMinutes(0, 0, 0); if (d.getUTCHours() < 15) d.setUTCDate(d.getUTCDate() - 1); d.setUTCHours(15); start = d.toISOString() }
       const { user: _personal, ...shared } = { ...merged, user: null } as any
-      await save(sb, { id, type: old?.type ?? ev.type ?? kind, name, start_date: start, end_date: end, data: { ...shared, name, ...pics } }, label, !old, run)
+      await save(sb, { id, type: old?.type ?? ev.type ?? kind, name, start_date: start, end_date: end, data: { ...shared, name, start: shared.start ?? start, ...pics } }, label, !old, run)
     } catch (e) {
       run.errors.push(`${label}: ${e instanceof Error ? e.message : String(e)}`)
     }

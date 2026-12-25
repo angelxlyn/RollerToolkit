@@ -29,7 +29,10 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
   const [busy, setBusy] = useState<'save' | 'collect' | 'clear' | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const loadStatus = useCallback(async () => {
-    try { setSt(await (await fetch('/api/rollercoin/league?collector=status')).json()) } catch { setSt(null) }
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token
+      setSt(await (await fetch('/api/rollercoin/league?collector=status', { headers: token ? { Authorization: `Bearer ${token}` } : {} })).json())
+    } catch { setSt(null) }
   }, [])
   useEffect(() => { loadStatus() }, [loadStatus])
 
