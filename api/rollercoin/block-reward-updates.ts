@@ -11,7 +11,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('change_history')
       .select('id, created_at, action, changes')
       .eq('table_name', 'block_rewards')
-      .in('action', ['daily_sync', 'daily_sync_partial', 'live_upload'])
+      // live reports only: the old daily sync wrote part-day averages, so its reports showed changes that weren't real
+      .eq('action', 'live_upload')
       .eq('record_id', 'all_leagues')
       .order('created_at', { ascending: false })
       .limit(1)
