@@ -55,4 +55,10 @@ RollerToolkit is an independent, community-made project and is **not affiliated 
 
 Made for Rollers by [**@itsseraphyn**](https://rollercoin.com/p/seraphyn)
 
+[![YouTube](https://img.shields.io/badge/YouTube-@itsseraphynx-FF0000?logo=youtube&logoColor=white)](https://www.youtube.com/@itsseraphynx)
+[![X](https://img.shields.io/badge/X-@itsseraphynx-000000?logo=x&logoColor=white)](https://x.com/itsseraphynx)
+[![Instagram](https://img.shields.io/badge/Instagram-@itsseraphyn-E4405F?logo=instagram&logoColor=white)](https://www.instagram.com/itsseraphyn/)
+[![Discord](https://img.shields.io/badge/Discord-@itsseraphyn-5865F2?logo=discord&logoColor=white)](https://discord.com/users/1163354209639477259)
+[![Telegram](https://img.shields.io/badge/Telegram-@itsseraphyn-26A5E4?logo=telegram&logoColor=white)](https://t.me/itsseraphyn)
+
 </div>
