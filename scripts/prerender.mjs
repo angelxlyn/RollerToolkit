@@ -24,7 +24,8 @@ function setAttr(html, selector, attr, value) {
 let count = 0
 for (const page of Object.values(seo.pages)) {
   const url = `${seo.site}/${page.slug}`
-  const title = esc(`${page.title} – RollerToolkit`), desc = esc(page.description)
+  // app name first: "RollerToolkit – RollerCoin Room Simulator & Optimizer" (titles that already name it stay as they are)
+  const title = esc(page.title.includes('RollerToolkit') ? page.title : `RollerToolkit – ${page.title}`), desc = esc(page.description)
   let html = base
   html = setAttr(html, 'name="description"', 'content', desc)
   html = setAttr(html, 'rel="canonical"', 'href', url)
