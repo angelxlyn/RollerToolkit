@@ -53,22 +53,6 @@ const DONATION_OPTIONS = [
     qr: '/qrs/trx.png',
     icon: RC.currencyIcon('trx'),
   },
-  {
-    id: 'maya',
-    symbol: 'Maya',
-    name: 'Maya',
-    qr: '/qrs/maya.jpg',
-    icon: '/currencies/maya.webp',
-    value: null,
-  },
-  {
-    id: 'gcash',
-    symbol: 'GCash',
-    name: 'GCash',
-    qr: '/qrs/gcash.jpg',
-    icon: '/currencies/gcash.webp',
-    value: null,
-  },
 ]
 
 type DonationOption = typeof DONATION_OPTIONS[number]
