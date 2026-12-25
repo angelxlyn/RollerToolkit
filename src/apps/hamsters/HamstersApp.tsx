@@ -1453,8 +1453,8 @@ function patchToggles(ids: string[], patch: Partial<Toggle>): Record<string, Par
 /** how many hamsters can be compared side by side */
 /** the narrowest a Compare column gets; past that the table scrolls sideways */
 const COMPARE_COL_MIN = 170
-/** the widest a Compare column gets: with only 2 or 3 hamsters they don't stretch across a wide window */
-const COMPARE_COL_MAX = 300
+/** the widest a Compare column gets: 4 hamsters fill the window like the other tabs; 1–3 don't stretch across it */
+const COMPARE_COL_MAX = 440
 const COMPARE_MAX = 4
 
 /**
