@@ -43,38 +43,6 @@ It runs like a small desktop in the browser, with windows, a taskbar and themes,
 - **Server:** Vercel serverless functions in [`api/`](./api), plus scheduled jobs that keep league stats, the daily quest, new miners, merge recipes and events up to date
 - **Prices:** Binance, with CoinGecko as a fallback
 
-## Running it locally
-
-You need [Node.js](https://nodejs.org) 20 or newer and a Supabase project.
-
-```bash
-git clone https://github.com/angelxlyn/RollerToolkit.git
-cd RollerToolkit
-npm install
-cp .env.example .env.local   # then fill in your own values
-npm run dev                  # http://localhost:5173
-```
-
-### Environment variables
-
-| Name | Where it's used | Public? |
-| --- | --- | --- |
-| `VITE_SUPABASE_URL` | Supabase project URL | Yes (frontend) |
-| `VITE_SUPABASE_ANON_KEY` | Supabase anon key | Yes (frontend) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server functions only | **No** |
-| `CRON_SECRET` | Protects the scheduled jobs | **No** |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | Google Sheets sync | **No** |
-
-Never commit `.env.local`. The database tables, rules and policies are in [`supabase/schema.sql`](./supabase/schema.sql).
-
-### Scripts
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run build` | Type-check, build, and write each tool's page for search engines (`scripts/prerender.mjs`) |
-| `npm run preview` | Preview the production build |
-
 ## Project layout
 
 ```
