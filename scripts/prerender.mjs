@@ -1,0 +1,43 @@
+// After `vite build`: a copy of dist/index.html for each tool's address (dist/earnings/index.html…) with that tool's
+// description, canonical address, link preview text and plain-text heading already in the page. Crawlers that don't
+// run JavaScript (Bing, Discord / Facebook / X previews, AI crawlers) then see the right page; visitors get the same
+// app, which sets the same things itself. The tab title stays "RollerToolkit". Pages listed in src/lib/seoPages.json.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const dist = resolve(root, process.argv[2] || 'dist')
+const seo = JSON.parse(readFileSync(join(root, 'src/lib/seoPages.json'), 'utf8'))
+const base = readFileSync(join(dist, 'index.html'), 'utf8')
+const esc = s => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+function setAttr(html, selector, attr, value) {
+  // the tag whose `selector` (e.g. property="og:title") matches: replace its `attr` value
+  const re = new RegExp(`(<(?:meta|link)\\b[^>]*${selector}[^>]*?\\b${attr}=")[^"]*(")`)
+  const re2 = new RegExp(`(<(?:meta|link)\\b[^>]*?\\b${attr}=")[^"]*("[^>]*${selector})`)
+  if (re.test(html)) return html.replace(re, `$1${value}$2`)
+  if (re2.test(html)) return html.replace(re2, `$1${value}$2`)
+  throw new Error(`prerender: no tag with ${selector} in index.html`)
+}
+
+let count = 0
+for (const page of Object.values(seo.pages)) {
+  const url = `${seo.site}/${page.slug}`
+  const title = esc(`${page.title} – RollerToolkit`), desc = esc(page.description)
+  let html = base
+  html = setAttr(html, 'name="description"', 'content', desc)
+  html = setAttr(html, 'rel="canonical"', 'href', url)
+  html = setAttr(html, 'property="og:title"', 'content', title)
+  html = setAttr(html, 'property="og:description"', 'content', desc)
+  html = setAttr(html, 'property="og:url"', 'content', url)
+  html = setAttr(html, 'name="twitter:title"', 'content', title)
+  html = setAttr(html, 'name="twitter:description"', 'content', desc)
+  if (page.noindex) html = html.replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n  <link rel="canonical"')
+  // the plain-text part: this page's name and description first, then the list of every tool as before
+  html = html.replace(/<h1>[\s\S]*?<\/h1>\s*<p>[\s\S]*?<\/p>/, `<h1>${esc(page.title)}</h1>\n    <p>${desc} RollerToolkit needs JavaScript turned on.</p>`)
+  mkdirSync(join(dist, page.slug), { recursive: true })
+  writeFileSync(join(dist, page.slug, 'index.html'), html)
+  count++
+}
+console.log(`prerender: ${count} pages written`)

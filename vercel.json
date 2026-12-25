@@ -1,4 +1,5 @@
 {
+  "buildCommand": "npm run build",
   "crons": [
     {
       "path": "/api/rollercoin/league?collect=scheduled",
@@ -8,6 +9,18 @@
   "rewrites": [
     { "source": "/img/:path*", "destination": "/api/rc-img?src=img&p=:path*" },
     { "source": "/rc/:src/:path*", "destination": "/api/rc-img?src=:src&p=:path*" },
+    { "source": "/earnings", "destination": "/earnings/index.html" },
+    { "source": "/room-simulator", "destination": "/room-simulator/index.html" },
+    { "source": "/merges", "destination": "/merges/index.html" },
+    { "source": "/miner-collection", "destination": "/miner-collection/index.html" },
+    { "source": "/expedition", "destination": "/expedition/index.html" },
+    { "source": "/events", "destination": "/events/index.html" },
+    { "source": "/achievements", "destination": "/achievements/index.html" },
+    { "source": "/season-pass", "destination": "/season-pass/index.html" },
+    { "source": "/blog", "destination": "/blog/index.html" },
+    { "source": "/about", "destination": "/about/index.html" },
+    { "source": "/support", "destination": "/support/index.html" },
+    { "source": "/personalize", "destination": "/personalize/index.html" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [
