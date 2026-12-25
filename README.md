@@ -43,22 +43,6 @@ It runs like a small desktop in the browser, with windows, a taskbar and themes,
 - **Server:** Vercel serverless functions in [`api/`](./api), plus scheduled jobs that keep league stats, the daily quest, new miners, merge recipes and events up to date
 - **Prices:** Binance, with CoinGecko as a fallback
 
-## Project layout
-
-```
-api/            Vercel serverless functions (RollerCoin data, admin actions, Sheets sync)
-public/         Static files: icons, fonts, QR codes, robots.txt, sitemap.xml
-scripts/        Build helpers
-src/apps/       One folder per tool
-src/admin/      Admin dashboard
-src/desktop/    Desktop, windows and taskbar
-src/mobile/     Phone layout
-src/lib/        Shared logic, parsers and data helpers
-supabase/       Database schema
-```
-
-For a feature-by-feature map of the code, see [**FILE_GUIDE.md**](./FILE_GUIDE.md).
-
 ## Feedback
 
 Found a bug or have an idea? Use **Send feedback** in the [About](https://rollertoolkit.vercel.app/about) window, or reach out in `#general` or `#chat-pilipino` on [RollerCoin's Discord](https://discord.gg/rollercoin).
