@@ -504,16 +504,8 @@ export default function EarningsCalculator() {
         } catch { /* the notice still works when storage is unavailable */ }
         if (update.changes.length > 0 || update.sheetPushErrors.length > 0 || update.failedLeagues.length > 0) setBlockNotice(update)
       })
-      .catch(error => {
-        if (!controller.signal.aborted) {
-          setBlockNotice({
-            id: 'lookup-error',
-            syncedAt: '',
-            changes: [],
-            error: error instanceof Error ? error.message : 'Could not load the latest block reward report.',
-          })
-        }
-      })
+      // the report is extra: if it can't load (offline, a cut-off request…), say nothing; the calculator still works
+      .catch(error => { if (!controller.signal.aborted) console.warn('Block reward report:', error instanceof Error ? error.message : error) })
     return () => controller.abort()
   }, [live.collectedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   // new live stats collected (opening, refresh or a username fetch): every league's rewards and block times changed too
