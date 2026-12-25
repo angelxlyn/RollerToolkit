@@ -333,15 +333,10 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
             {ultimates.length ? (
               <div className="space-y-2">
                 {ultimates.map((ability, index) => (
-                  <div key={index} className="grid items-end gap-2 rounded-lg border border-slate-800 p-2 sm:grid-cols-[minmax(120px,2fr)_minmax(120px,2fr)_repeat(3,minmax(70px,1fr))_auto]">
+                  <div key={index} className="grid items-end gap-2 rounded-lg border border-slate-800 p-2 sm:grid-cols-[minmax(140px,2fr)_repeat(3,minmax(70px,1fr))_auto]">
                     <FieldLabel text="Code">
-                      <input value={ability.code} placeholder="e.g. boost_mode"
+                      <input value={ability.code} placeholder="e.g. boost_mode" title="The page names it from the code (boost_mode → Boost Mode)"
                         onChange={e => setUltimates(items => items.map((item, i) => i === index ? { ...item, code: e.target.value } : item))}
-                        className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
-                    </FieldLabel>
-                    <FieldLabel text="Name shown">
-                      <input value={ability.title ?? ''} placeholder="e.g. Loot Conversion"
-                        onChange={e => setUltimates(items => items.map((item, i) => i === index ? { ...item, title: e.target.value } : item))}
                         className="h-8 w-full rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     </FieldLabel>
                     <FieldLabel text="Effect">
@@ -549,7 +544,7 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
           }}
           className={`${field} w-full min-w-0`}>
           <option value="">Choose ability…</option>
-          {BUILDER_ABILITIES.map(code => <option key={code} value={code}>{BONUS_LABEL[code]}</option>)}
+          {BUILDER_ABILITIES.map(code => <option key={code} value={code}>{BONUS_LABEL[code] ?? code}</option>)}
           <option value="__other">Other (type its code)…</option>
         </select>
         {!known && base && (

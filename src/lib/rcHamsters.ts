@@ -531,13 +531,13 @@ export function setStatus(set: PetSet, ownedHamsters: Set<string>) {
 export const LOCAL_EXPERT_DOES = 'Difficulty above 5 counts as 5 (no survive penalty on hard maps)'
 /** Readable names for bonus codes */
 export const BONUS_LABEL: Record<string, string> = {
-  survive_percent: 'Survive chance', negative_survive_percent: 'Survive chance', speed_percent: 'Expedition time', negative_speed_percent: 'Expedition time',
-  loot_percent: 'Extra loot', negative_loot_percent: 'Extra loot', xp_percent: 'Extra XP', negative_xp_percent: 'Extra XP',
-  cooldown_percent: 'Relax time', negative_cooldown_percent: 'Relax time', games_boost_percent: 'Games boost', negative_games_boost_percent: 'Games boost',
-  buyback_discount: 'Buyback discount', negative_buyback_discount: 'Buyback discount', base_xp_share_percent: 'XP share', rapid_lvl_up: 'Rapid level up',
-  overtime_duty_percent: 'Overtime duty', remote_bonus: 'Remote bonus', remote_power: 'Remote power', rlt_chest: 'RLT chest',
-  season_xp_chest: 'Season XP chest', keep_it_going: 'Keep it going', rest_speed_up_chest: 'Rest speed up chest', rest_relay: 'Rest relay', set_influencer: 'Set influencer',
-  lucky_haul: 'Lucky Haul', charge_relay: 'Charge relay', rlt_walk: 'RLT walk', speed_up_walk: 'Speed up walk', local_expert: 'Local expert',
+  survive_percent: 'Survive Chance', negative_survive_percent: 'Survive Chance', speed_percent: 'Expedition Time', negative_speed_percent: 'Expedition Time',
+  loot_percent: 'Extra Loot', negative_loot_percent: 'Extra Loot', xp_percent: 'Extra XP', negative_xp_percent: 'Extra XP',
+  cooldown_percent: 'Relax Time', negative_cooldown_percent: 'Relax Time', games_boost_percent: 'Games Boost', negative_games_boost_percent: 'Games Boost',
+  buyback_discount: 'Buyback Discount', negative_buyback_discount: 'Buyback Discount', base_xp_share_percent: 'XP Share', rapid_lvl_up: 'Rapid Level Up',
+  overtime_duty_percent: 'Overtime Duty', remote_bonus: 'Remote Bonus', remote_power: 'Remote Power', rlt_chest: 'RLT Chest',
+  season_xp_chest: 'Season XP Chest', keep_it_going: 'Keep It Going', rest_speed_up_chest: 'Rest Speed Up Chest', rest_relay: 'Rest Relay', set_influencer: 'Set Influencer',
+  lucky_haul: 'Lucky Haul', charge_relay: 'Charge Relay', rlt_walk: 'RLT Walk', speed_up_walk: 'Speed Up Walk', local_expert: 'Local Expert',
 }
 /**
  * Abilities that give an amount per hour (RollerCoin's "5 mins/hour", "0.15 RLT/h", "0.5 Speed Up/h"):
@@ -568,7 +568,7 @@ export function bonusText(code: string, value: number, probability?: number): st
   if (base === 'local_expert') return `Local Expert: ${LOCAL_EXPERT_DOES}`
   const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
   // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
-  return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ')} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
+  return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase())} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
 }
 export const ULT_LABEL: Record<string, string> = {
   sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',

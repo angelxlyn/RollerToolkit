@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, processLock } from '@supabase/supabase-js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -97,5 +97,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     detectSessionInUrl: isBrowser,
+    // a lock per tab, not the browser-wide one: with several RollerToolkit tabs open, one tab stuck holding the shared
+    // lock (admin's "Checking access…") made every other tab's requests wait forever ("haven't been added yet")
+    lock: processLock,
   },
 })
