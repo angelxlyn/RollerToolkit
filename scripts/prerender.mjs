@@ -25,7 +25,10 @@ let count = 0
 for (const page of Object.values(seo.pages)) {
   const url = `${seo.site}/${page.slug}`
   // app name first: "RollerToolkit – RollerCoin Room Simulator & Optimizer" (titles that already name it stay as they are)
-  const title = esc(page.title.includes('RollerToolkit') ? page.title : `RollerToolkit – ${page.title}`), desc = esc(page.description)
+  // link previews: shorter, without "RollerCoin" ("RollerToolkit – Room Simulator & Optimizer"); the hidden heading keeps
+  // the full name, which is what people search for ("RollerToolkit – RollerCoin Room Simulator & Optimizer")
+  const named = t => esc(t.includes('RollerToolkit') ? t : `RollerToolkit – ${t}`)
+  const title = named(page.title.replace(/^RollerCoin\s+/, '')), heading = named(page.title), desc = esc(page.description)
   let html = base
   html = setAttr(html, 'name="description"', 'content', desc)
   html = setAttr(html, 'rel="canonical"', 'href', url)
@@ -36,7 +39,7 @@ for (const page of Object.values(seo.pages)) {
   html = setAttr(html, 'name="twitter:description"', 'content', desc)
   if (page.noindex) html = html.replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n  <link rel="canonical"')
   // the page's hidden main heading: this tool's name
-  html = html.replace(/(<h1 data-seo-h1[^>]*>)[\s\S]*?(<\/h1>)/, `$1${title}$2`)
+  html = html.replace(/(<h1 data-seo-h1[^>]*>)[\s\S]*?(<\/h1>)/, `$1${heading}$2`)
   // the plain-text part: this page's name and description first, then the list of every tool as before
   html = html.replace(/<h2>[\s\S]*?<\/h2>\s*<p>[\s\S]*?<\/p>/, `<h2>${esc(page.title)}</h2>\n    <p>${desc} RollerToolkit needs JavaScript turned on.</p>`)
   mkdirSync(join(dist, page.slug), { recursive: true })
