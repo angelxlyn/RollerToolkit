@@ -498,7 +498,9 @@ export default function EarningsCalculator() {
         }
       })
     return () => controller.abort()
-  }, [])
+  }, [live.collectedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  // new live stats collected (opening, refresh or a username fetch): every league's rewards and block times changed too
+  useEffect(() => { if (live.collectedAt) refetchSettings() }, [live.collectedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showPaste, setShowPaste] = useState(false)
   const [showHistory, setShowHistory] = useState(false)

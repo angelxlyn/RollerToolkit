@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus } from 'lucide-react'
 import { OwnedList } from '../OwnedList'
 import { PriceInput, stepFor } from '../PriceInput'
@@ -74,11 +74,24 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
     return q ? mergeable.filter(m => m.name.toLowerCase().includes(q)).slice(0, 40) : mergeable.slice(0, picked ? 5 : 40)
   }, [mergeable, query, picked])
 
-  const pick = (m: Miner) => {
-    // start at the lowest rarity it has, aim for the highest it can be merged into
+  // start at the lowest rarity it has, aim for the highest it can be merged into
+  const range = (m: Miner) => {
     const have = STEPS.filter(r => m[r]?.power != null || m.recipes?.[r as keyof typeof m.recipes])
     const f = (have[0] ?? 'common') as Rarity
     const t = ([...STEPS].reverse().find(r => m.recipes?.[r as keyof typeof m.recipes]) ?? 'unreal') as Rarity
+    return { f, t }
+  }
+  // nothing picked yet (a first visit, or the saved miner is gone): show the newest miner's merges straight away.
+  // Not remembered, so until one is picked a later visit opens the newest again.
+  const newest = mergeable[0]
+  useEffect(() => {
+    if (picked || !newest) return
+    const { f, t } = range(newest)
+    setPickedId(newest.id); setFrom(f); setTo(t)
+  }, [picked, newest])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (m: Miner) => {
+    const { f, t } = range(m)
     setPickedId(m.id); setFrom(f); setTo(t); setQuery('')
     ;(document.activeElement as HTMLElement | null)?.blur()   // close the list
     remember({ id: m.id, from: f, to: t })

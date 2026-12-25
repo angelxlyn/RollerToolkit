@@ -212,7 +212,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-white">Live league stats</h3>
           <p className="text-xs text-slate-400">
-            Run the RollerCoin console script with ALL_LEAGUES on, then drag the file it downloads onto this box (it uploads right away), choose it, or paste its contents. The earnings calculator uses these for {LIVE_HOURS} hours, then goes back to the daily average.
+            Run the RollerCoin console script with ALL_LEAGUES on, then drag the file it downloads onto this box (it uploads right away), choose it, or paste its contents. The earnings calculator uses these until the collector saves newer live stats.
           </p>
           <p className="text-xs text-slate-500 mt-1">
             {newest ? `Last upload read ${ago(newest)} · ${fresh} of ${LEAGUE_NAMES.length} leagues live now` : 'Nothing uploaded yet'}

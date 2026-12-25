@@ -1,14 +1,5 @@
 {
-  "functions": {
-    "api/rollercoin/league-sync.ts": {
-      "maxDuration": 300
-    }
-  },
   "crons": [
-    {
-      "path": "/api/rollercoin/league-sync",
-      "schedule": "0 0 * * *"
-    },
     {
       "path": "/api/rollercoin/league?collect=scheduled",
       "schedule": "10 1 * * *"

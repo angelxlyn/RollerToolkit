@@ -78,6 +78,8 @@ export function useRcLeague(league: string) {
   const ctrl = useRef<AbortController | null>(null)
   // the server is collecting new live stats (shown as loading until they're in)
   const [collectingNow, setCollectingNow] = useState(false)
+  // when the server last collected new stats for this page (every league's rewards changed too: the page reloads them)
+  const [collectedAt, setCollectedAt] = useState(0)
   /** ask the server to collect; when it did, load the new stats */
   const collect = useRef<(now?: boolean) => void>(() => {})
 
@@ -123,9 +125,10 @@ export function useRcLeague(league: string) {
     if (!collecting) return   // not asked (asked a moment ago): nothing to wait for
     setCollectingNow(true)
     p.then(async ok => {
+      if (ok) setCollectedAt(Date.now())
       if (ok && league) { try { setData(await fetchRcLeague(league)) } catch { /* keep what's shown */ } }
     }).finally(() => setCollectingNow(false))
   }
 
-  return { data, loading: loading || collectingNow, collecting: collectingNow, error, refresh: () => load(true) }
+  return { data, loading: loading || collectingNow, collecting: collectingNow, collectedAt, error, refresh: () => load(true) }
 }
