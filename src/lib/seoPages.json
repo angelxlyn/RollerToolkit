@@ -9,7 +9,7 @@
     "simulator": { "slug": "room-simulator", "title": "RollerCoin Room Simulator & Optimizer", "description": "Paste your inventory to see your total power, try layouts across your rooms and racks, and find the setup that keeps you in your target league." },
     "merge": { "slug": "merges", "title": "RollerCoin Merge Calculator", "description": "Plan part and miner merges from Common to Unreal: compare crafting with marketplace prices and see what every merge needs and costs, with your Forge discount." },
     "miners": { "slug": "miner-collection", "title": "RollerCoin Miner Database", "description": "Browse every RollerCoin miner with its power, bonus and rarities, including the newest releases." },
-    "hamsters": { "slug": "expedition", "title": "RollerCoin Hamsters Expedition", "description": "Check your hamsters' survival chance for each expedition and compare stats, rewards and difficulty." },
+    "hamsters": { "slug": "hamsters", "title": "RollerCoin Hamsters & Expeditions", "description": "Every RollerCoin hamster with its stats, sets and abilities, plus each hamster's survival chance on every expedition." },
     "events": { "slug": "events", "title": "RollerCoin Events", "description": "Current and past RollerCoin events (races, puzzles, progression and voting) with their rewards, tasks and timelines." },
     "achievements": { "slug": "achievements", "title": "RollerCoin Achievements", "description": "Every RollerCoin achievement and what it takes to complete it." },
     "season_pass": { "slug": "season-pass", "title": "RollerCoin Season Pass Rewards", "description": "Every level of the current RollerCoin Season Pass, with free and gold pass rewards and totals." },

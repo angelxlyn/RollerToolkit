@@ -28,7 +28,7 @@ Earnings calculator with live block rewards, room simulator, merge planner, mine
 | 🖥️ [**Room Simulator**](https://rollertoolkit.vercel.app/room-simulator) | Paste or fetch your room and inventory, see your total power, and let the optimizer find the layout that keeps you in your target league. Then fine-tune it by hand. |
 | 🔀 [**Merges**](https://rollertoolkit.vercel.app/merges) | Plan part and miner merges from Common to Unreal, and compare crafting with marketplace prices and your Forge discount. |
 | ⛏️ [**Miner Collection**](https://rollertoolkit.vercel.app/miner-collection) | Every miner with its power, bonus and rarities, including the newest releases, with links to marketplace listings. |
-| 🐹 [**Expedition**](https://rollertoolkit.vercel.app/expedition) | Hamsters and sets, their stats, and each hamster's survival chance on every expedition. |
+| 🐹 [**Hamsters & Expeditions**](https://rollertoolkit.vercel.app/hamsters) | Hamsters and sets, their stats, and each hamster's survival chance on every expedition. |
 | 📅 [**Events**](https://rollertoolkit.vercel.app/events) | Current and past races, puzzles, progression and voting events, with rewards, tasks and timelines. |
 | 🏆 [**Achievements**](https://rollertoolkit.vercel.app/achievements) | Every achievement and what it takes to complete it. |
 | 🎟️ [**Season Pass**](https://rollertoolkit.vercel.app/season-pass) | Every level of the current season, with free and gold pass rewards and totals. |

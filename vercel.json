@@ -6,6 +6,9 @@
       "schedule": "10 1 * * *"
     }
   ],
+  "redirects": [
+    { "source": "/expedition", "destination": "/hamsters", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/img/:path*", "destination": "/api/rc-img?src=img&p=:path*" },
     { "source": "/rc/:src/:path*", "destination": "/api/rc-img?src=:src&p=:path*" },
@@ -13,7 +16,7 @@
     { "source": "/room-simulator", "destination": "/room-simulator/index.html" },
     { "source": "/merges", "destination": "/merges/index.html" },
     { "source": "/miner-collection", "destination": "/miner-collection/index.html" },
-    { "source": "/expedition", "destination": "/expedition/index.html" },
+    { "source": "/hamsters", "destination": "/hamsters/index.html" },
     { "source": "/events", "destination": "/events/index.html" },
     { "source": "/achievements", "destination": "/achievements/index.html" },
     { "source": "/season-pass", "destination": "/season-pass/index.html" },
