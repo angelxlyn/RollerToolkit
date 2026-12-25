@@ -260,7 +260,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-72 max-w-full">
+            <div className="relative min-w-[150px] flex-1 sm:w-72 sm:flex-none">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search hamsters" aria-label="Search hamsters"
                 className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
@@ -607,7 +607,7 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
     <div className="space-y-4">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-72 max-w-full">
+          <div className="relative min-w-[150px] flex-1 sm:w-72 sm:flex-none">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search hamsters" aria-label="Search hamsters"
               className="w-full bg-tint-0f0b17 border border-slate-700 rounded-xl text-sm text-white pl-10 pr-9 py-2.5 focus:outline-none focus:border-purple-500 placeholder:text-slate-500" />
