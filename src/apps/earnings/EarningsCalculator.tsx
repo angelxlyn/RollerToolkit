@@ -355,7 +355,7 @@ function HistoryPanel({ history, onApply, onClose }: {
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         exit={{ opacity: 0, scale: 0.95 }}
-        className="relative w-full max-w-2xl bg-tint-1a1328 border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80vh] flex flex-col"
+        className="relative w-full max-w-2xl bg-tint-1a1328 border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80dvh] flex flex-col"
       >
         <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
@@ -1215,7 +1215,7 @@ export default function EarningsCalculator() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-3xl bg-[#141721] border border-slate-700/50 rounded-2xl shadow-2xl max-h-[85vh] flex flex-col"
+              className="relative w-full max-w-3xl bg-[#141721] border border-slate-700/50 rounded-2xl shadow-2xl max-h-[85dvh] flex flex-col"
             >
               <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
@@ -1706,7 +1706,7 @@ export default function EarningsCalculator() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="block-update-title"
-              className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-171225 shadow-2xl"
+              className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-171225 shadow-2xl"
             >
               <div className="flex items-center justify-between gap-4 border-b border-slate-700/70 px-5 py-4">
                 <div className="flex items-center gap-3">

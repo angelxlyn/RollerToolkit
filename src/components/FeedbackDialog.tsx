@@ -78,7 +78,7 @@ export function FeedbackDialog({ open, onClose, tool, mine }: {
   return createPortal(
     <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose} role="presentation">
       <div role="dialog" aria-modal="true" aria-labelledby="feedback-title" onClick={e => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-171225 shadow-2xl">
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-700 bg-tint-171225 shadow-2xl">
         <div className="flex items-center justify-between gap-3 border-b border-slate-700/70 px-5 py-4">
           <h2 id="feedback-title" className="font-display text-lg font-bold text-white">Feedback</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"><X className="h-5 w-5" /></button>
