@@ -2045,7 +2045,7 @@ function AbilityLevelTable({ slot, level, colRem = 5, picked, onPick }: { slot: 
             <tr key={index} onClick={onPick ? () => onPick(index) : undefined} aria-selected={onPick ? picked === index : undefined}
               className={`border-t border-slate-700/50 ${onPick ? 'cursor-pointer hover:bg-white/[0.04]' : ''}`}>
               <td className="py-1 pr-2">
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-200">
+                <span className="flex items-center gap-1.5 whitespace-nowrap text-slate-200">
                   {onPick && <PickMark on={picked === index} />}
                   <BonusIcon code={abilityIcon(e.code)} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
                 </span>
@@ -2102,7 +2102,7 @@ function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level:
             <tr key={i} onClick={onPick ? () => onPick(i) : undefined} aria-selected={onPick ? picked === i : undefined}
               className={`border-t border-slate-700/50 align-top ${onPick ? 'cursor-pointer hover:bg-white/[0.04]' : ''}`}>
               <td className="py-1.5 pr-2 text-slate-300">
-                <span className="inline-flex items-center gap-1.5">{onPick && <PickMark on={picked === i} />}{option.title || `Build ${i + 1}`}</span>
+                <span className="flex items-center gap-1.5">{onPick && <PickMark on={picked === i} />}{option.title || `Build ${i + 1}`}</span>
               </td>
               <td className="py-1.5 pr-2">{cell(option, 'buff')}</td>
               <td className="py-1.5">{cell(option, 'debuff')}</td>
