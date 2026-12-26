@@ -23,14 +23,15 @@ function setAttr(html, selector, attr, value) {
 
 // the page title (search results and the tab), the same rule as pageTitle() in src/lib/seo.ts:
 // "RollerCoin Earnings Calculator" → "Earnings Calculator – RollerToolkit"; "About RollerToolkit" stays as it is
-const pageTitle = t => t.includes('RollerToolkit') ? t : `${t.replace(/^RollerCoin\s+/, '')} – RollerToolkit`
+// (keepRollerCoin: the Blog keeps it, "RollerCoin Blog – RollerToolkit")
+const pageTitle = p => p.title.includes('RollerToolkit') ? p.title : `${p.keepRollerCoin ? p.title : p.title.replace(/^RollerCoin\s+/, '')} – RollerToolkit`
 
 let count = 0
 for (const page of Object.values(seo.pages)) {
   const url = `${seo.site}/${page.slug}`
   // the title for the tab, search results and link previews ("Earnings Calculator – RollerToolkit"); the hidden heading
   // keeps "RollerCoin" in it, what people search for ("RollerCoin Earnings Calculator – RollerToolkit")
-  const title = esc(pageTitle(page.title)), desc = esc(page.description)
+  const title = esc(pageTitle(page)), desc = esc(page.description)
   const heading = esc(page.title.includes('RollerToolkit') ? page.title : `${page.title} – RollerToolkit`)
   let html = base
   if (!/<title>[\s\S]*?<\/title>/.test(html)) throw new Error('prerender: no <title> in index.html')

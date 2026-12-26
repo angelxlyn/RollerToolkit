@@ -1,6 +1,7 @@
-import { Heart, Link2 } from 'lucide-react'
+import { Heart, Link2, Users } from 'lucide-react'
 import { useState } from 'react'
 import { DonationList } from './DonationList'
+import { SocialButtons } from '../../components/Socials'
 
 // the apps and games I use, with my referral links
 const REFERRAL_GAMES = [
@@ -37,18 +38,26 @@ const REFERRAL_GAMES = [
 ]
 
 export default function SupportApp() {
-  const [tab, setTab] = useState<'donation' | 'referrals'>('referrals')
+  const [tab, setTab] = useState<'socials' | 'referrals' | 'donation'>('socials')
 
   return (
     <div className="max-w-lg mx-auto space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/20 flex items-center justify-center">
-          <Heart className="w-5 h-5 text-fuchsia-400" />
-        </div>
-        <h2 className="font-display font-bold text-xl text-white">Support the project</h2>
-      </div>
+      {/* no picture: the title bar already shows the app's icon */}
+      <h2 className="font-display font-bold text-xl text-white">Be Part of the Journey</h2>
 
-      <div role="tablist" aria-label="Support options" className="grid grid-cols-2 rounded-xl border border-slate-700/60 bg-tint-100c19 p-1">
+      <div role="tablist" aria-label="Support options" className="grid grid-cols-3 rounded-xl border border-slate-700/60 bg-tint-100c19 p-1">
+        <button
+          id="support-socials-tab"
+          type="button"
+          role="tab"
+          aria-selected={tab === 'socials'}
+          aria-controls="support-socials-panel"
+          onClick={() => setTab('socials')}
+          className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition ${tab === 'socials' ? 'bg-fuchsia-500/15 text-fuchsia-200' : 'text-slate-400 hover:text-white'}`}
+        >
+          <Users className="h-4 w-4" />
+          Socials
+        </button>
         <button
           id="support-referrals-tab"
           type="button"
@@ -75,7 +84,15 @@ export default function SupportApp() {
         </button>
       </div>
 
-      {tab === 'donation' ? ( // referrals come first (the default); donation is the second tab
+      {/* socials first (the default), then referrals, then donation */}
+      {tab === 'socials' ? (
+        <section id="support-socials-panel" role="tabpanel" aria-labelledby="support-socials-tab" className="space-y-4">
+          <p className="text-sm leading-relaxed text-slate-300">
+            Following me is a free way to help: you get updates on RollerToolkit and RollerCoin, and it helps the project reach more players.
+          </p>
+          <SocialButtons big />
+        </section>
+      ) : tab === 'donation' ? (
         <section id="support-donation-panel" role="tabpanel" aria-labelledby="support-donation-tab" className="space-y-4">
           <p className="text-sm leading-relaxed text-slate-300">
             If RollerToolkit has been helpful to you and you&apos;d like to show your support, you can make a donation below. Every amount is greatly appreciated.
