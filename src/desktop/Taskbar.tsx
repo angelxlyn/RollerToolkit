@@ -65,19 +65,19 @@ function saveRecent(list: Result[]) {
   try { localStorage.setItem(LS_SEARCH_RECENT, JSON.stringify(list.map(r => (r.kind === 'app' || r.kind === 'widget' ? { kind: r.kind, id: r.id } : r)))) } catch { /* storage unavailable */ }
 }
 
-const KIND_TAG: Partial<Record<Result['kind'], string>> = { widget: 'Widget', miner: 'Miner', merge: 'Merges', hamster: 'Hamster', post: 'Blog' }
+const KIND_TAG: Partial<Record<Result['kind'], string>> = { widget: 'Widget', miner: 'Miners', merge: 'Merges', hamster: 'Hamster', post: 'Blog' }
 
 /** one search result row: its picture, name and (for anything but an app) what it is */
-function ResultRow({ r, first, onPick }: { r: Result; first?: boolean; onPick: (r: Result) => void }) {
+function ResultRow({ r, first, onPick, recent }: { r: Result; first?: boolean; onPick: (r: Result) => void; recent?: boolean }) {
   // a miner that can be merged: the row opens Miner Collection, its Merges button opens its merges (and Recent then
-  // keeps it as Merges)
+  // keeps it as Merges). In Recent each is just its own row: Miners or Merges, no button
   const [bad, setBad] = useState(false)
   const pic = r.kind === 'app' ? <AppIcon id={r.id} size={26} />
     : r.kind === 'widget' ? <WidgetIcon icon={r.icon} size={26} />
     : r.kind === 'post' ? <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-md bg-cyan-500/15"><ExternalLink className="h-3.5 w-3.5 text-cyan-300" /></span>
     : r.icon && !bad ? <img src={r.kind === 'hamster' ? rcImg(r.icon) : r.icon} alt="" onError={() => setBad(true)} className="h-[26px] w-[26px] shrink-0 object-contain" style={{ imageRendering: 'pixelated' }} />
     : <span className="h-[26px] w-[26px] shrink-0 rounded-md bg-white/10" />
-  const withMerges = r.kind === 'miner' && r.merges
+  const withMerges = r.kind === 'miner' && r.merges && !recent
   return (
     <div role="option" aria-selected={!!first} className={cn('flex items-center gap-1 rounded-lg hover:bg-white/10', first && 'bg-white/5')}>
       <button type="button" onClick={() => onPick(r)}
@@ -322,7 +322,7 @@ export const Taskbar = memo(function Taskbar() {
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent</p>
               <button type="button" onClick={() => { setRecent([]); saveRecent([]) }} className="text-[11px] text-slate-400 hover:text-white">Clear</button>
             </div>
-            {recent.map(r => <ResultRow key={`${r.kind}-${r.id}`} r={r} onPick={pick} />)}
+            {recent.map(r => <ResultRow key={`${r.kind}-${r.id}`} r={r} onPick={pick} recent />)}
           </div>
         )}
         {searchFocused && query.trim() && (
