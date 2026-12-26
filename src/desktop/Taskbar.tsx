@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search, ExternalLink } from 'lucide-react'
+import { Search, ExternalLink, Trash2 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APPS, APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
@@ -314,13 +314,15 @@ export const Taskbar = memo(function Taskbar() {
         </button>
 
         {/* Search (results open right above the box) */}
-        <div className="relative hidden md:block">
+        {/* shown at every width (a narrow window keeps the desktop now): a shorter box when it's narrow */}
+        <div className="relative">
         {searchFocused && !query.trim() && recent.length > 0 && (
           <div role="listbox" aria-label="Recent searches"
             className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1.5 shadow-2xl">
             <div className="flex items-center justify-between px-2 pb-1 pt-0.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent</p>
-              <button type="button" onClick={() => { setRecent([]); saveRecent([]) }} className="text-[11px] text-slate-400 hover:text-white">Clear</button>
+              <button type="button" onClick={() => { setRecent([]); saveRecent([]) }} title="Clear recent" aria-label="Clear recent"
+                className="rounded p-0.5 text-slate-400 hover:text-white"><Trash2 className="h-3.5 w-3.5" /></button>
             </div>
             {recent.map(r => <ResultRow key={`${r.kind}-${r.id}`} r={r} onPick={pick} recent />)}
           </div>
@@ -338,7 +340,7 @@ export const Taskbar = memo(function Taskbar() {
             {!searching && results.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">Nothing matches "{query}".</p>}
           </div>
         )}
-        <label className="flex h-9 w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
+        <label className="flex h-10 w-32 md:w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
           <Search className="h-4 w-4 text-purple-200/70 shrink-0" />
           <input
             value={query}

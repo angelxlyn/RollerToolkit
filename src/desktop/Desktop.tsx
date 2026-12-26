@@ -53,7 +53,9 @@ export default function Desktop({ initialApp }: { initialApp?: AppId }) {
             <p className="min-w-0 flex-1">
               {offer === 'desktop'
                 ? 'A mouse or trackpad is connected. Switch to the desktop layout?'
-                : 'This looks like a touch screen now. Switch to the touch layout?'}
+                : offer === 'narrow'
+                  ? 'The window is narrow now. Switch to the phone layout?'
+                  : 'This looks like a touch screen now. Switch to the touch layout?'}
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={keep} className="rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-white/10">Keep</button>
@@ -96,6 +98,7 @@ function useMedia(q: string) {
   useEffect(() => {
     const m = window.matchMedia(q)
     const change = () => setOn(m.matches)
+    change()   // in step with the query now (a changed query, or a change while the page was loading)
     m.addEventListener('change', change)
     return () => m.removeEventListener('change', change)
   }, [q])
@@ -107,27 +110,33 @@ function useMedia(q: string) {
 const TOUCH_Q = '(hover: none) and (pointer: coarse)'
 
 /**
- * Which layout: the phone/tablet one on a narrow screen or a touch device, else the desktop. A narrow window
- * switches straight away; when the input changes (a mouse connected to a tablet, or taken off) the site asks first,
- * so the layout doesn't change under someone by surprise.
+ * Which layout: the phone/tablet one on a touch device, else the desktop. The site asks before changing it, so the
+ * layout doesn't change under someone by surprise: when the input changes (a mouse connected to a tablet, or taken
+ * off), and when a computer's window gets narrow (the desktop still works there, its windows filling the screen).
+ * A phone or tablet that's narrow just uses the phone layout.
  */
 function useLayoutChoice() {
   const narrow = useMedia('(max-width: 767px)')
   const touch = useMedia(TOUCH_Q)
   const [touchUsed, setTouchUsed] = useState(touch)          // the input the layout follows now
   const [declined, setDeclined] = useState<boolean | null>(null)  // "Keep" for this input
-  const offerNow = touch !== touchUsed && declined !== touch && !narrow
+  // the answer for a computer's narrow window, until it's wide again (then asked again next time)
+  const [narrowPhone, setNarrowPhone] = useState<boolean | null>(null)
+  useEffect(() => { if (!narrow) setNarrowPhone(null) }, [narrow])
+  const inputOffer = touch !== touchUsed && declined !== touch && !narrow
+  const narrowOffer = narrow && !touch && !touchUsed && narrowPhone === null
   return {
-    phone: narrow || touchUsed,
-    offer: (offerNow ? (touch ? 'phone' : 'desktop') : null) as 'phone' | 'desktop' | null,
-    accept: () => { setTouchUsed(touch); setDeclined(null) },
-    keep: () => setDeclined(touch),
+    phone: touchUsed || (narrow && (touch || narrowPhone === true)),
+    offer: (narrowOffer ? 'narrow' : inputOffer ? (touch ? 'phone' : 'desktop') : null) as 'phone' | 'desktop' | 'narrow' | null,
+    accept: () => { if (narrowOffer) setNarrowPhone(true); else { setTouchUsed(touch); setDeclined(null) } },
+    keep: () => { if (narrowOffer) setNarrowPhone(false); else setDeclined(touch) },
   }
 }
 
-/** a narrow window (the windows fill the screen) */
+/** a window too narrow for a window beside anything (the smallest a window can be is 420px): the windows fill the
+ *  screen, without the maximize / restore button. A narrow window wider than that keeps normal windows. */
 function useCompact() {
-  return useMedia('(max-width: 767px)')
+  return useMedia('(max-width: 479px)')
 }
 
 /** while testing: show the desktop's grid while an icon or widget is dragged (turn off before release) */
