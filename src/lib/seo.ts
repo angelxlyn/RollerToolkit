@@ -3,7 +3,9 @@ import { pathForApp, appForSlug } from './appRoutes'
 import SEO from './seoPages.json'
 
 /**
- * What search engines show for each page: its description (the title stays "RollerToolkit" everywhere), its one
+ * What search engines show for each page: its title ("Earnings Calculator – RollerToolkit", also the tab,
+ * link previews and the hidden heading),
+ * its description, its one
  * address (canonical), and pages with nothing to search for kept out of results. Google reads the page after its
  * script runs, so setting these when a tool comes to the front is enough.
  */
@@ -12,6 +14,13 @@ const SITE = SEO.site
 export const HOME_DESCRIPTION = SEO.home.description
 type PageInfo = { slug: string; title: string; description: string; noindex?: boolean }
 const PAGES = SEO.pages as Partial<Record<AppId, PageInfo>>
+
+/** a page's title: "RollerCoin Earnings Calculator" → "Earnings Calculator – RollerToolkit"; titles that already
+ *  name the site ("About RollerToolkit") stay as they are. The same rule is in scripts/prerender.mjs */
+export function pageTitle(title: string | undefined): string {
+  if (!title) return SEO.home.title
+  return title.includes('RollerToolkit') ? title : `${title.replace(/^RollerCoin\s+/, '')} – RollerToolkit`
+}
 
 function tag(selector: string, make: () => HTMLElement) {
   return (document.head.querySelector(selector) as HTMLElement | null) ?? document.head.appendChild(make())
@@ -34,6 +43,7 @@ export function setPageMeta(front: AppId | null) {
   const id = visitorActed ? front : loadedApp
   try {
     const desc = (id && PAGES[id]?.description) || HOME_DESCRIPTION
+    document.title = pageTitle(id ? PAGES[id]?.title : undefined)
     tag('meta[name="description"]', () => Object.assign(document.createElement('meta'), { name: 'description' })).setAttribute('content', desc)
     tag('link[rel="canonical"]', () => Object.assign(document.createElement('link'), { rel: 'canonical' })).setAttribute('href', SITE + pathForApp(id))
     const robots = tag('meta[name="robots"]', () => Object.assign(document.createElement('meta'), { name: 'robots' }))

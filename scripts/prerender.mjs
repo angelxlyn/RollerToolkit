@@ -1,7 +1,7 @@
 // After `vite build`: a copy of dist/index.html for each tool's address (dist/earnings/index.html…) with that tool's
 // description, canonical address, link preview text and plain-text heading already in the page. Crawlers that don't
 // run JavaScript (Bing, Discord / Facebook / X previews, AI crawlers) then see the right page; visitors get the same
-// app, which sets the same things itself. The tab title stays "RollerToolkit". Pages listed in src/lib/seoPages.json.
+// app, which sets the same things itself, the page title too. Pages listed in src/lib/seoPages.json.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, resolve } from 'node:path'
@@ -21,15 +21,20 @@ function setAttr(html, selector, attr, value) {
   throw new Error(`prerender: no tag with ${selector} in index.html`)
 }
 
+// the page title (search results and the tab), the same rule as pageTitle() in src/lib/seo.ts:
+// "RollerCoin Earnings Calculator" → "Earnings Calculator – RollerToolkit"; "About RollerToolkit" stays as it is
+const pageTitle = t => t.includes('RollerToolkit') ? t : `${t.replace(/^RollerCoin\s+/, '')} – RollerToolkit`
+
 let count = 0
 for (const page of Object.values(seo.pages)) {
   const url = `${seo.site}/${page.slug}`
-  // app name first: "RollerToolkit – RollerCoin Room Simulator & Optimizer" (titles that already name it stay as they are)
-  // link previews: shorter, without "RollerCoin" ("RollerToolkit – Room Simulator & Optimizer"); the hidden heading keeps
-  // the full name, which is what people search for ("RollerToolkit – RollerCoin Room Simulator & Optimizer")
-  const named = t => esc(t.includes('RollerToolkit') ? t : `RollerToolkit – ${t}`)
-  const title = named(page.title.replace(/^RollerCoin\s+/, '')), heading = named(page.title), desc = esc(page.description)
+  // the title for the tab, search results and link previews ("Earnings Calculator – RollerToolkit"); the hidden heading
+  // keeps "RollerCoin" in it, what people search for ("RollerCoin Earnings Calculator – RollerToolkit")
+  const title = esc(pageTitle(page.title)), desc = esc(page.description)
+  const heading = esc(page.title.includes('RollerToolkit') ? page.title : `${page.title} – RollerToolkit`)
   let html = base
+  if (!/<title>[\s\S]*?<\/title>/.test(html)) throw new Error('prerender: no <title> in index.html')
+  html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${title}</title>`)
   html = setAttr(html, 'name="description"', 'content', desc)
   html = setAttr(html, 'rel="canonical"', 'href', url)
   html = setAttr(html, 'property="og:title"', 'content', title)

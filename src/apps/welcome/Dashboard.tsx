@@ -574,7 +574,9 @@ export default function Dashboard() {
   }, [videos, activeVideo, activeVideoIndex, inlineIsPlaying, isHovered, videoEnd]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={rootRef} className="space-y-8">
+    // data-nosnippet: Google doesn't quote the dashboard (its tagline, the tool cards) under a search result, so each
+    // page's result shows that page's own description; the text still counts for search
+    <div ref={rootRef} data-nosnippet="" className="space-y-8">
 
       {/* Hero */}
       <motion.div
@@ -600,8 +602,8 @@ export default function Dashboard() {
               Roller<span className="text-purple-400">Toolkit</span>
             </h2>
             <p className={`text-slate-400 ${wide ? 'text-lg' : 'text-base'} max-w-xl leading-relaxed`}>
-              Your all-in-one suite for optimizing your RollerCoin mining empire.
-              Calculate earnings, plan your room, and find any miner.
+              Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room,
+              browse every miner and hamster, plan merges, and follow events.
             </p>
           </div>
         </div>
