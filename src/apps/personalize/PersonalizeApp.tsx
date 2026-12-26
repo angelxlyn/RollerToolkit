@@ -392,8 +392,8 @@ export default function PersonalizeApp() {
         </>}
         <SettingCard icon={Monitor} title="Open when RollerToolkit opens" desc="The app that opens with the site."
           control={<Select<string> label="App to open at start" value={startApp} onChange={setStartApp} options={START_OPTIONS} />} />
-        <SettingCard icon={LayoutGrid} title="Layout" desc="Automatic follows your device: touch screens get the tablet layout, a mouse or trackpad the desktop. Pick one to keep it."
-          control={<Select<LayoutPref> label="Layout" value={layoutPref} onChange={setLayoutPref} options={[['auto', 'Automatic'], ['desktop', 'Desktop'], ['tablet', 'Tablet']]} />} />
+        <SettingCard icon={LayoutGrid} title="Layout" desc="Automatic follows your device: Desktop with a mouse or trackpad, Phone/Tablet on touch screens."
+          control={<Select<LayoutPref> label="Layout" value={layoutPref} onChange={setLayoutPref} options={[['auto', 'Automatic'], ['desktop', 'Desktop'], ['tablet', 'Phone/Tablet']]} />} />
       </div>
     </div>
   )

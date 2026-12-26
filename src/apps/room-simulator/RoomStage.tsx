@@ -5,6 +5,7 @@ import { cn, formatHashrate } from '../../lib/utils'
 import { rcImg } from '../../lib/rcImage'
 import { appearancePreview, roomTileUrl } from '../../lib/roomAppearances'
 import { LEVEL_NAMES, type OwnedMiner, type RackLayout } from './optimizer'
+import { setDragPicture, unionRect } from './dragPicture'
 
 /**
  * A room drawn like RollerCoin's game (measured from its Phaser scene):
@@ -31,7 +32,21 @@ export interface StageRack { layout: RackLayout; col: number; row: number }
 const rackHeight = (rows: number) => 120 - (4 - rows) * SHELF
 const rarityOf = (m: OwnedMiner) => (m.level != null ? LEVEL_NAMES[m.level]?.toLowerCase() : null)
 
-export function RoomStage({ room, racks, empty, background, appearanceId, editing, minerUrls, isNew, onMinerClick, onRemoveRack }: {
+/** where a miner is dropped: a rack, its shelf (0 = top), and the side of the shelf (0 left, 1 right) */
+export interface MinerSpot { rackId: string; shelf: number; side: 0 | 1 }
+/** what the stage needs for dragging while editing */
+export interface StageDrag {
+  kind: 'miner' | 'rack' | null              // what's being dragged now (from here or the inventory)
+  minerCells?: number                        // the dragged miner's cells (a 2-cell one takes a whole shelf)
+  rackRows?: number                          // the dragged rack's shelves (the spot it'd take is that tall)
+  startMiner: (m: OwnedMiner) => void
+  startRack: (id: string) => void
+  end: () => void
+  dropMiner: (to: MinerSpot) => void
+  dropRack: (to: { col: number; row: number }) => void
+}
+
+export function RoomStage({ room, racks, empty, background, appearanceId, editing, minerUrls, isNew, onMinerClick, onRemoveRack, drag }: {
   room: number
   racks: StageRack[]
   empty: { col: number; row: number }[]
@@ -42,7 +57,17 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
   isNew: (m: OwnedMiner) => boolean
   onMinerClick: (m: OwnedMiner) => void
   onRemoveRack: (id: string) => void
+  drag?: StageDrag
 }) {
+  // the drop spot under the pointer, lit while dragging over it
+  const [over, setOver] = useState<string | null>(null)
+  useEffect(() => { if (!drag?.kind) setOver(null) }, [drag?.kind])
+  const dropZone = (key: string, onDrop: () => void, style: React.CSSProperties, cls = '') => (
+    <div key={key} className={cn('absolute z-40 rounded-sm transition-colors', over === key ? 'bg-emerald-400/35 ring-1 ring-emerald-300' : 'bg-white/[0.06] ring-1 ring-white/20', cls)} style={style}
+      onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== key) setOver(key) }}
+      onDragLeave={() => setOver(o => (o === key ? null : o))}
+      onDrop={e => { e.preventDefault(); setOver(null); onDrop() }} />
+  )
   const box = useRef<HTMLDivElement>(null)
   const [k, setK] = useState(1)
   useEffect(() => {
@@ -55,7 +80,7 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
   const rowY = ROW_Y[room] ?? BIG_ROW_Y
 
   return (
-    <div ref={box} className="relative w-full overflow-hidden rounded-b-xl bg-gradient-to-b from-tint-241a3d to-tint-120d20" style={{ height: H * k }}>
+    <div ref={box} data-room-scale={k} className="relative w-full overflow-hidden rounded-b-xl bg-gradient-to-b from-tint-241a3d to-tint-120d20" style={{ height: H * k }}>
       <div className="absolute left-0 top-0 origin-top-left [image-rendering:pixelated]" style={{ width: W, height: H, transform: `scale(${k})` }}>
         {/* background tiles */}
         {background && Array.from({ length: 12 }, (_, i) => (
@@ -73,7 +98,13 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
         {editing && empty.map(s => {
           const x = COL_X[s.col], y = rowY[s.row]
           if (x == null || y == null) return null
-          return <div key={`e${s.col}-${s.row}`} className="absolute rounded border border-dashed border-white/25 bg-black/10" style={{ left: x - RACK_W / 2, top: y - 120, width: RACK_W, height: 120 }} />
+          const box = { left: x - RACK_W / 2, top: y - 120, width: RACK_W, height: 120 }
+          // dragging a rack: an empty spot takes it
+          if (drag?.kind === 'rack') {
+            const h = rackHeight(drag.rackRows ?? 4)   // as tall as the rack being dragged
+            return dropZone(`e${s.col}-${s.row}`, () => drag.dropRack({ col: s.col, row: s.row }), { ...box, top: y - h, height: h }, 'border border-dashed border-white/40')
+          }
+          return <div key={`e${s.col}-${s.row}`} className="absolute rounded border border-dashed border-white/25 bg-black/10" style={box} />
         })}
 
         {/* racks, back rows first so the front ones overlap them */}
@@ -86,7 +117,35 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
             <div key={rack.id} className="group/rack">
               <RackSprite id={rack.imageId ?? (rack.rows === 4 ? REGULAR_RACK : null)} rows={rack.rows}
                 style={{ left: x - RACK_W / 2, top: y - h, width: RACK_W, height: h }}
-                title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}%` : ''} · ${formatHashrate(layout.rawPower)}`} />
+                title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}%` : ''} · ${formatHashrate(layout.rawPower)}${editing && drag ? ' · drag to move it' : ''}`}
+                drag={editing && drag ? {
+                  start: (e: React.DragEvent<HTMLDivElement>) => {
+                    // the picture that follows the pointer: this rack and its miners only
+                    const frame = e.currentTarget.getBoundingClientRect()
+                    const miners = [...document.querySelectorAll<HTMLElement>(`[data-rack-miner="${CSS.escape(rack.id)}"]`)]
+                    // (each miner with its rarity badge, which sits just above it)
+                    const area = unionRect([frame, ...miners.flatMap(m => [...m.querySelectorAll('img')].map(i => i.getBoundingClientRect()))])
+                    setDragPicture(e, area, [
+                      { img: e.currentTarget.querySelector('img'), clip: frame },
+                      ...miners.flatMap(m => [...m.querySelectorAll('img')].map(img => ({ img }))),
+                    ])
+                    drag.startRack(rack.id)
+                  },
+                  end: drag.end,
+                } : undefined} />
+              {/* dragging another rack: drop it here to swap places */}
+              {drag?.kind === 'rack' && dropZone(`r${rack.id}`, () => drag.dropRack({ col, row }), { left: x - RACK_W / 2, top: y - h, width: RACK_W, height: h })}
+              {/* dragging a miner: each shelf's two halves take it (a 2-cell miner takes the whole shelf) */}
+              {drag?.kind === 'miner' && Array.from({ length: rack.rows }, (_, i) => {
+                const foot = y - 10 - SHELF * (rack.rows - 1 - i)
+                // a 2-cell miner: one spot for the whole shelf; a 1-cell one: the left and right halves
+                if ((drag.minerCells ?? 1) >= 2) {
+                  return dropZone(`m${rack.id}:${i}:0`, () => drag.dropMiner({ rackId: rack.id, shelf: i, side: 0 }),
+                    { left: x - RACK_W / 2 + 4, top: foot - 28, width: RACK_W - 8, height: 30 })
+                }
+                return ([0, 1] as const).map(side => dropZone(`m${rack.id}:${i}:${side}`, () => drag.dropMiner({ rackId: rack.id, shelf: i, side }),
+                  { left: x - RACK_W / 2 + 4 + side * (RACK_W / 2 - 4), top: foot - 28, width: RACK_W / 2 - 4, height: 30 }))
+              })}
               {rack.bonus > 0 && (
                 <span className="absolute z-20 rounded bg-purple-600/90 px-[3px] text-[7px] font-bold leading-[10px] text-white" style={{ left: x - RACK_W / 2, top: y - h - 2 }}>+{rack.bonus}%</span>
               )}
@@ -105,8 +164,9 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
                   const cx = cells >= 2 ? x : x + (cell === 0 ? -17 : 17)
                   cell += cells
                   return (
-                    <MinerSprite key={m.uid} m={m} cx={cx} foot={foot} urls={minerUrls(m)} isNew={isNew(m)}
-                      editing={editing} onClick={() => onMinerClick(m)} />
+                    <MinerSprite key={m.uid} m={m} rackId={rack.id} cx={cx} foot={foot} urls={minerUrls(m)} isNew={isNew(m)}
+                      editing={editing} onClick={() => onMinerClick(m)}
+                      drag={editing && drag ? { start: () => drag.startMiner(m), end: drag.end } : undefined} />
                   )
                 })
               })}
@@ -119,10 +179,15 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
 }
 
 /** a rack's game picture (a sheet of 2 frames: the first is drawn); a plain rack when there's none */
-function RackSprite({ id, rows, style, title }: { id: string | null; rows: number; style: React.CSSProperties; title: string }) {
+function RackSprite({ id, rows, style, title, drag }: { id: string | null; rows: number; style: React.CSSProperties; title: string; drag?: { start: (e: React.DragEvent<HTMLDivElement>) => void; end: () => void } }) {
   const [bad, setBad] = useState(!id)
   return (
-    <div className="absolute overflow-hidden" style={style} title={title}>
+    <div className={cn('absolute overflow-hidden', drag && 'cursor-grab active:cursor-grabbing [-webkit-touch-callout:none]')} style={style} title={title}
+      {...(drag ? {
+        draggable: true, 'data-touch-drag': '',
+        onDragStart: (e: React.DragEvent<HTMLDivElement>) => { e.dataTransfer.setData('text/plain', 'rack'); e.dataTransfer.effectAllowed = 'move'; drag.start(e) },
+        onDragEnd: drag.end,
+      } : {})}>
       {!bad ? (
         <img src={rcImg(`${GAME}/rack/${id}.png?v=1.0.0`)} alt="" draggable={false} onError={() => setBad(true)}
           className="absolute left-0 top-0 h-full max-w-none select-none" style={{ width: '200%' }} />
@@ -144,17 +209,29 @@ function RackSprite({ id, rows, style, title }: { id: string | null; rows: numbe
 const GIF = { w: 126, h: 100, twoCellW: 101, foot: 72 }
 const GIF_SCALE = 52 / GIF.twoCellW
 
-function MinerSprite({ m, cx, foot, urls, isNew, editing, onClick }: {
-  m: OwnedMiner; cx: number; foot: number; urls: string[]; isNew: boolean; editing: boolean; onClick: () => void
+function MinerSprite({ m, rackId, cx, foot, urls, isNew, editing, onClick, drag }: {
+  m: OwnedMiner; rackId: string; cx: number; foot: number; urls: string[]; isNew: boolean; editing: boolean; onClick: () => void
+  drag?: { start: () => void; end: () => void }
 }) {
   const [i, setI] = useState(0)
   const w = GIF.w * GIF_SCALE, h = GIF.h * GIF_SCALE
   const spotW = m.cells >= 2 ? 58 : 29
   const rarity = rarityOf(m)
-  const title = `${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% · ${m.cells} cell${m.cells > 1 ? 's' : ''}${isNew ? ' · new here' : ''}${editing ? ' · click to take it off' : ''}`
+  const title = `${m.name} · ${formatHashrate(m.power)} · ${m.bonus}% · ${m.cells} cell${m.cells > 1 ? 's' : ''}${isNew ? ' · new here' : ''}${editing ? ` · click to take it off${drag ? ', or drag it' : ''}` : ''}`
   return (
-    <button type="button" onClick={editing ? onClick : undefined} title={title} tabIndex={editing ? 0 : -1}
-      className={cn('absolute z-10', editing ? 'cursor-pointer hover:outline hover:outline-1 hover:outline-red-400/80' : 'cursor-default', isNew && 'outline outline-1 outline-purple-400/80')}
+    <button type="button" onClick={editing ? onClick : undefined} title={title} tabIndex={editing ? 0 : -1} data-rack-miner={rackId}
+      {...(drag ? {
+        draggable: true, 'data-touch-drag': '',
+        onDragStart: (e: React.DragEvent<HTMLButtonElement>) => {
+          e.dataTransfer.setData('text/plain', m.name); e.dataTransfer.effectAllowed = 'move'
+          // the picture that follows the pointer: just this miner, with its rarity badge
+          const imgs = [...e.currentTarget.querySelectorAll('img')]
+          if (imgs.length) setDragPicture(e, unionRect(imgs.map(i => i.getBoundingClientRect())), imgs.map(img => ({ img })))
+          drag.start()
+        },
+        onDragEnd: drag.end,
+      } : {})}
+      className={cn('absolute z-10 [-webkit-touch-callout:none]', editing ? 'cursor-pointer hover:outline hover:outline-1 hover:outline-red-400/80' : 'cursor-default', isNew && 'outline outline-1 outline-purple-400/80')}
       style={{ left: cx - spotW / 2, top: foot - 25, width: spotW, height: 25 }}>
       {i < urls.length ? (
         <img src={urls[i]} alt="" draggable={false} onError={() => setI(n => n + 1)}

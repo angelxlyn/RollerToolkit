@@ -99,6 +99,22 @@ export const roomVisualRows = (room: number) => Math.max(...(ROOM_VISUAL_SPOTS[r
 export function visualSpot(room: number, x: number, y: number): { row: number; col: number } | undefined {
   return (ROOM_VISUAL_SPOTS[room] ?? BIG_ROOM)[y * roomGridCols(room) + x]
 }
+/** The logical slot (x, y) of a spot as drawn (the other way round from visualSpot). */
+export function logicalSpot(room: number, row: number, col: number): { x: number; y: number } | undefined {
+  const i = (ROOM_VISUAL_SPOTS[room] ?? BIG_ROOM).findIndex(s => s.row === row && s.col === col)
+  if (i < 0) return undefined
+  const cols = roomGridCols(room)
+  return { x: i % cols, y: Math.floor(i / cols) }
+}
+
+/** What's being dragged in the Room Simulator while editing (one at a time) */
+export type RoomDrag =
+  | { kind: 'miner'; uid: string }                    // a miner in the room, or one of yours from the inventory
+  | { kind: 'dbMiner'; id: string; level: number }    // from All items
+  | { kind: 'rack'; id: string }                      // a rack in the room
+  | { kind: 'invRack'; rack: RoomRack }               // one of your inventory racks
+  | { kind: 'dbRack'; rack: DbRack }                  // from All items
+export const dragIsMiner = (d: RoomDrag | null) => d?.kind === 'miner' || d?.kind === 'dbMiner'
 
 /**
  * Where each rack of a room is drawn. Racks keep their spot from the room data;

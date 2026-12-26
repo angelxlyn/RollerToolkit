@@ -11,12 +11,13 @@ import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, matchToRoom, parseHashrate, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
   diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, tidyRacks, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
-  freeRackSpots, setSetCatalog, minerSetOf, findDbRack, rackSetOf,
+  freeRackSpots, setSetCatalog, minerSetOf, findDbRack, rackSetOf, logicalSpot, dragIsMiner, type RoomDrag,
   type SetCatalog,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal, type DbRack,
 } from './optimizer'
-import { RoomStage, type StageRack } from './RoomStage'
+import { RoomStage, type StageRack, type StageDrag, type MinerSpot } from './RoomStage'
 import { RoomInventory } from './RoomInventory'
+import { useTouchDrag } from './touchDrag'
 import { useRoomAppearances, APPEARANCE_FOLDERS, DEFAULT_APPEARANCE } from '../../lib/roomAppearances'
 import { UsernameFetch } from '../../components/UsernameFetch'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -1132,17 +1133,125 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   }
   /** click a miner in the room (edit mode): back to the inventory (database miners too, so they can go back in) */
   const takeOff = (m: OwnedMiner) => setWork(withoutMiner(work, m.uid))
-  /** put a rack on the first free spot of the room on screen */
-  const placeRack = (rack: RoomRack) => {
+  /** put a rack on the first free spot of the room on screen (or the free spot it was dropped on) */
+  const placeRack = (rack: RoomRack, at?: { x: number; y: number }) => {
     if (viewRacks.length >= ROOM_RACK_SLOTS[viewRoom]) return flash(`Room ${viewRoom} is full.`)
-    const spot = freeRackSpots(viewRoom, work.racks)[0]
+    const spot = at ?? freeRackSpots(viewRoom, work.racks)[0]
     if (!spot) return flash(`Room ${viewRoom} is full.`)
     const placed: RoomRack = { ...rack, room: viewRoom, pos: spot, assumed: false }
     setWork({ ...work, racks: [...work.racks, placed], rows: { ...work.rows, [placed.id]: Array.from({ length: placed.rows }, () => []) } })
   }
-  const addDbRack = (d: DbRack) => placeRack({
+  const dbRackToRoom = (d: DbRack): RoomRack => ({
     id: `dbr_${Date.now().toString(36)}`, name: d.name, rows: Math.max(1, Math.round(d.slots / 2)), bonus: d.bonus, imageId: d.id, fromDatabase: true,
   })
+  const addDbRack = (d: DbRack, at?: { x: number; y: number }) => placeRack(dbRackToRoom(d), at)
+
+  // ── Edit mode: dragging (the clicks above still work too) ──
+  // what's being dragged; kept in a ref for the drop, and as state for the stage and inventory to show where it can go
+  const dragRef = useRef<RoomDrag | null>(null)
+  const [dragging, setDragging] = useState<RoomDrag | null>(null)
+  // a moment later: changing the page in the same moment a drag starts makes some browsers cancel it
+  const startDrag = (d: RoomDrag) => { dragRef.current = d; window.setTimeout(() => setDragging(d), 0) }
+  const endDrag = () => { dragRef.current = null; setDragging(null) }
+  /** a 1-cell miner takes one side of a shelf, a 2-cell one both: [left, right] (a 2-cell miner's id in both) */
+  const sidesOf = (row: string[], cellsOf: (uid: string) => number): (string | null)[] => {
+    const s: (string | null)[] = [null, null]
+    for (const u of row) {
+      if (cellsOf(u) >= 2) { s[0] = u; s[1] = u } else s[s[0] == null ? 0 : 1] = u
+    }
+    return s
+  }
+  const rowFrom = (s: (string | null)[]) => [...new Set(s.filter((u): u is string => !!u))]
+  /**
+   * A miner dropped on a shelf side. What was there goes to where the dragged miner came from (a swap), if it fits;
+   * otherwise (or when it came from the inventory) back to the inventory.
+   */
+  const dropMinerAt = (to: MinerSpot) => {
+    const d = dragRef.current
+    endDrag()
+    if (!d || !dragIsMiner(d)) return
+    let m: OwnedMiner | undefined
+    let fromDb = false
+    if (d.kind === 'miner') m = byUid.get(d.uid)
+    else {
+      const db = dbMiners.find(x => x.id === d.id)
+      const r = db?.[RARITY_KEYS[d.level]]
+      if (db && r?.power != null) {
+        const norm = db.name.toLowerCase().replace(/[^a-z0-9]/g, '')
+        m = { uid: `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, key: `${norm}:${Math.round(r.power)}`, name: db.name,
+          cells: db.cell === 1 ? 1 : 2, power: r.power, bonus: r.bonus ?? 0, level: d.level, source: 'inventory', imageId: db.id }
+        fromDb = true
+      }
+    }
+    const rack = work.racks.find(r => r.id === to.rackId)
+    if (!m || !rack) return
+    const moving = m
+    const cellsOf = (u: string) => (u === moving.uid ? Math.min(2, moving.cells) : Math.min(2, byUid.get(u)?.cells ?? 1))
+    // where it was (in the room), then off its shelf
+    let from: { rackId: string; shelf: number } | null = null
+    for (const [id, rs] of Object.entries(work.rows)) rs.forEach((r, i) => { if (r.includes(moving.uid)) from = { rackId: id, shelf: i } })
+    const rows: Work['rows'] = Object.fromEntries(Object.entries(work.rows).map(([id, rs]) => [id, rs.map(r => r.filter(u => u !== moving.uid))]))
+    const target = [...(rows[rack.id] ?? [])]
+    while (target.length < rack.rows) target.push([])
+    const sides = sidesOf(target[to.shelf] ?? [], cellsOf)
+    const cover = cellsOf(moving.uid) >= 2 ? [0, 1] : [to.side]
+    const displaced = [...new Set(cover.map(i => sides[i]).filter((u): u is string => !!u))]
+    for (const u of displaced) for (let i = 0; i < 2; i++) if (sides[i] === u) sides[i] = null
+    for (const i of cover) sides[i] = moving.uid
+    target[to.shelf] = rowFrom(sides)
+    rows[rack.id] = target
+    const src = from as { rackId: string; shelf: number } | null
+    if (src && displaced.length && !(src.rackId === rack.id && src.shelf === to.shelf)) {
+      const back = sidesOf(rows[src.rackId][src.shelf], cellsOf)
+      for (const u of displaced) {
+        if (cellsOf(u) >= 2) { if (!back[0] && !back[1]) { back[0] = u; back[1] = u } }
+        else { const i = back.findIndex(x => !x); if (i >= 0) back[i] = u }
+      }
+      rows[src.rackId] = rows[src.rackId].map((r, i) => (i === src.shelf ? rowFrom(back) : r))
+    }
+    setWork({ ...work, rows, extra: fromDb ? [...added, moving] : added })
+  }
+  /** a rack dropped on a spot: an empty one takes it; on another rack, the two swap places */
+  const dropRackAt = (at: { col: number; row: number }) => {
+    const d = dragRef.current
+    endDrag()
+    const spot = logicalSpot(viewRoom, at.row, at.col)
+    if (!d || !spot) return
+    const occupant = viewRacks.find(r => { const p = positions.get(r.rack.id); return p && p.x === spot.x && p.y === spot.y })?.rack
+    if (d.kind === 'rack') {
+      if (occupant?.id === d.id) return
+      const fromPos = positions.get(d.id)
+      setWork({ ...work, racks: work.racks.map(r => (r.id === d.id ? { ...r, pos: spot, room: viewRoom } : occupant && r.id === occupant.id ? { ...r, pos: fromPos } : r)) })
+    } else if (d.kind === 'invRack' || d.kind === 'dbRack') {
+      if (occupant) return flash('That spot has a rack: drop it on an empty spot.')
+      if (d.kind === 'invRack') placeRack(d.rack, spot); else addDbRack(d.rack, spot)
+    }
+  }
+  /** a miner or rack dragged out of the room onto the inventory: taken off, like clicking it */
+  const dropOnInventory = () => {
+    const d = dragRef.current
+    endDrag()
+    if (d?.kind === 'miner') takeOff(byUid.get(d.uid) ?? ({ uid: d.uid } as OwnedMiner))
+    else if (d?.kind === 'rack') removeRack(d.id)
+  }
+  const placedUids = useMemo(() => new Set(layout.placed.map(m => m.uid)), [layout])
+  // on touch screens a long press starts the same drag (touchDrag.ts)
+  useTouchDrag(editing)
+  const stageDrag: StageDrag = {
+    kind: dragging ? (dragIsMiner(dragging) ? 'miner' : 'rack') : null,
+    minerCells: dragging?.kind === 'miner' ? byUid.get(dragging.uid)?.cells
+      : dragging?.kind === 'dbMiner' ? (dbMiners.find(x => x.id === dragging.id)?.cell === 1 ? 1 : 2) : undefined,
+    rackRows: dragging?.kind === 'rack' ? work.racks.find(r => r.id === dragging.id)?.rows
+      : dragging?.kind === 'invRack' ? dragging.rack.rows
+      : dragging?.kind === 'dbRack' ? Math.max(1, Math.round(dragging.rack.slots / 2)) : undefined,
+    startMiner: m => startDrag({ kind: 'miner', uid: m.uid }),
+    startRack: id => startDrag({ kind: 'rack', id }),
+    end: endDrag,
+    dropMiner: dropMinerAt,
+    dropRack: dropRackAt,
+  }
+  // dragged out of the room (a placed miner or a room rack): the inventory takes it back
+  const dragFromRoom = !!dragging && ((dragging.kind === 'miner' && placedUids.has(dragging.uid)) || dragging.kind === 'rack')
 
   const toggleRoom = (n: number) => {
     const on = rooms.includes(n)
@@ -1503,7 +1612,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         ) : (
           <div>
             <RoomStage room={viewRoom} racks={stageRacks} empty={stageEmpty} background={bgFolder} appearanceId={bgId} editing={editing}
-              minerUrls={imageFor} isNew={isNewMiner} onMinerClick={takeOff} onRemoveRack={removeRack} />
+              minerUrls={imageFor} isNew={isNewMiner} onMinerClick={takeOff} onRemoveRack={removeRack} drag={editing ? stageDrag : undefined} />
           </div>
         )}
       </div>
@@ -1697,9 +1806,10 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const inventoryEl = (
         <RoomInventory editing={editing} source={source} setSource={setSource} setNames={setNames} minerSet={m => minerSetOf(m, setCatalog)?.name ?? null}
           rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={d => (d.set_id && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
-          dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={placeRack} onAddDbRack={addDbRack}
+          dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={r => placeRack(r)} onAddDbRack={d => addDbRack(d)}
           editCount={invEditCount} onResetEdits={() => editInv(e => ({ ...e, miners: [], racks: [], removed: [] }))}
           onStepMiner={stepMiner} onStepRack={stepRack} onAddDbMinerToInv={addDbMinerToInv} onAddDbRackToInv={addDbRackToInv}
+          drag={{ start: startDrag, end: endDrag, fromRoom: editing && dragFromRoom, dropHere: dropOnInventory }}
           emptyHint={{ miners: allMiners.length ? 'Every miner is on a rack.' : 'Paste your inventory miners in the panel to see them here.', racks: input.invRacks.length ? 'Every inventory rack is in the room.' : 'Paste your inventory racks in the panel to see them here.' }} />
   )
   const controls = (
