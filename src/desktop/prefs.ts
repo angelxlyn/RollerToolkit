@@ -35,6 +35,10 @@ export const PREF_SHOW_WELCOME = 'rt_desktop_show_welcome'
  *  for About (PREF_SHOW_WELCOME), so a visitor who had turned About off starts with 'none'. */
 export const PREF_START_APP = 'rt_desktop_start_app'
 export const START_NONE = 'none'
+/** which layout: 'auto' follows the device (touch → tablet, mouse or trackpad → desktop); 'desktop' / 'tablet' keep
+ *  one whatever the device says (a Surface, a touchscreen laptop, an iPad with a keyboard) */
+export const PREF_LAYOUT = 'rt_layout'
+export type LayoutPref = 'auto' | 'desktop' | 'tablet'
 /** the one-time note about that choice was closed (About's note and the desktop's share it) */
 export const PREF_TIP_START_APP = 'rt_tip_start_app_seen'
 const startFallback = () => (readPref(PREF_SHOW_WELCOME, true) ? 'welcome' : START_NONE)

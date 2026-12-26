@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPoin
 import { Check, ImagePlus, Trash2, AlertTriangle, Move, ZoomIn, ZoomOut, Image as ImageIcon, Palette, LayoutGrid, Monitor, ChevronDown } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from '../../desktop/assets'
-import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, PREF_WALLPAPER_POS_PHONE, PREF_ICON_SIZE, PREF_SHOW_ICONS, useStartApp, usePref, type WallpaperFit, type FocusPoint, type IconSize, focusStyle } from '../../desktop/prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, PREF_WALLPAPER_POS_PHONE, PREF_ICON_SIZE, PREF_SHOW_ICONS, PREF_LAYOUT, useStartApp, usePref, type LayoutPref, type WallpaperFit, type FocusPoint, type IconSize, focusStyle } from '../../desktop/prefs'
 import { PurpleNight } from '../../desktop/Wallpaper'
 import { addUserWallpapers, deleteUserWallpaper, useUserWallpapers, MAX_UPLOAD_MB } from '../../desktop/userWallpapers'
 import { TASKBAR_H } from '../../desktop/windowStore'
@@ -226,6 +226,7 @@ export default function PersonalizeApp() {
   const [iconSize, setIconSize] = usePref<IconSize>(PREF_ICON_SIZE, 'medium')
   const [showIcons, setShowIcons] = usePref<boolean>(PREF_SHOW_ICONS, true)
   const [startApp, setStartApp] = useStartApp()
+  const [layoutPref, setLayoutPref] = usePref<LayoutPref>(PREF_LAYOUT, 'auto')
   const user = useUserWallpapers()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -391,6 +392,8 @@ export default function PersonalizeApp() {
         </>}
         <SettingCard icon={Monitor} title="Open when RollerToolkit opens" desc="The app that opens with the site."
           control={<Select<string> label="App to open at start" value={startApp} onChange={setStartApp} options={START_OPTIONS} />} />
+        <SettingCard icon={LayoutGrid} title="Layout" desc="Automatic follows your device: touch screens get the tablet layout, a mouse or trackpad the desktop. Pick one to keep it."
+          control={<Select<LayoutPref> label="Layout" value={layoutPref} onChange={setLayoutPref} options={[['auto', 'Automatic'], ['desktop', 'Desktop'], ['tablet', 'Tablet']]} />} />
       </div>
     </div>
   )

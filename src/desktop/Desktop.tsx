@@ -9,7 +9,7 @@ import { BonusQuestWidget } from './BonusQuestWidget'
 import { PromoCodeWidget } from './PromoCodeWidget'
 import { GoalWidget } from './GoalWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
-import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_SHOW_ICONS, PREF_START_APP, PREF_TIP_START_APP, readStartApp, useStartApp, usePref, type IconSize } from './prefs'
+import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_SHOW_ICONS, PREF_START_APP, PREF_TIP_START_APP, PREF_LAYOUT, readStartApp, useStartApp, usePref, type IconSize, type LayoutPref } from './prefs'
 import { isAppId, START_OPTIONS, type AppId } from '../apps/registry'
 import { pathForApp } from '../lib/appRoutes'
 import { useUpdateAvailable } from '../lib/updateCheck'
@@ -116,6 +116,8 @@ const TOUCH_Q = '(hover: none) and (pointer: coarse)'
  * A phone or tablet that's narrow just uses the phone layout.
  */
 function useLayoutChoice() {
+  // a layout picked in Personalize wins over the device, and nothing is asked
+  const [pref] = usePref<LayoutPref>(PREF_LAYOUT, 'auto')
   const narrow = useMedia('(max-width: 767px)')
   const touch = useMedia(TOUCH_Q)
   const [touchUsed, setTouchUsed] = useState(touch)          // the input the layout follows now
@@ -125,6 +127,7 @@ function useLayoutChoice() {
   useEffect(() => { if (!narrow) setNarrowPhone(null) }, [narrow])
   const inputOffer = touch !== touchUsed && declined !== touch && !narrow
   const narrowOffer = narrow && !touch && !touchUsed && narrowPhone === null
+  if (pref === 'desktop' || pref === 'tablet') return { phone: pref === 'tablet', offer: null as 'phone' | 'desktop' | 'narrow' | null, accept: () => {}, keep: () => {} }
   return {
     phone: touchUsed || (narrow && (touch || narrowPhone === true)),
     offer: (narrowOffer ? 'narrow' : inputOffer ? (touch ? 'phone' : 'desktop') : null) as 'phone' | 'desktop' | 'narrow' | null,
