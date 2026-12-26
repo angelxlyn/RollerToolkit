@@ -52,9 +52,10 @@ export default function WelcomeApp() {
   return (
     <div className="space-y-6 px-4 pb-2">
       {!tipSeen && !chosen && (
-        <div className="mx-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-sm text-slate-200">
-          <p className="min-w-0 flex-1"><span className="font-semibold text-fuchsia-300">New:</span> choose which app opens when RollerToolkit opens, or none at all. It's at the bottom of this page, in Personalize, and in the desktop's right-click menu.</p>
-          <div className="flex shrink-0 gap-2">
+        <div className="mx-6 space-y-2 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-sm text-slate-200">
+          <p><span className="font-semibold text-fuchsia-300">Tip:</span> choose which app opens when RollerToolkit opens, or none at all. It's at the bottom of this page, in Personalize, and in the desktop's right-click menu.</p>
+          {/* the buttons after the text, at the end */}
+          <div className="flex justify-end gap-2">
             <button type="button" onClick={() => { startRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); startRef.current?.focus() }}
               className="rounded-lg bg-fuchsia-500/80 px-3 py-1.5 text-xs font-semibold text-white hover:bg-fuchsia-500">Choose</button>
             <button type="button" onClick={() => setTipSeen(true)}

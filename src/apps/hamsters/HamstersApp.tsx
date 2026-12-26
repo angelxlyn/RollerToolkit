@@ -172,6 +172,18 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
   const [search, setSearch] = useState('')
   // a sideways scrollbar only when the table is really wider than the window (not for a pixel or two of borders)
   const tableBox = useRef<HTMLDivElement>(null)
+  // scrolled sideways: the pinned hamster column gets compact (the picture with the name on it), so the numbers
+  // have room; back at the start it's full again. It shrinks a little way in and widens only at the very start, so it
+  // doesn't flicker while the table moves. Only when the table is much wider than its box: if just a column or so is
+  // cut off (a wide screen), shrinking would make it fit and jump back, so it stays full there
+  const [compact, setCompact] = useState(false)
+  useEffect(() => {
+    const box = tableBox.current
+    if (!box) return
+    const on = () => setCompact(c => (c ? box.scrollLeft > 0 : box.scrollLeft > 24 && box.scrollWidth - box.clientWidth > 240))
+    box.addEventListener('scroll', on, { passive: true })
+    return () => box.removeEventListener('scroll', on)
+  })
   const [scrollX, setScrollX] = useState(false)
   // the table also fits the window's height: it scrolls inside its own box, so its sideways scrollbar is
   // always on screen and the header row and hamster column stay put
@@ -280,7 +292,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="bg-[#16233a] text-slate-200">
-                  <th className="text-center px-3 py-2 sticky left-0 top-0 z-30 bg-[#16233a] font-display tracking-widest uppercase text-[15px] min-w-[190px]">Hamster</th>
+                  <th className={`text-center py-2 sticky left-0 top-0 z-30 bg-[#16233a] font-display tracking-widest uppercase ${compact ? 'px-1 text-[13px] w-[92px] min-w-[92px] max-w-[92px]' : 'px-3 text-[15px] min-w-[190px]'}`}>Hamster</th>
                   <th className="sticky top-0 z-20 bg-[#16233a] px-2 py-2 border-l border-slate-700/70 min-w-[96px] font-display tracking-widest uppercase text-[15px]">Level</th>
                   <th className="sticky top-0 z-20 bg-[#16233a] px-2 py-2 border-l border-slate-700/70 font-display tracking-widest uppercase text-[15px] min-w-[100px]">Base stats</th>
                   <th className="sticky top-0 z-20 bg-[#16233a] px-2 py-2 border-l border-slate-700/70 font-display tracking-widest uppercase text-[15px] min-w-[86px]">Total stats</th>
@@ -305,8 +317,22 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                   const ult = survivalUltimate(r.sp)
                   return (
                     <tr key={r.key} className="border-t border-slate-700/70 odd:bg-[#22334f] even:bg-[#1d2d48]">
-                      <td className="sticky left-0 z-10 h-px p-0 bg-inherit">
-                        {/* the scene fills the row's full height, the hamster stands at its bottom */}
+                      <td className={`sticky left-0 z-10 h-px p-0 bg-inherit ${compact ? 'w-[92px] min-w-[92px] max-w-[92px]' : ''}`}>
+                        {compact ? (
+                          // scrolled sideways: the picture fills the column, the name on it at the bottom
+                          <button type="button" onClick={() => openHamster(r.sp.id)} title={`${r.name}: hamster details`}
+                            className="flex h-full min-h-16 w-full flex-col overflow-hidden bg-cover bg-center"
+                            style={backgroundOf(r.sp) ? { backgroundImage: `url("${rcImg(backgroundOf(r.sp)!)}")`, imageRendering: 'pixelated' } : undefined}>
+                            {/* the hamster stands right on top of the name, however tall the name gets */}
+                            <span className="flex flex-1 items-end justify-center">
+                              {r.sp.image && <img src={rcImg(r.sp.image)} alt="" className="h-12 w-12 object-contain" style={{ imageRendering: 'pixelated' }} loading="lazy" />}
+                            </span>
+                            <span className="bg-gradient-to-t from-black/85 via-black/60 to-transparent px-1 pb-1 pt-1.5 text-center">
+                              <span className="line-clamp-2 text-balance font-display text-[11px] font-bold uppercase leading-tight tracking-wide text-white drop-shadow">{r.name}</span>
+                            </span>
+                          </button>
+                        ) : (
+                        // the scene fills the row's full height, the hamster stands at its bottom
                         <span className="flex h-full items-center gap-2.5 pr-3">
                           <button type="button" onClick={() => openHamster(r.sp.id)} title="Hamster details"
                             className="h-full min-h-16 w-20 shrink-0 self-stretch bg-cover bg-center flex items-end justify-center pb-1"
@@ -319,6 +345,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                             {r.mine && <button type="button" onClick={() => saveMine(mine.filter(h => h.uid !== r.key))} title="Remove" className="text-slate-500 hover:text-white"><X className="h-3 w-3" /></button>}
                           </span>
                         </span>
+                        )}
                       </td>
                       <td className="px-2 border-l border-slate-700/70 text-center">
                         <LevelInput value={r.level} min={r.sp.baseLevel} onChange={level => setLevel(r, level)} />

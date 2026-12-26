@@ -83,7 +83,7 @@ function StartAppNotice() {
     <div role="alertdialog" aria-label="New setting" className="pointer-events-auto flex justify-center">
       <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
         <Power className="h-4 w-4 shrink-0 text-fuchsia-300" />
-        <p className="min-w-0 flex-1"><span className="font-semibold text-fuchsia-300">New:</span> you can now choose which app opens when RollerToolkit opens, or keep none.</p>
+        <p className="min-w-0 flex-1"><span className="font-semibold text-fuchsia-300">Tip:</span> you can now choose which app opens when RollerToolkit opens, or keep none.</p>
         <div className="flex gap-2">
           <button type="button" onClick={() => setSeen(true)} className="rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-white/10">Got it</button>
           <button type="button" onClick={() => { setSeen(true); wm.open('personalize') }} className="rounded-lg bg-purple-500 px-3 py-1.5 font-semibold text-white hover:bg-purple-600">Choose</button>
