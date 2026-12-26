@@ -8,7 +8,7 @@ import { useWindowManager } from '../desktop/windowStore'
 import { BonusQuestWidget } from '../desktop/BonusQuestWidget'
 import { PromoCodeWidget } from '../desktop/PromoCodeWidget'
 import { GoalWidget } from '../desktop/GoalWidget'
-import { sortApps, useAppOrder, readPref, PREF_SHOW_WELCOME } from '../desktop/prefs'
+import { sortApps, useAppOrder, readStartApp } from '../desktop/prefs'
 import { InPhoneShell } from './shellContext'
 import { pathForApp } from '../lib/appRoutes'
 import { setPageMeta } from '../lib/seo'
@@ -78,11 +78,12 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
   const now = useClock()
   const started = useRef(false)
 
-  // startup: About (unless turned off in Personalize), then the app from the address on top of it
+  // startup: the app chosen to open at start (About unless changed in Personalize; or none), then the app from the address on top of it
   useEffect(() => {
     if (started.current) return
     started.current = true
-    if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome', { silent: true })
+    const start = readStartApp()
+    if (isAppId(start) && start !== initialApp) wm.open(start, { silent: true })
     if (initialApp) wm.open(initialApp)
   }, [initialApp, wm])
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus } from 'lucide-react'
 import { OwnedList } from '../OwnedList'
 import { PriceInput, stepFor } from '../PriceInput'
@@ -46,7 +46,7 @@ function MinerThumb({ miner, size = 40 }: { miner: Miner; size?: number }) {
       style={{ width: size, height: size, imageRendering: 'pixelated' }} className="object-contain shrink-0" />
 }
 
-export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
+export default function MinerMerge({ forgeLevel, openMiner }: { forgeLevel: number; openMiner?: { id: string; n: number } | null }) {
   const { miners, loading, error, refetch } = useMiners()
   const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
 
@@ -96,6 +96,15 @@ export default function MinerMerge({ forgeLevel }: { forgeLevel: number }) {
     ;(document.activeElement as HTMLElement | null)?.blur()   // close the list
     remember({ id: m.id, from: f, to: t })
   }
+  // sent here from the taskbar search: that miner, once the list is in
+  const opened = useRef(0)
+  useEffect(() => {
+    if (!openMiner || opened.current === openMiner.n) return
+    const m = mergeable.find(x => x.id === openMiner.id)
+    if (!m) return
+    opened.current = openMiner.n
+    pick(m)
+  }, [openMiner, mergeable])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="flex justify-center py-24"><Spinner size="xl" label="Loading miners..." /></div>
   if (error) return <ErrorState title="Could not load the miners" message={error} onRetry={refetch} />

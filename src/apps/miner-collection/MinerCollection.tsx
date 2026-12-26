@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search, X, ExternalLink, ChevronDown, ChevronUp, Filter, ArrowUpDown, Check, Eraser } from 'lucide-react'
+import { Search, X, ExternalLink, ChevronDown, ChevronUp, Filter, ArrowUpDown, Check, Eraser, Merge } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
@@ -14,6 +14,8 @@ import type { Miner } from '../../types'
 import sellableIcon from '../../assets/icons/sellable.svg'
 import unsellableIcon from '../../assets/icons/unsellable.svg'
 import setIcon from '../../assets/icons/miner_set.png'
+import { useAppTarget, sendToApp } from '../../lib/appTarget'
+import { useOptionalWindowManager } from '../../desktop/windowStore'
 
 /**
  * Miner Collection: every miner with its description and each rarity's power and bonus.
@@ -67,6 +69,9 @@ function MinerCard({ miner, setName, firstRarity }: { miner: Miner; setName: str
   useEffect(() => { if (firstRarity) setSelected(firstRarity) }, [firstRarity])
   const data = miner[selected]
   const cardRef = useRef<HTMLDivElement>(null)
+  // a miner with merge recipes: a button that opens its merges (Merges → Miners on this miner)
+  const wm = useOptionalWindowManager()
+  const canMerge = !!wm && Object.keys(miner.recipes ?? {}).length > 0
   useEffect(() => {
     if (!expanded) return
     const close = (e: MouseEvent) => { if (!cardRef.current?.contains(e.target as Node)) setExpanded(false) }
@@ -88,11 +93,18 @@ function MinerCard({ miner, setName, firstRarity }: { miner: Miner; setName: str
           <RarityIcon rarity={r} size={selected === r ? 18 : 14} />
         </button>
       ))}
-      {data?.market_id && (
-        <a href={RC.minerMarket(data.market_id)} target="_blank" rel="noopener noreferrer"
-          title={`${RARITY_LABEL[selected]} ${miner.name} on the marketplace`} aria-label="Open on the marketplace"
-          className="ml-auto text-slate-400 hover:text-purple-400"><ExternalLink className="h-4 w-4" /></a>
-      )}
+      <span className="ml-auto flex items-center gap-2">
+        {canMerge && (
+          <button type="button" onClick={() => { sendToApp('merge', { minerId: miner.id }); wm!.open('merge') }}
+            title={`${miner.name}'s merges`} aria-label="Open its merges"
+            className="text-slate-400 hover:text-purple-400"><Merge className="h-4 w-4" /></button>
+        )}
+        {data?.market_id && (
+          <a href={RC.minerMarket(data.market_id)} target="_blank" rel="noopener noreferrer"
+            title={`${RARITY_LABEL[selected]} ${miner.name} on the marketplace`} aria-label="Open on the marketplace"
+            className="text-slate-400 hover:text-purple-400"><ExternalLink className="h-4 w-4" /></a>
+        )}
+      </span>
     </div>
   )
 
@@ -480,6 +492,15 @@ export default function MinerCollection() {
 
   // back to the start whenever the search, filters or order change
   useEffect(() => { setRange({ start: 0, end: PAGE }); setPaging('') }, [filtered])
+
+  // opened from the taskbar search on one miner: its name in the search box, no filters (and names searched too).
+  // Kept above the loading / error returns: a hook has to run on every render
+  useAppTarget('miners', t => {
+    setCells(new Set()); setSellable(new Set()); setMerges(new Set()); setRarities(new Set()); setFilterSet('')
+    setPowerMin(''); setPowerMax(''); setBonusMin(''); setBonusMax('')
+    if (searchDesc && !searchNames) setPref('searchDesc', false)
+    setQuery(t.name)
+  })
 
   if (loading) return <div className="flex justify-center py-24"><Spinner size="xl" label="Loading miners..." /></div>
   if (error) return <ErrorState title="Could not load the miners" message={error} onRetry={refetch} />

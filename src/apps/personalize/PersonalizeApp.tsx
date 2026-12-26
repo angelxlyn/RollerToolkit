@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPoin
 import { Check, ImagePlus, Trash2, AlertTriangle, Move, ZoomIn, ZoomOut, Image as ImageIcon, Palette, LayoutGrid, Monitor, ChevronDown } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { WALLPAPERS, DEFAULT_WALLPAPER_ID } from '../../desktop/assets'
-import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, PREF_WALLPAPER_POS_PHONE, PREF_ICON_SIZE, PREF_SHOW_ICONS, PREF_SHOW_WELCOME, usePref, type WallpaperFit, type FocusPoint, type IconSize, focusStyle } from '../../desktop/prefs'
+import { PREF_WALLPAPER, PREF_WALLPAPER_FIT, PREF_WALLPAPER_POS, PREF_WALLPAPER_POS_PHONE, PREF_ICON_SIZE, PREF_SHOW_ICONS, useStartApp, usePref, type WallpaperFit, type FocusPoint, type IconSize, focusStyle } from '../../desktop/prefs'
 import { PurpleNight } from '../../desktop/Wallpaper'
 import { addUserWallpapers, deleteUserWallpaper, useUserWallpapers, MAX_UPLOAD_MB } from '../../desktop/userWallpapers'
 import { TASKBAR_H } from '../../desktop/windowStore'
 import { THEMES, DEFAULT_THEME, PREF_THEME, applyTheme, themeById } from '../../theme/theme'
 import { usePhoneShellInfo } from '../../mobile/shellContext'
+import { START_OPTIONS } from '../registry'
 
 /*
  * Personalize, laid out like a system settings page: a preview of the desktop on top, then cards of settings.
@@ -224,7 +225,7 @@ export default function PersonalizeApp() {
   const [theme, setTheme] = usePref<string>(PREF_THEME, DEFAULT_THEME)
   const [iconSize, setIconSize] = usePref<IconSize>(PREF_ICON_SIZE, 'medium')
   const [showIcons, setShowIcons] = usePref<boolean>(PREF_SHOW_ICONS, true)
-  const [showWelcome, setShowWelcome] = usePref<boolean>(PREF_SHOW_WELCOME, true)
+  const [startApp, setStartApp] = useStartApp()
   const user = useUserWallpapers()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -388,8 +389,8 @@ export default function PersonalizeApp() {
           )}
         </div>
         </>}
-        <SettingCard icon={Monitor} title="Show About when RollerToolkit opens" desc="The welcome window with the tools and video guides."
-          control={<Switch label="Show About at start" on={showWelcome} onChange={setShowWelcome} />} />
+        <SettingCard icon={Monitor} title="Open when RollerToolkit opens" desc="The app that opens with the site."
+          control={<Select<string> label="App to open at start" value={startApp} onChange={setStartApp} options={START_OPTIONS} />} />
       </div>
     </div>
   )

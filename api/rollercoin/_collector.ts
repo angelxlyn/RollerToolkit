@@ -8,7 +8,7 @@
  *  - RollerCoin hands out a NEW refresh key on every renewal and the old one stops working, so the new one is saved
  *    before anything else, and only one renewal runs at a time. The short-lived login it gives is reused until it
  *    nearly expires.
- *  - Live league stats: at most one run every 15 minutes (a lock stops two at once): 22 league requests, two at a time.
+ *  - Live league stats: at most one run every 5 minutes (a lock stops two at once): 22 league requests, six at a time.
  *    Each run saves them like an admin upload: live stats, Block Rewards / Block Times, and those two in Google Sheets.
  */
 import { createServiceSupabase } from './_supabase.js'
@@ -16,9 +16,19 @@ import { RC, mapLimit } from './_rollercoin.js'
 import { LEAGUE_IDS } from './_leagueData.js'
 import { parseBonusQuest } from './_quests.js'
 
-const EVERY_MS = 15 * 60 * 1000      // collect league stats at most this often
+const EVERY_MS = 5 * 60 * 1000       // collect league stats at most this often
 const LOCK_MS = 3 * 60 * 1000        // a run that died keeps the lock this long at most
 const TIMEOUT_MS = 15 * 1000
+
+/**
+ * Keep work going after the reply is sent. On Vercel this is the function's waitUntil (the same hook the
+ * @vercel/functions package uses, reached without adding the package); elsewhere (local dev) the work just runs on.
+ */
+function afterReply(work: Promise<unknown>) {
+  const ctx = (globalThis as any)[Symbol.for('@vercel/request-context')]?.get?.()
+  const guarded = work.catch(e => console.error('collector: background work failed', e instanceof Error ? e.message : e))
+  if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(guarded)
+}
 
 /** RollerCoin currency code → our key, and how many of its smallest unit make one coin (same as src/lib/liveLeague.ts) */
 const LIVE_CODES: Record<string, { key: string; scale: number }> = {
@@ -203,18 +213,17 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   }
   const access = t.token
 
-  // 2. every league's stats, two at a time with a short pause
+  // 2. every league's stats, six at a time (22 leagues: about four rounds)
   const capturedAt = new Date().toISOString()
   const leagues: Record<string, Record<string, Live>> = {}
   const failed: string[] = []
-  await mapLimit(Object.entries(LEAGUE_IDS), 2, async ([name, id]) => {
+  await mapLimit(Object.entries(LEAGUE_IDS), 6, async ([name, id]) => {
     try {
       const r = await rcRequest(`/api/league/league-power-distribution-info?league_id=${id}`, { token: access })
       const rows = Array.isArray(r.json?.data) ? r.json.data : []
       const cur = r.json?.success ? liveCurrencies(rows) : {}
       if (Object.keys(cur).length) leagues[name] = cur; else failed.push(name)
     } catch { failed.push(name) }
-    await sleep(250)
   })
   const count = Object.keys(leagues).length
   if (!count) {
@@ -224,6 +233,7 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
 
   // 3. save them like an admin upload: live stats, plus the same rewards / block times (and a note when a reward changed)
   const nowIso = new Date().toISOString()
+  let rewardsChanged = false
   await sb.from('league_live_stats').upsert(
     Object.entries(leagues).map(([league, currencies]) => ({ league, currencies, captured_at: capturedAt, updated_at: nowIso, basis: 'live' })),
     { onConflict: 'league' })
@@ -243,9 +253,13 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
         if (Number.isFinite(p) && Math.abs(p - c.perBlock) > Math.max(1e-12, Math.abs(p) * 1e-9)) changes.push({ league, currency: key, previous: p, next: c.perBlock })
       }
       rewardsOut[league] = rewards; timesOut[league] = times
-      await sb.from('block_rewards').update({ ...rewards, updated_at: nowIso }).eq('league', league)
-      if (Object.keys(times).length) await sb.from('block_times').update({ ...times, updated_at: nowIso }).eq('league', league)
     }
+    // every league's rows saved at once instead of one after another
+    await Promise.all(Object.entries(rewardsOut).flatMap(([league, rewards]) => [
+      sb.from('block_rewards').update({ ...rewards, updated_at: nowIso }).eq('league', league),
+      ...(Object.keys(timesOut[league]).length ? [sb.from('block_times').update({ ...timesOut[league], updated_at: nowIso }).eq('league', league)] : []),
+    ]))
+    rewardsChanged = changes.length > 0
     // only a real reward change is worth a history line (the calculator shows those to users)
     if (changes.length) {
       await sb.from('change_history').insert({
@@ -255,18 +269,24 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
     }
   } catch { /* the live stats are saved; rewards / times catch up next run */ }
 
-  // the same rewards / times to Google Sheets (loaded only now: it's big, and most visits never collect)
-  let sheetsFailed: string[] = []
-  try {
-    const { pushBlocksToSheets } = await import('../sheets/push.js')
-    sheetsFailed = await pushBlocksToSheets(sb)
-  } catch (e) {
-    console.error('collector: Sheets push failed', e instanceof Error ? e.message : e)
-    sheetsFailed = ['block_rewards', 'block_times']
-  }
+  const missing = failed.length ? `Missing: ${failed.join(', ')}` : null
+  await finish({ status: 'ok', last_ok_at: capturedAt, last_error: missing, leagues_ok: count })
 
-  const notes = [failed.length && `Missing: ${failed.join(', ')}`, sheetsFailed.length && `Google Sheets not updated (${sheetsFailed.join(', ')})`].filter(Boolean)
-  await finish({ status: 'ok', last_ok_at: capturedAt, last_error: notes.length ? notes.join(' · ') : null, leagues_ok: count })
+  // the same rewards / times to Google Sheets, only when a reward changed, and after the reply: the site already has
+  // the new stats, so nobody waits for Sheets (the slowest part; loaded only then, it's big). Block times alone drift a
+  // little every run and catch up with the next reward change.
+  if (rewardsChanged) afterReply((async () => {
+    let sheetsFailed: string[]
+    try {
+      const { pushBlocksToSheets } = await import('../sheets/push.js')
+      sheetsFailed = await pushBlocksToSheets(sb)
+    } catch (e) {
+      console.error('collector: Sheets push failed', e instanceof Error ? e.message : e)
+      sheetsFailed = ['block_rewards', 'block_times']
+    }
+    if (sheetsFailed.length) await sb.from('rc_collector')
+      .update({ last_error: [missing, `Google Sheets not updated (${sheetsFailed.join(', ')})`].filter(Boolean).join(' · ') }).eq('id', 1)
+  })())
   return { ran: true, ok: true, leagues: count }
 }
 

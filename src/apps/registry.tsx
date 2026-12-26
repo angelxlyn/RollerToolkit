@@ -44,7 +44,7 @@ export const APPS: AppDef[] = [
   {
     id: 'merge', title: 'Merges', icon: Merge, tint: 'from-fixed-fuchsia-500 to-pink-600',
     component: lazy(() => import('./merge/Merge')),
-    size: { w: 1180, h: 820 }, onDesktop: true, keywords: 'parts crafting forge merge',
+    size: { w: 1180, h: 820 }, onDesktop: true, keywords: 'parts crafting forge merge miner miners craft',
   },
   {
     id: 'miners', title: 'Miner Collection', label: 'Miner Collection', icon: Search, tint: 'from-indigo-500 to-fixed-violet-600',
@@ -95,3 +95,11 @@ export const APPS: AppDef[] = [
 
 export const APP_BY_ID = Object.fromEntries(APPS.map(a => [a.id, a])) as Record<AppId, AppDef>
 export const isAppId = (v: unknown): v is AppId => typeof v === 'string' && v in APP_BY_ID
+
+/** the choices for the app opened at start (desktop/prefs.ts PREF_START_APP): none, About, then every other app
+ *  (not Personalize) */
+export const START_OPTIONS: [string, string][] = [
+  ['none', 'None'],
+  ['welcome', APP_BY_ID.welcome.title],
+  ...APPS.filter(a => a.id !== 'welcome' && a.id !== 'personalize').map(a => [a.id, a.title] as [string, string]),
+]

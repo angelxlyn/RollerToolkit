@@ -20,6 +20,7 @@ import expeditionIcon from '../../assets/hamsters/expedition.svg'
 import { loadHamsterDb, readMine, writeMine, HAMSTER_DB_EVENT, hamsterDbChannel } from '../../lib/hamsterStore'
 import { RC } from '../../lib/utils'
 import { rcImg } from '../../lib/rcImage'
+import { useAppTarget } from '../../lib/appTarget'
 
 /**
  * Expedition.
@@ -105,6 +106,8 @@ export default function HamstersApp() {
   const [mine, setMine] = useState<MyHamster[]>(readMine)
   const [detail, setDetail] = useState<string | null>(null)
   const [compareIds, setCompareIds] = useState<string[]>([])
+  // opened from the taskbar search on one hamster: its page
+  useAppTarget('hamsters', t => { setTab('hamsters'); setDetail(t.id) })
 
   useEffect(() => {
     const load = () => loadHamsterDb().then(setDb)

@@ -31,6 +31,20 @@ export function usePref<T>(key: string, fallback: T): [T, (v: T) => void] {
 
 export const PREF_WALLPAPER = 'rt_desktop_wallpaper'
 export const PREF_SHOW_WELCOME = 'rt_desktop_show_welcome'
+/** The app that opens with RollerToolkit (an app id, or 'none'). Before this choice existed there was only an on/off
+ *  for About (PREF_SHOW_WELCOME), so a visitor who had turned About off starts with 'none'. */
+export const PREF_START_APP = 'rt_desktop_start_app'
+export const START_NONE = 'none'
+/** the one-time note about that choice was closed (About's note and the desktop's share it) */
+export const PREF_TIP_START_APP = 'rt_tip_start_app_seen'
+const startFallback = () => (readPref(PREF_SHOW_WELCOME, true) ? 'welcome' : START_NONE)
+export function readStartApp(): string {
+  return readPref<string | null>(PREF_START_APP, null) || startFallback()
+}
+export function useStartApp(): [string, (v: string) => void] {
+  const [v, set] = usePref<string | null>(PREF_START_APP, null)
+  return [v || startFallback(), set]
+}
 export const PREF_ICON_CELLS = 'rt_desktop_icon_cells'
 /** 'fit' = whole picture visible (sides blurred if the screen shape differs), 'fill' = cover the screen */
 export const PREF_WALLPAPER_FIT = 'rt_desktop_wallpaper_fit'

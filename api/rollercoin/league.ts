@@ -167,7 +167,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json(live)
   }
 
-  // not recent: collect now (at most every 15 minutes site-wide), then the newest live stats however old
+  // not recent: collect now (at most every 5 minutes site-wide), then the newest live stats however old
   try { await collectLiveStats() } catch { /* the collector is down: use what's saved */ }
   const fresh = (await liveSnapshot(league, leagueId)) ?? (await liveSnapshot(league, leagueId, true))
   if (fresh && fresh.basis === 'live') {

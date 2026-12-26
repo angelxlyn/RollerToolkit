@@ -53,11 +53,15 @@ export function clampRect(r: Rect): Rect {
   return { x, y, w, h }
 }
 
-/** fully above the taskbar (moved up, and only made shorter if it's taller than the space) */
-function aboveTaskbar(r: Rect): Rect {
+/**
+ * Fully on screen: moved in from whichever edge it hangs over, and only made smaller if it's bigger than the screen.
+ * Used whenever a window is shown again (the site reopening, a restore from the taskbar, the browser window resized):
+ * a window dragged half off the edge, or saved on a bigger screen, comes back whole instead of stuck at the edge.
+ */
+function onScreen(r: Rect): Rect {
   const d = deskSize()
-  const h = Math.min(r.h, d.h)
-  return { ...r, h, y: Math.max(0, Math.min(r.y, d.h - h)) }
+  const w = Math.min(Math.max(MIN_W, r.w), d.w), h = Math.min(Math.max(MIN_H, r.h), d.h)
+  return { w, h, x: Math.max(0, Math.min(r.x, d.w - w)), y: Math.max(0, Math.min(r.y, d.h - h)) }
 }
 
 function defaultRect(id: AppId, openCount: number): Rect {
@@ -82,7 +86,7 @@ function reducer(s: State, a: Action): State {
     case 'open': {
       const z = s.zTop + 1
       if (find(a.id)) {
-        return { ...s, zTop: z, activeId: a.id, windows: s.windows.map(w => (w.id === a.id ? { ...w, minimized: false, z } : w)) }
+        return { ...s, zTop: z, activeId: a.id, windows: s.windows.map(w => (w.id === a.id ? { ...w, minimized: false, z, rect: w.minimized ? onScreen(w.rect) : w.rect } : w)) }
       }
       const win: WinState = { id: a.id, rect: defaultRect(a.id, s.windows.length), minimized: false, maximized: false, z }
       return { windows: [...s.windows, win], activeId: a.id, zTop: z }
@@ -91,7 +95,7 @@ function reducer(s: State, a: Action): State {
       const w0 = find(a.id)
       if (!w0 || (s.activeId === a.id && !w0.minimized)) return s
       const z = s.zTop + 1
-      return { ...s, zTop: z, activeId: a.id, windows: s.windows.map(w => (w.id === a.id ? { ...w, minimized: false, z } : w)) }
+      return { ...s, zTop: z, activeId: a.id, windows: s.windows.map(w => (w.id === a.id ? { ...w, minimized: false, z, rect: w.minimized ? onScreen(w.rect) : w.rect } : w)) }
     }
     case 'close': {
       const windows = s.windows.filter(w => w.id !== a.id)
@@ -108,7 +112,7 @@ function reducer(s: State, a: Action): State {
     case 'setRect':
       return { ...s, windows: s.windows.map(w => (w.id === a.id ? { ...w, rect: clampRect(a.rect) } : w)) }
     case 'clampAll':
-      return { ...s, windows: s.windows.map(w => ({ ...w, rect: clampRect(w.rect) })) }
+      return { ...s, windows: s.windows.map(w => ({ ...w, rect: onScreen(w.rect) })) }
   }
 }
 
@@ -118,7 +122,7 @@ function loadState(): State {
     if (Array.isArray(raw?.windows)) {
       const windows: WinState[] = raw.windows
         .filter((w: WinState) => isAppId(w?.id) && w.rect && Number.isFinite(w.rect.x))
-        .map((w: WinState, i: number) => ({ id: w.id, rect: aboveTaskbar(clampRect(w.rect)), minimized: !!w.minimized, maximized: !!w.maximized, z: i + 1 }))
+        .map((w: WinState, i: number) => ({ id: w.id, rect: onScreen(w.rect), minimized: !!w.minimized, maximized: !!w.maximized, z: i + 1 }))
       return { windows, activeId: topVisible(windows), zTop: windows.length }
     }
   } catch { /* first visit or storage unavailable */ }

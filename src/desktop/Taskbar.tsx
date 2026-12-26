@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, ExternalLink } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APPS, APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
@@ -7,6 +7,9 @@ import { TASKBAR_H, useWindowManager } from './windowStore'
 import { WIDGETS, openWidget, type WidgetId } from './widgets'
 import { sortApps, useAppOrder } from './prefs'
 import { serverNow, syncServerTime } from '../lib/serverTime'
+import { searchMore, type MoreResult } from './searchMore'
+import { sendToApp } from '../lib/appTarget'
+import { rcImg } from '../lib/rcImage'
 
 /** RollerCoin's time (shown in the viewer's own timezone), changing right as each minute starts */
 function useClock() {
@@ -29,16 +32,66 @@ function useClock() {
 /** the order of the window buttons in the taskbar */
 const LS_TASKBAR_ORDER = 'rt_taskbar_order'
 
-type Result = { kind: 'app'; id: AppId; title: string } | { kind: 'widget'; id: WidgetId; title: string; icon?: string }
+type Result = { kind: 'app'; id: AppId; title: string } | { kind: 'widget'; id: WidgetId; title: string; icon?: string } | MoreResult
 
-/** apps and desktop widgets whose name or keywords contain the search */
+/** apps and desktop widgets whose name or keywords contain the search, A–Z by name */
 function matches(q: string): Result[] {
   const s = q.trim().toLowerCase()
   if (!s) return []
-  return [
+  const found: Result[] = [
     ...APPS.filter(a => `${a.title} ${a.label ?? ''} ${a.keywords ?? ''}`.toLowerCase().includes(s)).map(a => ({ kind: 'app' as const, id: a.id, title: a.title })),
     ...WIDGETS.filter(w => `${w.title} ${w.keywords}`.toLowerCase().includes(s)).map(w => ({ kind: 'widget' as const, id: w.id, title: w.title, icon: w.icon })),
   ]
+  return found.sort((x, y) => x.title.localeCompare(y.title))
+}
+
+/** the last 5 apps / widgets opened from the search (newest first), shown when the empty search box is clicked */
+const LS_SEARCH_RECENT = 'rt_search_recent'
+function readRecent(): Result[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_SEARCH_RECENT) || '[]') as ({ kind: string; id: string } & Record<string, unknown>)[]
+    return raw.flatMap((r): Result[] => {
+      // miners, hamsters and posts are kept whole (name, picture, link), since they aren't in a list here
+      if (r.kind === 'miner' && typeof r.title === 'string') return [{ kind: 'miner', id: r.id, title: r.title, icon: typeof r.icon === 'string' ? r.icon : null, merges: r.merges === true }]
+      if ((r.kind === 'merge' || r.kind === 'hamster') && typeof r.title === 'string') return [{ kind: r.kind, id: r.id, title: r.title, icon: typeof r.icon === 'string' ? r.icon : null }]
+      if (r.kind === 'post' && typeof r.title === 'string' && typeof r.link === 'string') return [{ kind: 'post', id: r.id, title: r.title, link: r.link }]
+      if (r.kind === 'app' && r.id in APP_BY_ID) return [{ kind: 'app', id: r.id as AppId, title: APP_BY_ID[r.id as AppId].title }]
+      const w = r.kind === 'widget' ? WIDGETS.find(x => x.id === r.id) : undefined
+      return w ? [{ kind: 'widget', id: w.id, title: w.title, icon: w.icon }] : []
+    }).slice(0, 5)
+  } catch { return [] }
+}
+function saveRecent(list: Result[]) {
+  try { localStorage.setItem(LS_SEARCH_RECENT, JSON.stringify(list.map(r => (r.kind === 'app' || r.kind === 'widget' ? { kind: r.kind, id: r.id } : r)))) } catch { /* storage unavailable */ }
+}
+
+const KIND_TAG: Partial<Record<Result['kind'], string>> = { widget: 'Widget', miner: 'Miner', merge: 'Merges', hamster: 'Hamster', post: 'Blog' }
+
+/** one search result row: its picture, name and (for anything but an app) what it is */
+function ResultRow({ r, first, onPick }: { r: Result; first?: boolean; onPick: (r: Result) => void }) {
+  // a miner that can be merged: the row opens Miner Collection, its Merges button opens its merges (and Recent then
+  // keeps it as Merges)
+  const [bad, setBad] = useState(false)
+  const pic = r.kind === 'app' ? <AppIcon id={r.id} size={26} />
+    : r.kind === 'widget' ? <WidgetIcon icon={r.icon} size={26} />
+    : r.kind === 'post' ? <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-md bg-cyan-500/15"><ExternalLink className="h-3.5 w-3.5 text-cyan-300" /></span>
+    : r.icon && !bad ? <img src={r.kind === 'hamster' ? rcImg(r.icon) : r.icon} alt="" onError={() => setBad(true)} className="h-[26px] w-[26px] shrink-0 object-contain" style={{ imageRendering: 'pixelated' }} />
+    : <span className="h-[26px] w-[26px] shrink-0 rounded-md bg-white/10" />
+  const withMerges = r.kind === 'miner' && r.merges
+  return (
+    <div role="option" aria-selected={!!first} className={cn('flex items-center gap-1 rounded-lg hover:bg-white/10', first && 'bg-white/5')}>
+      <button type="button" onClick={() => onPick(r)}
+        title={r.kind === 'post' ? 'Opens on RollerCoin\'s blog' : r.kind === 'miner' ? 'Open in Miner Collection' : r.kind === 'merge' ? 'Open its merges' : undefined}
+        className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left text-sm text-white">
+        {pic}<span className="min-w-0 flex-1 truncate">{r.title}</span>
+        {KIND_TAG[r.kind] && !withMerges && <span className="ml-auto shrink-0 text-[10px] uppercase tracking-wider text-slate-500">{KIND_TAG[r.kind]}</span>}
+      </button>
+      {withMerges && (
+        <button type="button" onClick={() => onPick({ kind: 'merge', id: r.id, title: r.title, icon: r.icon })} title="Open its merges"
+          className="mr-1 shrink-0 rounded-md border border-fuchsia-400/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fuchsia-200 hover:bg-fuchsia-500/20">Merges</button>
+      )}
+    </div>
+  )
 }
 
 function WidgetIcon({ icon, size }: { icon?: string; size: number }) {
@@ -98,7 +151,28 @@ export const Taskbar = memo(function Taskbar() {
   const [startOpen, setStartOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
-  const results = useMemo(() => matches(query), [query])
+  const appResults = useMemo(() => matches(query), [query])
+  // miners, hamsters and blog posts: asked a moment after typing stops (not on every key)
+  const [more, setMore] = useState<{ q: string; miners: MoreResult[]; hamsters: MoreResult[]; posts: MoreResult[] } | null>(null)
+  useEffect(() => {
+    const q = query.trim()
+    if (q.length < 2) { setMore(null); return }
+    const ctrl = new AbortController()
+    const t = window.setTimeout(() => {
+      searchMore(q, ctrl.signal).then(r => { if (!ctrl.signal.aborted) setMore({ q, ...r }) }).catch(() => {})
+    }, 250)
+    return () => { window.clearTimeout(t); ctrl.abort() }
+  }, [query])
+  const moreNow = more && more.q === query.trim() ? more : null
+  const searching = query.trim().length >= 2 && !moreNow
+  const groups = [
+    { label: 'Apps', items: appResults as Result[] },
+    { label: 'Miners', items: moreNow?.miners ?? [] },
+    { label: 'Hamsters', items: moreNow?.hamsters ?? [] },
+    { label: 'Blog', items: moreNow?.posts ?? [] },
+  ].filter(g => g.items.length)
+  const results = groups.flatMap(g => g.items)
+  const [recent, setRecent] = useState<Result[]>(readRecent)
   const barRef = useRef<HTMLDivElement>(null)
 
   // close the Start menu / search results on outside click or Escape
@@ -112,9 +186,20 @@ export const Taskbar = memo(function Taskbar() {
     return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey) }
   }, [])
 
-  const pick = (r: Result) => {
-    if (r.kind === 'app') wm.open(r.id); else openWidget(r.id)
+  const done = (r: Result) => {
+    const next = [r, ...recent.filter(x => !(x.kind === r.kind && x.id === r.id))].slice(0, 5)
+    setRecent(next); saveRecent(next)
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
     setQuery(''); setSearchFocused(false); setStartOpen(false)
+  }
+  const pick = (r: Result) => {
+    if (r.kind === 'app') wm.open(r.id)
+    else if (r.kind === 'widget') openWidget(r.id)
+    else if (r.kind === 'miner') { sendToApp('miners', { name: r.title }); wm.open('miners') }
+    else if (r.kind === 'merge') { sendToApp('merge', { minerId: r.id }); wm.open('merge') }
+    else if (r.kind === 'hamster') { sendToApp('hamsters', { id: r.id }); wm.open('hamsters') }
+    else window.open(r.link, '_blank', 'noopener,noreferrer')
+    done(r)
   }
   // taskbar order: the order windows were opened in (a new one goes last); drag a button to move it
   const [order, setOrder] = useState<AppId[]>(() => {
@@ -230,18 +315,27 @@ export const Taskbar = memo(function Taskbar() {
 
         {/* Search (results open right above the box) */}
         <div className="relative hidden md:block">
+        {searchFocused && !query.trim() && recent.length > 0 && (
+          <div role="listbox" aria-label="Recent searches"
+            className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1.5 shadow-2xl">
+            <div className="flex items-center justify-between px-2 pb-1 pt-0.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent</p>
+              <button type="button" onClick={() => { setRecent([]); saveRecent([]) }} className="text-[11px] text-slate-400 hover:text-white">Clear</button>
+            </div>
+            {recent.map(r => <ResultRow key={`${r.kind}-${r.id}`} r={r} onPick={pick} />)}
+          </div>
+        )}
         {searchFocused && query.trim() && (
           <div role="listbox" aria-label="Search results"
-            className="absolute left-0 bottom-[calc(100%+14px)] w-[min(340px,calc(100vw-1rem))] rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1.5 shadow-2xl">
-            {results.length === 0
-              ? <p className="px-3 py-2 text-xs text-slate-400">Nothing matches "{query}".</p>
-              : results.map((r, i) => (
-                <button key={`${r.kind}-${r.id}`} role="option" aria-selected={i === 0} type="button" onClick={() => pick(r)}
-                  className={cn('w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm text-white hover:bg-white/10', i === 0 && 'bg-white/5')}>
-                  {r.kind === 'app' ? <AppIcon id={r.id} size={26} /> : <WidgetIcon icon={r.icon} size={26} />}{r.title}
-                  {r.kind === 'widget' && <span className="ml-auto text-[10px] uppercase tracking-wider text-slate-500">Widget</span>}
-                </button>
-              ))}
+            className="absolute left-0 bottom-[calc(100%+14px)] max-h-[min(560px,calc(100dvh-120px))] w-[min(360px,calc(100vw-1rem))] overflow-y-auto rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1.5 shadow-2xl">
+            {groups.map(g => (
+              <div key={g.label} className="[&+&]:mt-1.5 [&+&]:border-t [&+&]:border-white/10 [&+&]:pt-1.5">
+                <p className="px-2 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{g.label}</p>
+                {g.items.map(r => <ResultRow key={`${r.kind}-${r.id}`} r={r} first={r === results[0]} onPick={pick} />)}
+              </div>
+            ))}
+            {searching && <p className="px-3 py-2 text-xs text-slate-400">Searching miners, hamsters and the blog…</p>}
+            {!searching && results.length === 0 && <p className="px-3 py-2 text-xs text-slate-400">Nothing matches "{query}".</p>}
           </div>
         )}
         <label className="flex h-9 w-48 items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-3 focus-within:border-fuchsia-400/60">
@@ -250,6 +344,7 @@ export const Taskbar = memo(function Taskbar() {
             value={query}
             onChange={e => { setQuery(e.target.value); setSearchFocused(true) }}
             onFocus={() => { setSearchFocused(true); setStartOpen(false) }}
+            onClick={() => { setSearchFocused(true); setStartOpen(false) }}
             onKeyDown={e => { if (e.key === 'Enter' && results[0]) pick(results[0]) }}
             placeholder="Search"
             aria-label="Search"

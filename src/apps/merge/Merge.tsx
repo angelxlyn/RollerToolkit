@@ -6,6 +6,7 @@ import { FORGE_DISCOUNTS } from '../../constants'
 import { cn } from '../../lib/utils'
 import PartsCalculator from './parts/PartsCalculator'
 import MinerMerge from './miners/MinerMerge'
+import { useAppTarget } from '../../lib/appTarget'
 
 const TABS = [
   { id: 'parts',  label: 'Parts',  icon: partsIcon },    // src/assets/icons
@@ -31,6 +32,9 @@ function loadForge() {
 export default function Merge() {
   // each Merge window keeps its own tab
   const [tab, setTab] = useState<TabId>('parts')
+  // opened from the taskbar search on one miner: the Miners tab on that miner (n: a new request each time)
+  const [openMiner, setOpenMiner] = useState<{ id: string; n: number } | null>(null)
+  useAppTarget('merge', t => { setTab('miners'); setOpenMiner(o => ({ id: t.minerId, n: (o?.n ?? 0) + 1 })) })
   // Shared by parts and miner merging
   const [forgeLevel, setForgeLevel] = useState(loadForge)
   const changeForge = (lvl: number) => {
@@ -120,7 +124,7 @@ export default function Merge() {
       </div>
 
       {/* both tabs share the forge level above */}
-      {tab === 'parts' ? <PartsCalculator forgeLevel={forgeLevel} /> : <MinerMerge forgeLevel={forgeLevel} />}
+      {tab === 'parts' ? <PartsCalculator forgeLevel={forgeLevel} /> : <MinerMerge forgeLevel={forgeLevel} openMiner={openMiner} />}
     </div>
   )
 }

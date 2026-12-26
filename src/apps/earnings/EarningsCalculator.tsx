@@ -474,23 +474,6 @@ export default function EarningsCalculator() {
   const wm = useOptionalWindowManager()
   const calculatorInFront = !wm || (wm.activeId === 'earnings' && wm.windows.some(w => w.id === 'earnings' && !w.minimized))
   const [lastBlockUpdate, setLastBlockUpdate] = useState<NonNullable<typeof blockNotice> | null>(null)
-  // fresh stats while it's being used: every 15 minutes, only while the calculator is in front and the tab is visible
-  // (coming back after longer refreshes right away). Many visitors share one collect: the server's limit is the same.
-  const lastAuto = useRef(Date.now())
-  const autoRefresh = useRef<() => void>(() => {})
-  autoRefresh.current = () => {
-    if (!calculatorInFront || document.visibilityState !== 'visible' || !selectedLeague || live.loading) return
-    if (Date.now() - lastAuto.current < 15 * 60 * 1000) return
-    lastAuto.current = Date.now()
-    live.refresh()
-  }
-  useEffect(() => {
-    const tick = () => autoRefresh.current()
-    const id = window.setInterval(tick, 60 * 1000)
-    document.addEventListener('visibilitychange', tick)
-    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick) }
-  }, [])
-  useEffect(() => { autoRefresh.current() }, [calculatorInFront])
   useEffect(() => {
     const controller = new AbortController()
     fetchLatestBlockRewardUpdate(controller.signal)

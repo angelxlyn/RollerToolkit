@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { setPageMeta } from '../lib/seo'
-import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame } from 'lucide-react'
+import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame, Power } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
 import { DesktopIcons, cellsByName, cellsByUse } from './DesktopIcons'
 import { WindowFrame } from './WindowFrame'
@@ -9,8 +9,8 @@ import { BonusQuestWidget } from './BonusQuestWidget'
 import { PromoCodeWidget } from './PromoCodeWidget'
 import { GoalWidget } from './GoalWidget'
 import { WindowManagerProvider, useWindowManager, TASKBAR_H } from './windowStore'
-import { PREF_ICON_CELLS, PREF_SHOW_WELCOME, PREF_ICON_SIZE, PREF_SHOW_ICONS, readPref, usePref, type IconSize } from './prefs'
-import type { AppId } from '../apps/registry'
+import { PREF_ICON_CELLS, PREF_ICON_SIZE, PREF_SHOW_ICONS, PREF_START_APP, PREF_TIP_START_APP, readStartApp, useStartApp, usePref, type IconSize } from './prefs'
+import { isAppId, START_OPTIONS, type AppId } from '../apps/registry'
 import { pathForApp } from '../lib/appRoutes'
 import { useUpdateAvailable } from '../lib/updateCheck'
 import MobileShell from '../mobile/MobileShell'
@@ -46,6 +46,7 @@ export default function Desktop({ initialApp }: { initialApp?: AppId }) {
           </div>
         </div>
       )}
+      <StartAppNotice />
       {offer && (
         <div role="alertdialog" aria-label="Switch layout" className="pointer-events-auto flex justify-center">
           <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
@@ -63,6 +64,30 @@ export default function Desktop({ initialApp }: { initialApp?: AppId }) {
       )}
       </div>
     </WindowManagerProvider>
+  )
+}
+
+/**
+ * The one-time note about choosing the app that opens at start, for visitors who had turned About off before (they
+ * start with None, so they'd never see the note at the top of About). Gone after Got it, Choose, or any choice.
+ */
+function StartAppNotice() {
+  const wm = useWindowManager()
+  const [seen, setSeen] = usePref<boolean>(PREF_TIP_START_APP, false)
+  const [chosen] = usePref<string | null>(PREF_START_APP, null)
+  const [startApp] = useStartApp()
+  if (seen || chosen || startApp !== 'none') return null
+  return (
+    <div role="alertdialog" aria-label="New setting" className="pointer-events-auto flex justify-center">
+      <div className="flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-fuchsia-400/40 bg-tint-1b1033/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-xl">
+        <Power className="h-4 w-4 shrink-0 text-fuchsia-300" />
+        <p className="min-w-0 flex-1"><span className="font-semibold text-fuchsia-300">New:</span> you can now choose which app opens when RollerToolkit opens, or keep none.</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setSeen(true)} className="rounded-lg px-3 py-1.5 font-semibold text-slate-300 hover:bg-white/10">Got it</button>
+          <button type="button" onClick={() => { setSeen(true); wm.open('personalize') }} className="rounded-lg bg-purple-500 px-3 py-1.5 font-semibold text-white hover:bg-purple-600">Choose</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -130,7 +155,8 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const wm = useWindowManager()
   const compact = useCompact()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const [sub, setSub] = useState<'view' | 'sort' | null>(null)   // the open side menu
+  const [sub, setSub] = useState<'view' | 'sort' | 'start' | null>(null)   // the open side menu
+  const [startApp, setStartApp] = useStartApp()
   // "Refresh" redraws the wallpaper and icons (open apps are left alone)
   const [refreshKey, setRefreshKey] = useState(0)
   const [, setCells] = usePref(PREF_ICON_CELLS, {})
@@ -138,11 +164,12 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const [showIcons, setShowIcons] = usePref<boolean>(PREF_SHOW_ICONS, true)
   const started = useRef(false)
 
-  // Startup: the Welcome window (unless turned off), then the app from an old link like /earnings
+  // Startup: the app the visitor chose to open at start (About unless changed; or none), then the app from a link like /earnings
   useEffect(() => {
     if (started.current) return
     started.current = true
-    if (readPref(PREF_SHOW_WELCOME, true)) wm.open('welcome', { silent: true })
+    const start = readStartApp()
+    if (isAppId(start) && start !== initialApp) wm.open(start, { silent: true })
     if (initialApp) wm.open(initialApp)
   }, [initialApp, wm])
 
@@ -204,18 +231,20 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
         // Windows-style: View › and Sort by › open a side menu on hover (to the left if there's no room)
         const W = 216, SUB_W = 200
         const left = Math.min(menu.x, window.innerWidth - W - 8)
-        const top = Math.max(8, Math.min(menu.y, window.innerHeight - TASKBAR_H - 200))
+        const top = Math.max(8, Math.min(menu.y, window.innerHeight - TASKBAR_H - 240))
         const subSide = left + W + SUB_W > window.innerWidth - 8 ? 'right-full mr-1' : 'left-full ml-1'
         const row = 'w-full flex items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm text-slate-100 hover:bg-white/10'
         const panel = 'rounded-xl border border-fuchsia-400/40 bg-tint-1b1033/95 backdrop-blur-xl p-1 shadow-2xl'
         const close = () => { setMenu(null); setSub(null) }
-        const parent = (id: 'view' | 'sort', label: string, Icon: typeof LayoutGrid, children: React.ReactNode) => (
+        const parent = (id: 'view' | 'sort' | 'start', label: string, Icon: typeof LayoutGrid, children: React.ReactNode) => (
           <div className="relative" onMouseEnter={() => setSub(id)}>
             <button role="menuitem" aria-haspopup="menu" aria-expanded={sub === id} type="button" onClick={() => setSub(s => (s === id ? null : id))}
               className={`${row} ${sub === id ? 'bg-white/10' : ''}`}>
               <Icon className="h-4 w-4 text-fuchsia-300" />{label}<ChevronRight className="ml-auto h-4 w-4 text-slate-400" />
             </button>
-            {sub === id && <div role="menu" className={`absolute top-0 ${subSide} ${panel}`} style={{ width: SUB_W }}>{children}</div>}
+            {/* a long side menu (Open at start) scrolls instead of running under the taskbar */}
+            {sub === id && <div role="menu" className={`absolute top-0 overflow-y-auto ${subSide} ${panel}`}
+              style={{ width: SUB_W, maxHeight: Math.max(160, window.innerHeight - TASKBAR_H - top - 16) }}>{children}</div>}
           </div>
         )
         const mark = (on: boolean, kind: 'radio' | 'check') => (
@@ -241,6 +270,13 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
               <button role="menuitem" type="button" onClick={() => { setCells(cellsByUse()); close() }} className={row} title="The apps you open most come first">
                 <Flame className="h-4 w-4 text-fuchsia-300" />Most used
               </button>
+            </>)}
+            {parent('start', 'Open at start', Power, <>
+              {START_OPTIONS.map(([v, label]) => (
+                <button key={v} role="menuitemradio" aria-checked={startApp === v} type="button" onClick={() => { setStartApp(v); close() }} className={row}>
+                  {mark(startApp === v, 'radio')}{label}
+                </button>
+              ))}
             </>)}
             <div onMouseEnter={() => setSub(null)}>
               <button role="menuitem" type="button" onClick={() => { setRefreshKey(k => k + 1); close() }} className={row}>

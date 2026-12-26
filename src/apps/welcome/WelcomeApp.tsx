@@ -1,8 +1,9 @@
 import { Youtube, Instagram } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { FeedbackDialog, useMyFeedback } from '../../components/FeedbackDialog'
 import Dashboard from './Dashboard'
-import { PREF_SHOW_WELCOME, usePref } from '../../desktop/prefs'
+import { useStartApp, usePref, PREF_START_APP, PREF_TIP_START_APP } from '../../desktop/prefs'
+import { START_OPTIONS } from '../registry'
 
 /** brand marks lucide doesn't have (paths from Simple Icons) */
 const XLogo = () => (
@@ -40,11 +41,27 @@ const SOCIALS: { label: string; site: string; url: string; icon: ReactNode; colo
 
 /** About: the old home page, plus who made it, where to reach them, and the "show at startup" choice. */
 export default function WelcomeApp() {
-  const [show, setShow] = usePref(PREF_SHOW_WELCOME, true)
+  const [startApp, setStartApp] = useStartApp()
+  // a one-time note about choosing the app that opens at start (gone for good after Got it, or once a choice is made
+  // anywhere: here, Personalize or the desktop menu)
+  const [tipSeen, setTipSeen] = usePref<boolean>(PREF_TIP_START_APP, false)
+  const [chosen] = usePref<string | null>(PREF_START_APP, null)
+  const startRef = useRef<HTMLSelectElement>(null)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const mine = useMyFeedback()
   return (
     <div className="space-y-6 px-4 pb-2">
+      {!tipSeen && !chosen && (
+        <div className="mx-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/10 px-4 py-2.5 text-sm text-slate-200">
+          <p className="min-w-0 flex-1"><span className="font-semibold text-fuchsia-300">New:</span> choose which app opens when RollerToolkit opens, or none at all. It's at the bottom of this page, in Personalize, and in the desktop's right-click menu.</p>
+          <div className="flex shrink-0 gap-2">
+            <button type="button" onClick={() => { startRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); startRef.current?.focus() }}
+              className="rounded-lg bg-fuchsia-500/80 px-3 py-1.5 text-xs font-semibold text-white hover:bg-fuchsia-500">Choose</button>
+            <button type="button" onClick={() => setTipSeen(true)}
+              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10">Got it</button>
+          </div>
+        </div>
+      )}
       <Dashboard />
       {/* footer: about RollerToolkit and how to reach me on the left, my socials on the right */}
       <div className="mx-6 rounded-2xl border border-slate-700/50 bg-gradient-to-r from-tint-1a1328 via-tint-201734 to-tint-1a1328 p-5 sm:p-6">
@@ -113,9 +130,12 @@ export default function WelcomeApp() {
         </div>
       </div>
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} tool="About" mine={mine} />
-      <label className="mx-6 flex cursor-pointer select-none items-center gap-2 text-sm text-slate-400 hover:text-slate-200">
-        <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} className="h-4 w-4 accent-purple-500" />
-        Show this window when RollerToolkit opens
+      <label className="mx-6 flex flex-wrap select-none items-center gap-2 text-sm text-slate-400">
+        Open when RollerToolkit opens:
+        <select ref={startRef} value={startApp} onChange={e => setStartApp(e.target.value)}
+          className="h-8 rounded-lg border border-white/10 bg-white/[0.06] px-2.5 text-sm text-white focus:border-purple-400 focus:outline-none [&>option]:bg-tint-1a1328">
+          {START_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
       </label>
     </div>
   )

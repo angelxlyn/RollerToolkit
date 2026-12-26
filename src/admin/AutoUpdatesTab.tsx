@@ -86,7 +86,7 @@ export function AutoUpdatesTab() {
 
   const questToday = quest && new Date(quest.end_date).getTime() > Date.now()
   const parts = [
-    { key: 'stats' as const, icon: Radio, title: 'Live league stats', at: st?.lastOkAt, schedule: 'While Earnings is in use: when it opens, every 15 minutes while it is in front, on refresh or a username fetch (at most every 15 minutes site-wide)',
+    { key: 'stats' as const, icon: Radio, title: 'Live league stats', at: st?.lastOkAt, schedule: 'While Earnings is in use: when it opens, on refresh or a username fetch (at most every 5 minutes site-wide)',
       detail: st?.lastOkAt ? `${st.leagues ?? '?'} leagues · rewards, block times and Google Sheets updated` : 'Not collected yet.', good: !!st?.lastOkAt },
     { key: 'quests' as const, icon: Sparkles, title: 'Daily bonus quest', at: st?.questAt, schedule: 'Every day at 8:01 AM (UTC+8), retrying every 5 minutes until 8:31 if RollerCoin is late',
       detail: questToday ? `Today: ${questTitle(quest!.bonus)} · ${quest!.bonus.rewards.map(rewardText).join(' + ')}` : 'Today\'s quest isn\'t saved yet.', good: !!questToday },
