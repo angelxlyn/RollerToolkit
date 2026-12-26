@@ -2,6 +2,9 @@ import type { Config } from 'tailwindcss'
 import { PALETTES, TINTS, cssVar, varScale } from './src/theme/palette'
 
 export default {
+  // hover looks only on devices that can hover (a mouse or trackpad): on a phone a tapped button kept its hover look
+  // (highlight, a + badge) until something else was tapped
+  future: { hoverOnlyWhenSupported: true },
   content: [
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
@@ -54,6 +57,8 @@ export default {
         'pulse-slow':  'pulse 3s ease-in-out infinite',
         'spin-slow':   'spin 8s linear infinite',
         'glow':        'glow 2s ease-in-out infinite alternate',
+        // a quick blink on what was tapped (and on where a miner went), since phones show no hover
+        'tap-blink':   'tapBlink 0.5s ease-out',
       },
       keyframes: {
         fadeIn: {
@@ -67,6 +72,11 @@ export default {
         slideIn: {
           from: { opacity: '0', transform: 'translateX(-20px)' },
           to:   { opacity: '1', transform: 'translateX(0)' },
+        },
+        tapBlink: {
+          '0%':   { boxShadow: '0 0 0 0 rgb(var(--c-purple-500) / 0)', filter: 'brightness(1)' },
+          '30%':  { boxShadow: '0 0 0 3px rgb(var(--c-purple-500) / 0.8)', filter: 'brightness(1.35)' },
+          '100%': { boxShadow: '0 0 0 0 rgb(var(--c-purple-500) / 0)', filter: 'brightness(1)' },
         },
         glow: {
           from: { boxShadow: '0 0 10px rgb(var(--c-purple-500) / 0.3)' },

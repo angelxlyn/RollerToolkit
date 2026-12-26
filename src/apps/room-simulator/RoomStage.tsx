@@ -39,6 +39,9 @@ export interface StageDrag {
   kind: 'miner' | 'rack' | null              // what's being dragged now (from here or the inventory)
   minerCells?: number                        // the dragged miner's cells (a 2-cell one takes a whole shelf)
   rackRows?: number                          // the dragged rack's shelves (the spot it'd take is that tall)
+  minerUid?: string                          // the miner being dragged (lit while it's carried, finger or mouse)
+  blink?: { uid: string; n: number } | null  // the miner just put in (it blinks once)
+  rackId?: string                            // the rack being dragged
   startMiner: (m: OwnedMiner) => void
   startRack: (id: string) => void
   end: () => void
@@ -118,6 +121,7 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
               <RackSprite id={rack.imageId ?? (rack.rows === 4 ? REGULAR_RACK : null)} rows={rack.rows}
                 style={{ left: x - RACK_W / 2, top: y - h, width: RACK_W, height: h }}
                 title={`${rack.name}${rack.bonus > 0 ? ` · +${rack.bonus}%` : ''} · ${formatHashrate(layout.rawPower)}${editing && drag ? ' · drag to move it' : ''}`}
+                dragged={drag?.rackId === rack.id}
                 drag={editing && drag ? {
                   start: (e: React.DragEvent<HTMLDivElement>) => {
                     // the picture that follows the pointer: this rack and its miners only
@@ -164,8 +168,8 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
                   const cx = cells >= 2 ? x : x + (cell === 0 ? -17 : 17)
                   cell += cells
                   return (
-                    <MinerSprite key={m.uid} m={m} rackId={rack.id} cx={cx} foot={foot} urls={minerUrls(m)} isNew={isNew(m)}
-                      editing={editing} onClick={() => onMinerClick(m)}
+                    <MinerSprite key={drag?.blink?.uid === m.uid ? `${m.uid}:${drag.blink.n}` : m.uid} blink={drag?.blink?.uid === m.uid} m={m} rackId={rack.id} cx={cx} foot={foot} urls={minerUrls(m)} isNew={isNew(m)}
+                      editing={editing} onClick={() => onMinerClick(m)} dragged={drag?.minerUid === m.uid}
                       drag={editing && drag ? { start: () => drag.startMiner(m), end: drag.end } : undefined} />
                   )
                 })
@@ -179,10 +183,10 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
 }
 
 /** a rack's game picture (a sheet of 2 frames: the first is drawn); a plain rack when there's none */
-function RackSprite({ id, rows, style, title, drag }: { id: string | null; rows: number; style: React.CSSProperties; title: string; drag?: { start: (e: React.DragEvent<HTMLDivElement>) => void; end: () => void } }) {
+function RackSprite({ id, rows, style, title, drag, dragged }: { id: string | null; rows: number; style: React.CSSProperties; title: string; drag?: { start: (e: React.DragEvent<HTMLDivElement>) => void; end: () => void }; dragged?: boolean }) {
   const [bad, setBad] = useState(!id)
   return (
-    <div className={cn('absolute overflow-hidden', drag && 'cursor-grab active:cursor-grabbing [-webkit-touch-callout:none]')} style={style} title={title}
+    <div className={cn('absolute overflow-hidden', drag && 'cursor-grab active:cursor-grabbing [-webkit-touch-callout:none]', dragged && 'opacity-60 outline outline-2 outline-purple-300')} style={style} title={title}
       {...(drag ? {
         draggable: true, 'data-touch-drag': '',
         onDragStart: (e: React.DragEvent<HTMLDivElement>) => { e.dataTransfer.setData('text/plain', 'rack'); e.dataTransfer.effectAllowed = 'move'; drag.start(e) },
@@ -209,9 +213,9 @@ function RackSprite({ id, rows, style, title, drag }: { id: string | null; rows:
 const GIF = { w: 126, h: 100, twoCellW: 101, foot: 72 }
 const GIF_SCALE = 52 / GIF.twoCellW
 
-function MinerSprite({ m, rackId, cx, foot, urls, isNew, editing, onClick, drag }: {
+function MinerSprite({ m, rackId, cx, foot, urls, isNew, editing, onClick, drag, dragged, blink }: {
   m: OwnedMiner; rackId: string; cx: number; foot: number; urls: string[]; isNew: boolean; editing: boolean; onClick: () => void
-  drag?: { start: () => void; end: () => void }
+  drag?: { start: () => void; end: () => void }; dragged?: boolean; blink?: boolean
 }) {
   const [i, setI] = useState(0)
   const w = GIF.w * GIF_SCALE, h = GIF.h * GIF_SCALE
@@ -231,7 +235,7 @@ function MinerSprite({ m, rackId, cx, foot, urls, isNew, editing, onClick, drag 
         },
         onDragEnd: drag.end,
       } : {})}
-      className={cn('absolute z-10 [-webkit-touch-callout:none]', editing ? 'cursor-pointer hover:outline hover:outline-1 hover:outline-red-400/80' : 'cursor-default', isNew && 'outline outline-1 outline-purple-400/80')}
+      className={cn('absolute z-10 [-webkit-touch-callout:none]', dragged && 'opacity-50 outline outline-1 outline-purple-300', blink && 'animate-tap-blink rounded-sm', editing ? 'cursor-pointer hover:outline hover:outline-1 hover:outline-red-400/80' : 'cursor-default', isNew && 'outline outline-1 outline-purple-400/80')}
       style={{ left: cx - spotW / 2, top: foot - 25, width: spotW, height: 25 }}>
       {i < urls.length ? (
         <img src={urls[i]} alt="" draggable={false} onError={() => setI(n => n + 1)}
@@ -241,7 +245,8 @@ function MinerSprite({ m, rackId, cx, foot, urls, isNew, editing, onClick, drag 
         <span className="absolute inset-0 grid place-items-center rounded-sm bg-slate-700/80 text-[5px] leading-none text-slate-100">{m.name}</span>
       )}
       {/* rarity on the miner's top-left corner, like the game's level badge */}
-      {rarity && <span className="pointer-events-none absolute z-10" style={{ left: -3, top: -9 }}><RarityIcon rarity={rarity} size={8} /></span>}
+      {/* (none for common, like the inventory) */}
+      {rarity && rarity !== 'common' && <span className="pointer-events-none absolute z-10" style={{ left: -3, top: -9 }}><RarityIcon rarity={rarity} size={8} /></span>}
     </button>
   )
 }

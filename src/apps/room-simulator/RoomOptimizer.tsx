@@ -1098,6 +1098,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   }
   // ── Edit mode: add / take off ──
   const flash = (msg: string) => { setNotice(msg); window.setTimeout(() => setNotice(n => (n === msg ? null : n)), 3500) }
+  // the miner just put in the room (by a tap or a drop) blinks once, so you can see where it went
+  const [placedBlink, setPlacedBlink] = useState<{ uid: string; n: number } | null>(null)
+  const blinkPlaced = (uid: string) => setPlacedBlink(b => ({ uid, n: (b?.n ?? 0) + 1 }))
   /** put a miner on the first shelf of the room on screen that has room for it */
   const addMiner = (m: OwnedMiner, isExtra = false) => {
     const order = layout.racks
@@ -1110,6 +1113,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       const rows = (work.rows[r.rack.id] ?? []).map((row, j) => (j === i ? [...row, m.uid] : row))
       while (rows.length < r.rack.rows) rows.push([])
       setWork({ ...work, rows: { ...work.rows, [r.rack.id]: rows }, extra: isExtra ? [...added, m] : added })
+      blinkPlaced(m.uid)
       return
     }
     flash(`No free shelf in Room ${viewRoom}${m.cells >= 2 ? ' for a 2-cell miner' : ''}. Take a miner off or add a rack.`)
@@ -1210,6 +1214,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
       rows[src.rackId] = rows[src.rackId].map((r, i) => (i === src.shelf ? rowFrom(back) : r))
     }
     setWork({ ...work, rows, extra: fromDb ? [...added, moving] : added })
+    blinkPlaced(moving.uid)
   }
   /** a rack dropped on a spot: an empty one takes it; on another rack, the two swap places */
   const dropRackAt = (at: { col: number; row: number }) => {
@@ -1244,6 +1249,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     rackRows: dragging?.kind === 'rack' ? work.racks.find(r => r.id === dragging.id)?.rows
       : dragging?.kind === 'invRack' ? dragging.rack.rows
       : dragging?.kind === 'dbRack' ? Math.max(1, Math.round(dragging.rack.slots / 2)) : undefined,
+    minerUid: dragging?.kind === 'miner' ? dragging.uid : undefined,
+    blink: placedBlink,
+    rackId: dragging?.kind === 'rack' ? dragging.id : undefined,
     startMiner: m => startDrag({ kind: 'miner', uid: m.uid }),
     startRack: id => startDrag({ kind: 'rack', id }),
     end: endDrag,
@@ -1809,7 +1817,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={r => placeRack(r)} onAddDbRack={d => addDbRack(d)}
           editCount={invEditCount} onResetEdits={() => editInv(e => ({ ...e, miners: [], racks: [], removed: [] }))}
           onStepMiner={stepMiner} onStepRack={stepRack} onAddDbMinerToInv={addDbMinerToInv} onAddDbRackToInv={addDbRackToInv}
-          drag={{ start: startDrag, end: endDrag, fromRoom: editing && dragFromRoom, dropHere: dropOnInventory }}
+          drag={{ start: startDrag, end: endDrag, fromRoom: editing && dragFromRoom, dropHere: dropOnInventory, current: dragging }}
           emptyHint={{ miners: allMiners.length ? 'Every miner is on a rack.' : 'Paste your inventory miners in the panel to see them here.', racks: input.invRacks.length ? 'Every inventory rack is in the room.' : 'Paste your inventory racks in the panel to see them here.' }} />
   )
   const controls = (

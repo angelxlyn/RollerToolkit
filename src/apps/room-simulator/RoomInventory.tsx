@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { Search, Filter, ArrowUpDown, Check, X, Plus, Minus, ChevronLeft, ChevronRight, PencilLine, RotateCcw } from 'lucide-react'
-import { RarityIcon } from '../../components/RarityIcon'
+import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import { addedTime } from '../../lib/addedOrder'
 import sellableIcon from '../../assets/icons/sellable.svg'
 import unsellableIcon from '../../assets/icons/unsellable.svg'
 import { cn, RC, formatHashrate } from '../../lib/utils'
 import { LEVEL_NAMES, type OwnedMiner, type RoomRack, type DbRack, type RoomDrag } from './optimizer'
-import { setDragPicture, roomWidthOf, shownRect } from './dragPicture'
+import { setDragPicture, roomWidthOf, shownRect, unionRect } from './dragPicture'
 import type { Miner } from '../../types'
 
 /**
@@ -75,42 +75,54 @@ function Pic({ urls, className }: { urls: string[]; className?: string }) {
 }
 
 /** one card, like RollerCoin's inventory: picture, rarity (top-left), count (top-right), name and stats */
-function Card({ pic, rarity, count, name, stats, onClick, active, children, clickTitle = 'Add to the room', edit, controls, onDrag }: {
+function Card({ pic, rarity, count, name, stats, onClick, active, children, clickTitle = 'Add to the room', edit, controls, onDrag, dragged }: {
   pic: React.ReactNode; rarity?: string | null; count?: number; name: string; stats: React.ReactNode
   onClick?: () => void; active: boolean; children?: React.ReactNode; clickTitle?: string
   /** while editing the room: drag the card onto a spot in the room (the click still adds it to the first free one) */
   onDrag?: { start: () => void; end: () => void; kind: 'miner' | 'rack' }
+  /** it's the one being dragged now (lit, so you can see what you're carrying) */
+  dragged?: boolean
   /** your inventory edits on this item: added copies and how many the paste had */
   edit?: { added?: number; was?: number }
   controls?: React.ReactNode
 }) {
   const Tag = onClick && active ? 'button' : 'div'
   const was = edit?.was, changedCount = count != null && was != null && count !== was
+  // a quick blink when tapped, so a tap shows (phones have no hover)
+  const [blink, setBlink] = useState(0)
+  const tap = onClick && (() => { setBlink(n => n + 1); onClick() })
   return (
-    <Tag {...(Tag === 'button' ? { type: 'button' as const, onClick, title: onDrag ? `${clickTitle}, or drag it to a spot` : clickTitle } : {})}
+    <Tag key={blink} {...(Tag === 'button' ? { type: 'button' as const, onClick: tap, title: onDrag ? `${clickTitle}, or drag it to a spot` : clickTitle } : {})}
       {...(onDrag && Tag === 'button' ? {
         draggable: true, 'data-touch-drag': '',
         onDragStart: (e: React.DragEvent<HTMLElement>) => {
           e.dataTransfer.setData('text/plain', name); e.dataTransfer.effectAllowed = 'copyMove'
           // the picture that follows the pointer: the item's picture, not the whole card
-          // (with its rarity badge, put at the picture's top-left corner)
-          const img = e.currentTarget.querySelector<HTMLImageElement>('[data-card-pic] img')
-          const badge = e.currentTarget.querySelector<HTMLImageElement>('[data-card-rarity] img')
-          if (img) { const r = shownRect(img); setDragPicture(e, r, [{ img }], badge, roomWidthOf(onDrag.kind, r)) }
+          // (with its rarity badge, where it sits on the picture's corner)
+          const [img, ...badges] = [...e.currentTarget.querySelectorAll<HTMLImageElement>('[data-card-pic] img')]
+          if (img) {
+            const r = shownRect(img)
+            const area = unionRect([r, ...badges.map(b => b.getBoundingClientRect())])
+            const w = roomWidthOf(onDrag.kind, r)
+            setDragPicture(e, area, [{ img }, ...badges.map(b => ({ img: b }))], null, w ? area.width * (w / r.width) : undefined)
+          }
           onDrag.start()
         },
         onDragEnd: onDrag.end,
       } : {})}
       className={cn('group relative flex flex-col rounded-lg border-2 [-webkit-touch-callout:none] border-slate-700/80 bg-tint-1b1830 p-1 pt-2.5 text-center transition',
-        Tag === 'button' && 'hover:border-purple-400/80 hover:bg-tint-241d3e')}>
-      {rarity && <span data-card-rarity className="absolute left-2 top-2"><RarityIcon rarity={rarity} size={14} /></span>}
+        Tag === 'button' && 'hover:border-purple-400/80 hover:bg-tint-241d3e', blink > 0 && 'animate-tap-blink', dragged && 'border-purple-400 bg-tint-241d3e opacity-70')}>
+
       {count != null && (count > 0 || changedCount) && (
         <span title={changedCount ? `Pasted: ${was} · now: ${count}` : undefined}
           className={cn('absolute right-0 top-0 min-w-[26px] rounded-bl-md rounded-tr-md px-1.5 py-0.5 text-sm font-bold text-white',
             !changedCount ? 'bg-slate-600' : count! > was! ? 'bg-emerald-600' : 'bg-red-600/80')}>{count}</span>
       )}
       {Tag === 'button' && <span className="absolute right-1 bottom-1 hidden rounded bg-purple-500 p-0.5 text-white group-hover:block"><Plus className="h-3 w-3" /></span>}
-      <div data-card-pic className={cn('mx-auto flex h-16 w-full items-center justify-center', count === 0 && 'opacity-35 grayscale')}>{pic}</div>
+      {/* the rarity on the picture's own top-left corner, like the miners in the room */}
+      <div data-card-pic className={cn('mx-auto flex h-16 w-full items-center justify-center', count === 0 && 'opacity-35 grayscale')}>
+        <span className="relative flex h-full max-w-full items-center justify-center">{pic}{rarity && <RarityCorner rarity={rarity} size={12} />}</span>
+      </div>
       {children}
       <div className="mt-1 rounded-md bg-tint-2a2742 px-1 py-1">
         <p className="truncate text-[12px] text-slate-200" title={name}>{name}</p>
@@ -138,7 +150,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   onAddDbMinerToInv: (d: Miner, level: number) => void; onAddDbRackToInv: (d: DbRack) => void
   /** dragging while editing the room: start / end a drag from here, and a miner or rack dragged out of the room
    *  (fromRoom) can be dropped here to take it off */
-  drag?: { start: (d: RoomDrag) => void; end: () => void; fromRoom: boolean; dropHere: () => void }
+  drag?: { start: (d: RoomDrag) => void; end: () => void; fromRoom: boolean; dropHere: () => void; current: RoomDrag | null }
   /** sets, for the Set filter: every set's name, and the set (name) of an item or null */
   setNames: string[]
   minerSet: (m: OwnedMiner) => string | null; rackSet: (r: RoomRack) => string | null; dbMinerSet: (d: Miner) => string | null
@@ -296,6 +308,16 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
 
   // dragging works while editing the room (not while editing the inventory itself)
   const canDrag = !!drag && editing && !invEditing
+  /** the card being dragged now */
+  const isDragged = (d: RoomDrag) => {
+    const c = drag?.current
+    if (!c || c.kind !== d.kind) return false
+    if (c.kind === 'miner' && d.kind === 'miner') return c.uid === d.uid
+    if (c.kind === 'dbMiner' && d.kind === 'dbMiner') return c.id === d.id && c.level === d.level
+    if (c.kind === 'invRack' && d.kind === 'invRack') return c.rack.id === d.rack.id
+    if (c.kind === 'dbRack' && d.kind === 'dbRack') return (c.rack.id ?? c.rack.name) === (d.rack.id ?? d.rack.name)
+    return false
+  }
   const dragOf = (d: RoomDrag) => (canDrag ? {
     start: () => drag!.start(d), end: drag!.end,
     kind: (d.kind === 'miner' || d.kind === 'dbMiner' ? 'miner' : 'rack') as 'miner' | 'rack',
@@ -443,13 +465,13 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
       <div ref={rowRef} className="grid min-w-0 flex-1" style={{ gridTemplateColumns: `repeat(${perPage}, minmax(0, 1fr))`, gap: GAP }}>
         {tab === 'miners' && !all && miners.slice(from, to).map(g => (
           <Card key={g.key} active={editing && !invEditing && g.count > 0} onClick={() => onAddMiner(g.first)} rarity={minerName(g.first)} count={g.count} name={g.first.name}
-            onDrag={g.count > 0 ? dragOf({ kind: 'miner', uid: g.first.uid }) : undefined}
+            onDrag={g.count > 0 ? dragOf({ kind: 'miner', uid: g.first.uid }) : undefined} dragged={isDragged({ kind: 'miner', uid: g.first.uid })}
             edit={g} controls={invEditing && stepper(g.count, g.canRemove, dir => onStepMiner(g, dir))}
             pic={<Pic urls={imageFor(g.first)} />}
             stats={<>{formatHashrate(g.first.power)}<span className="font-normal text-slate-500"> | </span><span className="text-cyan-300">{g.first.bonus}%</span></>} />
         ))}
         {tab === 'miners' && all && dbM.slice(from, to).map(x => (
-          <Card key={`${x.d.id}:${x.k}`} active={editing || invEditing} rarity={x.k} name={x.d.name} onDrag={dragOf({ kind: 'dbMiner', id: x.d.id, level: x.lvl })}
+          <Card key={`${x.d.id}:${x.k}`} active={editing || invEditing} rarity={x.k} name={x.d.name} onDrag={dragOf({ kind: 'dbMiner', id: x.d.id, level: x.lvl })} dragged={isDragged({ kind: 'dbMiner', id: x.d.id, level: x.lvl })}
             onClick={() => { if (invEditing) { onAddDbMinerToInv(x.d, x.lvl); sayAdded(`${x.d.name} (${LEVEL_NAMES[x.lvl]})`) } else onAddDbMiner(x.d, x.lvl) }}
             clickTitle={invEditing ? 'Add to your inventory' : undefined}
             pic={<Pic urls={[RC.minerImage(x.d.id), RC.minerImagePng(x.d.id)]} />}
@@ -457,13 +479,13 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
         ))}
         {tab === 'racks' && !all && racks.slice(from, to).map(g => (
           <Card key={g.key} active={editing && !invEditing && g.count > 0} onClick={() => onAddRack(g.first)} count={g.count} name={g.first.name}
-            onDrag={g.count > 0 ? dragOf({ kind: 'invRack', rack: g.first }) : undefined}
+            onDrag={g.count > 0 ? dragOf({ kind: 'invRack', rack: g.first }) : undefined} dragged={isDragged({ kind: 'invRack', rack: g.first })}
             edit={g} controls={invEditing && stepper(g.count, g.canRemove, dir => onStepRack(g, dir))}
             pic={<Pic urls={[RC.rackImage(g.first.imageId ?? '5a4e4aca032ecc8ffe42ed81')]} />}
             stats={<span className="text-cyan-300">{g.first.bonus}%</span>} />
         ))}
         {tab === 'racks' && all && dbR.slice(from, to).map(d => (
-          <Card key={d.id ?? d.name} active={editing || invEditing} name={d.name} onDrag={dragOf({ kind: 'dbRack', rack: d })}
+          <Card key={d.id ?? d.name} active={editing || invEditing} name={d.name} onDrag={dragOf({ kind: 'dbRack', rack: d })} dragged={isDragged({ kind: 'dbRack', rack: d })}
             onClick={() => { if (invEditing) { onAddDbRackToInv(d); sayAdded(d.name) } else onAddDbRack(d) }}
             clickTitle={invEditing ? 'Add to your inventory' : undefined} pic={d.id ? <Pic urls={[RC.rackImage(d.id)]} /> : null}
             stats={<span className="text-cyan-300">{d.bonus}%</span>} />
