@@ -21,6 +21,7 @@ import { loadHamsterDb, readMine, writeMine, HAMSTER_DB_EVENT, hamsterDbChannel 
 import { RC } from '../../lib/utils'
 import { rcImg } from '../../lib/rcImage'
 import { useAppTarget } from '../../lib/appTarget'
+import { Floating } from '../../components/Floating'
 
 /**
  * Expedition.
@@ -57,12 +58,6 @@ function IconSelect<T extends string | number>({ value, options, onChange, class
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
   const current = options.find(o => o.value === value) ?? options[0]
   return (
     <div ref={ref} className="relative inline-block">
@@ -70,16 +65,16 @@ function IconSelect<T extends string | number>({ value, options, onChange, class
         className={`inline-flex items-center gap-1 h-6 rounded-full px-2 text-[10px] font-semibold ${className}`}>
         {current?.label}<ChevronDown className="h-3 w-3 opacity-70" />
       </button>
-      {open && (
-        <div className="absolute left-1/2 top-full z-30 mt-1 -translate-x-1/2 min-w-full overflow-hidden rounded-lg border border-slate-600 bg-[#13203a] py-1 shadow-xl">
-          {options.map(o => (
-            <button key={String(o.value)} type="button" onClick={() => { onChange(o.value); setOpen(false) }}
-              className={`flex w-full items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[11px] text-white hover:bg-purple-500/25 ${o.value === value ? 'bg-purple-500/15' : ''}`}>
-              {o.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* over the page (a table box or a card can't cut it off) */}
+      <Floating anchor={ref} open={open} onClose={() => setOpen(false)} align="center" matchWidth maxHeight={280}
+        className="overflow-y-auto rounded-lg border border-slate-600 bg-[#13203a] py-1 shadow-xl">
+        {options.map(o => (
+          <button key={String(o.value)} type="button" onClick={() => { onChange(o.value); setOpen(false) }}
+            className={`flex w-full items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[11px] text-white hover:bg-purple-500/25 ${o.value === value ? 'bg-purple-500/15' : ''}`}>
+            {o.label}
+          </button>
+        ))}
+      </Floating>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { RC } from '../lib/utils'
 import { rcImgOpt } from '../lib/rcImage'
+import { safeRcLink } from '../lib/safeLink'
 
 /**
  * The taskbar search beyond app names: miners, hamsters and RollerCoin blog posts. Nothing loads until someone types;
@@ -49,8 +50,10 @@ async function findPosts(q: string, signal: AbortSignal): Promise<MoreResult[]> 
   if (!r.ok) return []
   const rows = await r.json() as { id: number; title: { rendered: string }; link: string }[]
   const s = q.toLowerCase()
-  return rows.map(p => ({ kind: 'post' as const, id: String(p.id), title: plain(p.title.rendered), link: p.link }))
-    .filter(p => p.title.toLowerCase().includes(s)).slice(0, PER_GROUP)
+  return rows.flatMap(p => {
+    const link = safeRcLink(p.link)   // only RollerCoin's own https pages are opened
+    return link ? [{ kind: 'post' as const, id: String(p.id), title: plain(p.title.rendered), link }] : []
+  }).filter(p => p.title.toLowerCase().includes(s)).slice(0, PER_GROUP)
 }
 
 /** every group's matches for a search (a group that fails just comes back empty) */

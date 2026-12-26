@@ -89,7 +89,11 @@ export function DonationList() {
                   const el = e.target as HTMLImageElement
                   el.style.display = 'none'
                   if (el.parentElement) {
-                    el.parentElement.innerHTML = `<span class="text-white font-bold text-xs">${opt.symbol[0]}</span>`
+                    // the coin's first letter instead (as text, never as HTML)
+                    const letter = document.createElement('span')
+                    letter.className = 'text-white font-bold text-xs'
+                    letter.textContent = opt.symbol[0] ?? ''
+                    el.parentElement.replaceChildren(letter)
                   }
                 }}
               />

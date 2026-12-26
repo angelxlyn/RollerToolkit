@@ -6,6 +6,7 @@ import { Spinner } from '../../components/ui/Spinner'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { Button } from '../../components/ui/Button'
 import { Pager } from '../../components/Pager'
+import { safeRcLink } from '../../lib/safeLink'
 
 /**
  * RollerCoin's blog, as one list you can search by title and filter by category.
@@ -57,7 +58,7 @@ export async function fetchBlog(): Promise<BlogCache> {
   const cats: Record<number, string> = {}
   for (const c of catList as { id: number; name: string }[]) cats[c.id] = plain(c.name)
   const posts = raw.map(p => ({
-    id: p.id, date: p.date, link: p.link, title: plain(p.title.rendered), cats: p.categories ?? [],
+    id: p.id, date: p.date, link: safeRcLink(p.link) ?? 'https://rollercoin.com/blog', title: plain(p.title.rendered), cats: p.categories ?? [],
     img: media.get(p.featured_media) ?? null,
   })).sort((a, b) => b.date.localeCompare(a.date))
   return { at: Date.now(), posts, cats }
@@ -188,7 +189,7 @@ export default function BlogApp() {
           {onPage.map(p => {
             const name = catName(p)
             return (
-              <a key={p.id} href={p.link} target="_blank" rel="noopener noreferrer" title={`${p.title} (opens on RollerCoin)`}
+              <a key={p.id} href={safeRcLink(p.link) ?? 'https://rollercoin.com/blog'} target="_blank" rel="noopener noreferrer" title={`${p.title} (opens on RollerCoin)`}
                 className="group flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-tint-0c0814 transition hover:border-purple-400/50">
                 <div className="aspect-[2/1] overflow-hidden bg-slate-900">
                   {p.img && <img src={rcImg(p.img)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-[1.03]" />}

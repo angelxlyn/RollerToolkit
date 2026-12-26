@@ -10,7 +10,7 @@
     { "source": "/expedition", "destination": "/hamsters", "permanent": true }
   ],
   "rewrites": [
-    { "source": "/rc-blog/:path*", "destination": "https://rollercoin.com/blog/wp-json/wp/v2/:path*" },
+    { "source": "/rc-blog/:list(posts|categories|media)", "missing": [{ "type": "query", "key": "_jsonp" }], "destination": "https://rollercoin.com/blog/wp-json/wp/v2/:list" },
     { "source": "/img/:path*", "destination": "/api/rc-img?src=img&p=:path*" },
     { "source": "/rc/:src/:path*", "destination": "/api/rc-img?src=:src&p=:path*" },
     { "source": "/earnings", "destination": "/earnings/index.html" },

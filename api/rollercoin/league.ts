@@ -6,6 +6,14 @@ import { collectNewMiners } from './_rcMiners.js'
 import { collectEvents } from './_rcEvents.js'
 import { collectRecipes } from './_rcRecipes.js'
 import { getAdminSupabaseClient } from '../sheets/_supabaseClient.js'
+import { timingSafeEqual } from 'node:crypto'
+
+/** the schedule's secret, compared in constant time (how long a wrong guess takes says nothing about the secret) */
+function sameSecret(given: string | string[] | undefined, expected: string): boolean {
+  if (!expected || typeof given !== 'string') return false
+  const a = Buffer.from(given), b = Buffer.from(expected)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 /**
  * GET /api/rollercoin/league?league=DIAMOND%20III
@@ -61,7 +69,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try { await getAdminSupabaseClient(req) } catch { return res.status(401).json({ hasLogin: false, status: 'none' }) }
     try { return res.status(200).json(await collectorStatus()) } catch { return res.status(200).json({ hasLogin: false, status: 'none' }) }
   }
-  const isCron = !!process.env.CRON_SECRET && req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`
+  const isCron = sameSecret(req.headers.authorization, process.env.CRON_SECRET ? `Bearer ${process.env.CRON_SECRET}` : '')
   const isAdmin = async () => { try { await getAdminSupabaseClient(req); return true } catch { return false } }
   if (req.query.rc) {
     const path = String(req.query.rc)

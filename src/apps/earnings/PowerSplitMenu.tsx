@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Floating } from '../../components/Floating'
 import { ChevronDown, Eraser, PieChart, Plus, X } from 'lucide-react'
 import type { CurrencyKey } from '../../types'
 
@@ -60,12 +61,6 @@ export function CoinSelect({ value, options, onChange, buttonClassName }: {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const cur = options.find(o => o.currency === value)
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
   return (
     <div ref={ref} className="relative flex-1 min-w-0">
       <button
@@ -75,20 +70,20 @@ export function CoinSelect({ value, options, onChange, buttonClassName }: {
         {cur ? <><CoinIcon src={cur.icon} /><span className="font-semibold">{cur.symbol}</span></> : <span className="text-slate-500">Coin</span>}
         <ChevronDown className="ml-auto h-3.5 w-3.5 text-slate-500" />
       </button>
-      {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-lg border border-slate-700 bg-tint-140f20 py-1 shadow-2xl">
-          {options.length === 0 && <p className="px-2.5 py-1.5 text-xs text-slate-500">No coins left</p>}
-          {options.map(o => (
-            <button
-              key={o.currency} type="button"
-              onClick={() => { onChange(o.currency); setOpen(false) }}
-              className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-sm text-left hover:bg-slate-800 ${o.currency === value ? 'text-indigo-300' : 'text-white'}`}
-            >
-              <CoinIcon src={o.icon} /><span className="font-semibold">{o.symbol}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* over the page (a card with its edges cut off, like the Goal widget, can't hide it) */}
+      <Floating anchor={ref} open={open} onClose={() => setOpen(false)} matchWidth maxHeight={224}
+        className="overflow-y-auto rounded-lg border border-slate-700 bg-tint-140f20 py-1 shadow-2xl">
+        {options.length === 0 && <p className="px-2.5 py-1.5 text-xs text-slate-500">No coins left</p>}
+        {options.map(o => (
+          <button
+            key={o.currency} type="button"
+            onClick={() => { onChange(o.currency); setOpen(false) }}
+            className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-sm text-left hover:bg-slate-800 ${o.currency === value ? 'text-indigo-300' : 'text-white'}`}
+          >
+            <CoinIcon src={o.icon} /><span className="font-semibold">{o.symbol}</span>
+          </button>
+        ))}
+      </Floating>
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { WIDGETS, openWidget, type WidgetId } from './widgets'
 import { sortApps, useAppOrder } from './prefs'
 import { serverNow, syncServerTime } from '../lib/serverTime'
 import { searchMore, type MoreResult } from './searchMore'
+import { safeRcLink } from '../lib/safeLink'
 import { sendToApp } from '../lib/appTarget'
 import { rcImg } from '../lib/rcImage'
 
@@ -54,7 +55,7 @@ function readRecent(): Result[] {
       // miners, hamsters and posts are kept whole (name, picture, link), since they aren't in a list here
       if (r.kind === 'miner' && typeof r.title === 'string') return [{ kind: 'miner', id: r.id, title: r.title, icon: typeof r.icon === 'string' ? r.icon : null, merges: r.merges === true }]
       if ((r.kind === 'merge' || r.kind === 'hamster') && typeof r.title === 'string') return [{ kind: r.kind, id: r.id, title: r.title, icon: typeof r.icon === 'string' ? r.icon : null }]
-      if (r.kind === 'post' && typeof r.title === 'string' && typeof r.link === 'string') return [{ kind: 'post', id: r.id, title: r.title, link: r.link }]
+      if (r.kind === 'post' && typeof r.title === 'string' && safeRcLink(r.link as string)) return [{ kind: 'post', id: r.id, title: r.title, link: safeRcLink(r.link as string)! }]
       if (r.kind === 'app' && r.id in APP_BY_ID) return [{ kind: 'app', id: r.id as AppId, title: APP_BY_ID[r.id as AppId].title }]
       const w = r.kind === 'widget' ? WIDGETS.find(x => x.id === r.id) : undefined
       return w ? [{ kind: 'widget', id: w.id, title: w.title, icon: w.icon }] : []
@@ -198,7 +199,7 @@ export const Taskbar = memo(function Taskbar() {
     else if (r.kind === 'miner') { sendToApp('miners', { name: r.title }); wm.open('miners') }
     else if (r.kind === 'merge') { sendToApp('merge', { minerId: r.id }); wm.open('merge') }
     else if (r.kind === 'hamster') { sendToApp('hamsters', { id: r.id }); wm.open('hamsters') }
-    else window.open(r.link, '_blank', 'noopener,noreferrer')
+    else { const link = safeRcLink(r.link); if (link) window.open(link, '_blank', 'noopener,noreferrer') }
     done(r)
   }
   // taskbar order: the order windows were opened in (a new one goes last); drag a button to move it
