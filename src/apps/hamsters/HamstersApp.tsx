@@ -9,7 +9,7 @@ const abilityIcon = (code: string) => hasLocalHamsterIcon(code) ? code : code.re
 import { X, Check, Filter, ChevronDown, RotateCcw, Search, ArrowUpDown, ArrowLeft, ArrowDownWideNarrow, Scale, Zap, Gift, Timer, Shield, Sparkles, Hourglass, Gamepad2, Tag, Share2, Users, Bed, ExternalLink, ChevronLeft, ChevronRight, Eraser } from 'lucide-react'
 import {
   byRelease, releaseTime, fixedExtras,
-  surviveChance, tripSeconds, setStatus, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
+  surviveChance, tripSeconds, setStatus, setBonusesAt, builderEffectsAtLevel, setBonusOf, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
   builderEffects, builderValueAtLevel, relaxOf, relaxSeconds, RELAX_WIN_SECONDS, RELAX_LOSS_SECONDS, nonZeroExtras, ABILITY_BUILDER_ICON,
   STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB, luckyMultiplier, luckyAverage, PER_HOUR,
   type HamsterDb, type Hamster, type MyHamster, type PetSet, type SetReward, type Stats, type StatKey, type Expedition, type BuilderOption, type BuilderEffect, type BuilderSlot,
@@ -216,9 +216,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
   const setBonus = (r: Row, type: string) => {
     const set = setOf(r.sp)
     if (!set) return 0
-    const have = setHaveFor(r)
-    const level = [...set.levels].filter(l => have >= l.need).sort((a, b) => b.level - a.level)[0]
-    return (level?.bonuses ?? []).filter(b => b.type === type).reduce((a, b) => a + b.value, 0)
+    return setBonusOf(set, setHaveFor(r), type)
   }
 
   const rows: Row[] = useMemo(() => {
@@ -390,10 +388,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                             const set = setOf(r.sp)
                             if (!set || !set.levels.some(l => l.bonuses.some(b => b.type === 'survive_percent'))) return null
                             const have = setHaveFor(r)
-                            const surviveAt = (count: number) => {
-                              const level = [...set.levels].filter(l => count >= l.need).sort((a, b) => b.level - a.level)[0]
-                              return (level?.bonuses ?? []).filter(b => b.type === 'survive_percent').reduce((sum, b) => sum + b.value, 0)
-                            }
+                            const surviveAt = (count: number) => setBonusOf(set, count, 'survive_percent')
                             return (
                               <IconSelect value={have} title={`${set.name}: how many of its ${set.members.length} hamsters you have`}
                                 // the count is the same for every hamster in the set
@@ -1137,17 +1132,19 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
     setToggle(next); writeJson(LS_TOGGLES, { ...all, [s.id]: next })
   }
   const buildOptions = surviveBuilds(s, level)
+  /** a build picked in a slot's table (the same picks as Expeditions and Compare); picking it again takes it off */
+  const pickBuild = (slot: number, index: number) => {
+    const choices = { ...(toggle.choices ?? {}) }
+    if (choices[slot] === index) delete choices[slot]; else choices[slot] = index
+    patchToggle({ choices })
+  }
   const boost = survivalUltimate(s)
   const mods = surviveMods(s, level, toggle.choices ?? {})
   const ult = toggle.ult ? survivalUltimate(s) : null
   const setHave = set ? Math.max(1, toggle.setHave ?? (owned.has(s.id) ? setStatus(set, owned).have : 1)) : 0
-  const setLevelNow = set ? [...set.levels].filter(l => setHave >= l.need).sort((x, y) => y.level - x.level)[0] : undefined
-  const setSurvive = (setLevelNow?.bonuses ?? []).filter(x => x.type === 'survive_percent').reduce((sum, x) => sum + x.value, 0)
-  const surviveAtSet = (count: number) => {
-    const l = set ? [...set.levels].filter(x => count >= x.need).sort((x, y) => y.level - x.level)[0] : undefined
-    return (l?.bonuses ?? []).filter(x => x.type === 'survive_percent').reduce((sum, x) => sum + x.value, 0)
-  }
-  const setPicker = !!set && set.levels.some(l => l.bonuses.some(x => x.type === 'survive_percent'))
+  const setSurvive = set ? setBonusOf(set, setHave, 'survive_percent') : 0
+  // any set: how many of it you have (survive chance and expedition time show on the maps; its other bonuses in the list)
+  const setPicker = !!set && set.levels.length > 0
   const chanceOn = (e: Expedition) => (total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setSurvive, ult).total)
 
   // skins below its starting level can't be had: the one it starts with counts as its starting level's
@@ -1273,7 +1270,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                   {/* the name across the top (the whole width, so it shows in full) with the trip under it; the chance at the bottom right */}
                   <span className="absolute inset-x-2 top-1.5 min-w-0">
                     <span className="block truncate font-display text-[11px] font-bold uppercase leading-tight text-white drop-shadow" title={e.name}>{e.name}</span>
-                    <span className="block text-[10px] leading-tight text-slate-200 drop-shadow">{dur(tripSeconds(e.seconds, { speed_percent: speedOf(s, level, toggle.choices ?? {}) }, 0, ult))}</span>
+                    <span className="block text-[10px] leading-tight text-slate-200 drop-shadow">{dur(tripSeconds(e.seconds, { speed_percent: speedOf(s, level, toggle.choices ?? {}) }, set ? setBonusOf(set, setHave, 'speed_percent') : 0, ult))}</span>
                   </span>
                   {c != null && <span className={`absolute bottom-1.5 right-2 text-sm font-bold leading-none tabular-nums drop-shadow ${chanceCls(c)}`}>{pct(c)}</span>}
                 </button>
@@ -1313,7 +1310,12 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                 const picked = buildOptions.find(o => o.delta === mods.fixed - baseFixed) ?? buildOptions.find(o => o.delta === 0) ?? buildOptions[0]
                 return (
                   <IconSelect value={picked.key} title="Survive chance: pick the Ability Builder build"
-                    onChange={key => patchToggle({ choices: buildOptions.find(o => o.key === key)?.choices ?? {} })}
+                    onChange={key => {
+                      // only the slots that change survive chance: picks in the other slots stay
+                      const surviveSlots = new Set(buildOptions.flatMap(o => Object.keys(o.choices).map(Number)))
+                      const kept = Object.fromEntries(Object.entries(toggle.choices ?? {}).filter(([k]) => !surviveSlots.has(Number(k))))
+                      patchToggle({ choices: { ...kept, ...(buildOptions.find(o => o.key === key)?.choices ?? {}) } })
+                    }}
                     className="bg-slate-700/80 text-purple-100"
                     options={buildOptions.map(o => ({
                       value: o.key,
@@ -1333,7 +1335,8 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     value: count,
                     label: <>
                       <HamIcon name="hamster_set" alt="Set" />{count}/{set.members.length}
-                      {surviveAtSet(count) > 0 && <><HamIcon name="survive_percent" />+{surviveAtSet(count)}%</>}
+                      {/* what the set gives with that many (every level reached, added up) */}
+                      {setBonusesAt(set, count).map(b => <BonusValue key={b.type} code={b.type} value={b.value} />)}
                     </>,
                   }))} />
               )}
@@ -1392,11 +1395,14 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     <p className="flex flex-wrap items-center gap-x-1 text-slate-300">
                       <img src={ABILITY_BUILDER_ICON} alt="" className="h-4 w-4 object-contain" />Ability Builder <span className="whitespace-nowrap text-xs text-slate-500">· {s.builder.every(sl => sl.kind === 'abilities') ? 'Choose 3 Passive Abilities' : 'Create Your Own Build'}</span>
                     </p>
+                    <p className="text-[11px] text-slate-500">Pick one in each slot to see it on the maps (click again to take it off).</p>
                     {/* all the slots scroll sideways together (one scrollbar), only when the card is too narrow */}
                     <div className="mt-1 overflow-x-auto">
                     <ul className="space-y-1">{s.builder.map(sl => (
                       <li key={sl.slot}><span className="text-xs text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</span>
-                        <div className="ml-3">{sl.kind === 'abilities' ? <AbilityLevelTable slot={sl} level={level} colRem={abilityColRem(s.builder)} /> : <BuildTable slot={sl} level={level} />}</div>
+                        <div className="ml-3">{sl.kind === 'abilities'
+                          ? <AbilityLevelTable slot={sl} level={level} colRem={abilityColRem(s.builder)} picked={toggle.choices?.[sl.slot]} onPick={i => pickBuild(sl.slot, i)} />
+                          : <BuildTable slot={sl} level={level} picked={toggle.choices?.[sl.slot]} onPick={i => pickBuild(sl.slot, i)} />}</div>
                       </li>
                     ))}</ul>
                     </div>
@@ -1443,6 +1449,24 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
       </div>
     </div>
   )
+}
+
+/**
+ * A hamster's abilities for comparing: its own (always on) plus the Ability Builder builds picked, at its level. An
+ * ability and its debuff (Relax time −45% and +20%) count as one, what's left of them: so every hamster has one value
+ * per ability, side by side.
+ */
+function abilitiesWith(s: Hamster, level: number, choices: Record<number, number>): Record<string, number> {
+  const sum: Record<string, number> = { ...nonZeroExtras(fixedExtras(s)) }
+  for (const [code, v] of Object.entries(builderEffectsAtLevel(s, level, choices))) sum[code] = (sum[code] ?? 0) + v
+  const out: Record<string, number> = {}
+  for (const code of Object.keys(sum)) {
+    const base = code.replace(/^negative_/, '')
+    if (base in out || `negative_${base}` in out) continue
+    const net = (sum[base] ?? 0) - (sum[`negative_${base}`] ?? 0)
+    if (Math.abs(net) > 1e-9) out[net > 0 ? base : `negative_${base}`] = Math.abs(net)
+  }
+  return out
 }
 
 /** save picks for several hamsters at once (a set's count goes to every hamster in it); returns all picks */
@@ -1549,8 +1573,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     const total = base == null ? null : Math.min(STAT_MAX * 3, base + Math.max(0, level - s.baseLevel) + smart)
     const set = s.setId ? db.sets.find(x => x.id === s.setId) ?? null : null
     const setHave = set ? Math.max(1, t.setHave ?? (owned.has(s.id) ? setStatus(set, owned).have : 1)) : 0
-    const setLevelNow = set ? [...set.levels].filter(l => setHave >= l.need).sort((x, y) => y.level - x.level)[0] : undefined
-    const setBonuses = setLevelNow?.bonuses ?? []
+    // every set level reached adds its bonus (2/3 and 3/3 together at 3/3)
+    const setBonuses = set ? setBonusesAt(set, setHave) : []
     const setBonus = (type: string) => setBonuses.filter(b => b.type === type).reduce((a, b) => a + b.value, 0)
     const mods = surviveMods(s, level, choices)
     const boost = survivalUltimate(s)
@@ -1563,7 +1587,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     return {
       rest,
       s, level, smart, choices, base, total: ult && total != null ? STAT_MAX * 3 : total, boost, boosted: !!ult,
-      set, setHave, setBonuses, chances, times, passives: nonZeroExtras(fixedExtras(s)),
+      set, setHave, setBonuses, chances, times, passives: abilitiesWith(s, level, choices),
     }
   })
   type D = (typeof data)[number]
@@ -1576,8 +1600,17 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
 
   /** one row: its label, what each hamster has (key = what's compared, for "differences only"), and the best one */
   interface Row { label: ReactNode; cell: (d: D) => ReactNode; key: (d: D) => string | number | null; best?: 'high' | 'low'; control?: boolean; group?: string }
-  const passiveCodes = [...new Set(selected.flatMap(s => Object.keys(nonZeroExtras(fixedExtras(s)))))]
+  // its abilities with the picked builds counted in (so a build's Relax time sits in the Relax time row with the others')
+  // (by the ability: Relax time and its debuff are one row, each hamster showing what it has of it)
+  const passiveCodes = [...new Set(data.flatMap(d => Object.keys(d.passives).map(c => c.replace(/^negative_/, ''))))]
     .sort((a, b) => abilityName(a).localeCompare(abilityName(b)))
+  /** what a hamster has of an ability: the buff or what's left as a debuff */
+  const abilityOf = (d: D, base: string): { code: string; value: number } | null =>
+    d.passives[base] ? { code: base, value: d.passives[base] } : d.passives[`negative_${base}`] ? { code: `negative_${base}`, value: d.passives[`negative_${base}`] } : null
+  // shared by two or more of the chosen hamsters (a row each) or only one's own (listed together in one row)
+  const holders = (code: string) => data.filter(d => abilityOf(d, code)).length
+  const sharedCodes = passiveCodes.filter(code => holders(code) >= 2)
+  const ownCodes = passiveCodes.filter(code => holders(code) < 2)
   const anyBuilder = selected.some(s => s.builder.length > 0)
   const builderSlots = Math.max(0, ...selected.map(s => s.builder.length))
   const sel = 'h-7 w-full min-w-0 rounded-lg border border-slate-600 bg-[#0f1a30] px-1.5 text-xs text-white focus:border-purple-400 focus:outline-none'
@@ -1637,37 +1670,67 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     },
     {
       id: 'abilities', title: 'Abilities', rows: [
-        ...passiveCodes.map(code => ({
-          label: <span className="inline-flex items-center gap-1.5"><HamIcon name={abilityIcon(code)} size={14} />{abilityName(code)}</span>,
-          cell: (d: D) => (d.passives[code] ? <BonusValue code={code} value={d.passives[code]} /> : '-'),
-          key: (d: D) => d.passives[code] ?? null,
-        })),
-        // only for hamsters that have it: what they can pick in each slot (the picked one stands out)
+        // first, the Ability Builder (only for hamsters that have it): what they can pick in each slot, since the
+        // builds picked count in the ability rows under it
         ...(anyBuilder ? [{
-          label: <span className="inline-flex items-center gap-1.5"><img src={ABILITY_BUILDER_ICON} alt="" className="h-3.5 w-3.5 object-contain" />Ability Builder: what it can pick</span>,
+          label: <span className="inline-flex items-center gap-1.5"><img src={ABILITY_BUILDER_ICON} alt="" className="h-3.5 w-3.5 object-contain" />Ability Builder: pick a build</span>,
           cell: (d: D) => (d.s.builder.length ? (
             <span className="block space-y-1 text-xs">
               {d.s.builder.map(slot => (
                 <span key={slot.slot} className="block">
                   <span className="block text-slate-400">{slot.title || `Slot ${slot.slot + 1}`}</span>
                   {/* each pick with the ability icons (hover one for its name), like the set bonuses */}
-                  {slot.options.map((option, oi) => (
-                    <span key={oi} className={`ml-2 flex items-center ${d.choices[slot.slot] === oi ? 'text-purple-200' : 'text-slate-300'}`}>
-                      {/* fixed widths: the marker, the build's name and each effect, so the icons line up down the slot */}
-                      <span aria-hidden className="w-3 shrink-0">{d.choices[slot.slot] === oi ? '▸' : ''}</span>
-                      {slot.kind !== 'abilities' && <span className="w-14 shrink-0 truncate text-slate-500">{option.title || `Build ${oi + 1}`}</span>}
-                      <BuilderEffectValues option={option} level={d.level} cellClass="min-w-[5rem]" />
-                    </span>
-                  ))}
+                  {/* click a build to use it (the same pick as "Ability Builder pick" below, its page and Expeditions);
+                      click it again to take it off */}
+                  {slot.options.map((option, oi) => {
+                    const on = d.choices[slot.slot] === oi
+                    return (
+                      <button key={oi} type="button" aria-pressed={on} title={on ? 'Picked: click to take it off' : 'Use this build'}
+                        onClick={() => {
+                          const choices = { ...d.choices }
+                          if (on) delete choices[slot.slot]; else choices[slot.slot] = oi
+                          patchToggle(d.s.id, { choices })
+                        }}
+                        className={`ml-1 flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-slate-300 transition hover:bg-white/[0.05]`}>
+                        {/* fixed widths: the mark, the build's name and each effect, so the icons line up down the slot */}
+                        <PickMark on={on} />
+                        {slot.kind !== 'abilities' && <span className="w-14 shrink-0 truncate text-slate-500">{option.title || `Build ${oi + 1}`}</span>}
+                        <BuilderEffectValues option={option} level={d.level} cellClass="min-w-[5rem]" />
+                      </button>
+                    )
+                  })}
                 </span>
               ))}
             </span>
           ) : '-'),
           key: (d: D) => (d.s.builder.length ? d.s.id : null),
         }] : []),
-        {
+        // an ability two or more of them have: its own row, to compare the values side by side
+        ...sharedCodes.map(code => ({
+          label: <span className="inline-flex items-center gap-1.5"><HamIcon name={abilityIcon(code)} size={14} />{abilityName(code)}</span>,
+          cell: (d: D) => { const a = abilityOf(d, code); return a ? <BonusValue code={a.code} value={a.value} /> : '-' },
+          // the most of it is best: a buff counts up, a debuff down, none as 0 (no debuff beats a debuff)
+          key: (d: D) => { const a = abilityOf(d, code); return a ? (a.code.startsWith('negative_') ? -a.value : a.value) : 0 },
+          best: 'high' as const,
+        })),
+        // the ones only one of them has: one row without a label, each hamster's own listed (with its name) in its
+        // column (a row each made the list long and mostly empty)
+        ...(ownCodes.length ? [{
+          label: null,
+          cell: (d: D) => {
+            const mine = ownCodes.map(code => abilityOf(d, code)).filter((a): a is { code: string; value: number } => !!a)
+            return mine.length ? (
+              <span className="flex flex-col gap-1">
+                {mine.map(a => <BonusValue key={a.code} code={a.code} value={a.value} named />)}
+              </span>
+            ) : null
+          },
+          key: (d: D) => JSON.stringify(ownCodes.map(code => abilityOf(d, code))),
+        }] : []),
+        // only when one of them has an ultimate
+        ...(selected.some(s => s.ultimates.length) ? [{
           label: 'Ultimate',
-          cell: d => (d.s.ultimates.length ? (
+          cell: (d: D) => (d.s.ultimates.length ? (
             <span className="block space-y-0.5">
               {groupUltimates(d.s.ultimates).map(g => (
                 <span key={g.code} className="block">
@@ -1683,8 +1746,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
               ))}
             </span>
           ) : '-'),
-          key: d => d.s.ultimates.map(u => u.code).join(',') || null,
-        },
+          key: (d: D) => d.s.ultimates.map(u => u.code).join(',') || null,
+        }] : []),
       ],
     },
     {
@@ -1729,26 +1792,28 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
       ],
     },
     {
-      // each map: its name, then the survive chance, the trip and the rest after it
+      // each map: its name, then the survive chance, the trip and the rest after it. The trip and the rest only show
+      // when one of the hamsters changes them (an ability, a set, a build pick): otherwise they're the map's own
+      // time and the usual 24h / 48h rest for everyone
       id: 'expeditions', title: 'Expeditions', rows: db.expeditions.flatMap((e, i) => [
         {
           group: e.name,
-          label: 'Survive chance',
+          label: 'Survive Chance',
           cell: (d: D) => (d.chances[i] == null ? '-' : <span className={`font-bold ${chanceCls(d.chances[i]!)}`}>{pct(d.chances[i]!)}</span>),
           key: (d: D) => (d.chances[i] == null ? null : +d.chances[i]!.toFixed(2)), best: 'high' as const,
         },
-        {
+        ...(data.some(d => Math.round(d.times[i]) !== Math.round(e.seconds)) ? [{
           group: e.name,
-          label: 'Expedition time',
+          label: 'Expedition Time',
           cell: (d: D) => dur(d.times[i]),
           key: (d: D) => d.times[i], best: 'low' as const,
-        },
-        {
+        }] : []),
+        ...(data.some(d => Math.round(d.rest.win) !== RELAX_WIN_SECONDS) ? [{
           group: e.name,
-          label: <>Relax time <span className="font-normal text-slate-500">· after a win / a loss</span></>,
+          label: <>Relax Time <span className="font-normal text-slate-500">· after a win / a loss</span></>,
           cell: (d: D) => <>{dur(d.rest.win)} <span className="text-slate-500">/</span> {dur(d.rest.loss)}</>,
           key: (d: D) => d.rest.win, best: 'low' as const,
-        },
+        }] : []),
       ]),
     },
   ]
@@ -1842,7 +1907,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                         <div key={ri} className="px-3 py-1.5"><div style={lane}>
                           {/* a map's name, above the first of its rows that's shown */}
                           {row.group && row.group !== rows[ri - 1]?.group && <p className="sticky left-3 mb-1 mt-2 w-fit font-display text-[15px] font-bold uppercase tracking-wide text-white">{row.group}</p>}
-                          <p className="sticky left-3 mb-1 w-fit text-[13px] font-semibold text-slate-300">{row.label}</p>
+                          {row.label != null && <p className="sticky left-3 mb-1 w-fit text-[13px] font-semibold text-slate-300">{row.label}</p>}
                           <div className="grid gap-3 text-sm text-slate-100" style={cols}>
                             {data.map((d, i) => {
                               const isBest = best != null && row.key(d) === best
@@ -1933,9 +1998,10 @@ function abilityColRem(slots: BuilderSlot[]): number {
   return Math.max(4, longest * 0.42 + 1.2)
 }
 
-function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; level: number; colRem?: number }) {
-  const rows = slot.options.map(option => builderEffects(option)[0]).filter((e): e is BuilderEffect => !!e?.code)
-  const steps = [...new Set(rows.flatMap(e => (e.levelValues ?? []).map(p => p.level)))].sort((a, b) => a - b)
+function AbilityLevelTable({ slot, level, colRem = 5, picked, onPick }: { slot: BuilderSlot; level: number; colRem?: number; picked?: number; onPick?: (i: number) => void }) {
+  // each row keeps its build's place in the slot (what a pick saves)
+  const rows = slot.options.map((option, index) => ({ e: builderEffects(option)[0], index })).filter((r): r is { e: BuilderEffect; index: number } => !!r.e?.code)
+  const steps = [...new Set(rows.flatMap(({ e }) => (e.levelValues ?? []).map(p => p.level)))].sort((a, b) => a - b)
   if (!steps.length) steps.push(1)
   const now = [...steps].reverse().find(step => step <= level) ?? steps[0]
   const at = (e: BuilderEffect, step: number) => e.levelValues?.find(p => p.level === step)?.value ?? (step === steps[0] ? e.value : null)
@@ -1953,10 +2019,12 @@ function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; lev
           </tr>
         </thead>
         <tbody>
-          {rows.map((e, i) => (
-            <tr key={i} className="border-t border-slate-700/50">
+          {rows.map(({ e, index }) => (
+            <tr key={index} onClick={onPick ? () => onPick(index) : undefined} aria-selected={onPick ? picked === index : undefined}
+              className={`border-t border-slate-700/50 ${onPick ? 'cursor-pointer hover:bg-white/[0.04]' : ''}`}>
               <td className="py-1 pr-2">
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-200">
+                  {onPick && <PickMark on={picked === index} />}
                   <BonusIcon code={abilityIcon(e.code)} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
                 </span>
               </td>
@@ -1972,7 +2040,7 @@ function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; lev
           ))}
         </tbody>
       </table>
-      {rows.some(e => /remote_(bonus|power)$/.test(e.code)) && (
+      {rows.some(({ e }) => /remote_(bonus|power)$/.test(e.code)) && (
         <p className="mt-1 text-[10px] text-slate-500">Remote Bonus: (Stats Sum) × % · Remote Power: Miners Power ×</p>
       )}
     </div>
@@ -1982,7 +2050,12 @@ function AbilityLevelTable({ slot, level, colRem = 5 }: { slot: BuilderSlot; lev
 /**
  * A "Create Your Own Build" slot: a row per build, its buff and its debuff in their own columns.
  */
-function BuildTable({ slot, level }: { slot: BuilderSlot; level: number }) {
+/** the round mark on a build you can pick: filled when it's the one used for the maps */
+function PickMark({ on }: { on: boolean }) {
+  return <span className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border ${on ? 'border-purple-300 bg-purple-400' : 'border-slate-500'}`}>{on && <span className="h-1.5 w-1.5 rounded-full bg-white" />}</span>
+}
+
+function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level: number; picked?: number; onPick?: (i: number) => void }) {
   const typeOf = (e: BuilderEffect) => e.type ?? (e.code.startsWith('negative_') ? 'debuff' : 'buff')
   const cell = (option: BuilderOption, type: 'buff' | 'debuff') => {
     const effects = builderEffects(option).filter(e => e.code && typeOf(e) === type)
@@ -2004,8 +2077,11 @@ function BuildTable({ slot, level }: { slot: BuilderSlot; level: number }) {
         </thead>
         <tbody>
           {slot.options.map((option, i) => (
-            <tr key={i} className="border-t border-slate-700/50 align-top">
-              <td className="py-1.5 pr-2 text-slate-300">{option.title || `Build ${i + 1}`}</td>
+            <tr key={i} onClick={onPick ? () => onPick(i) : undefined} aria-selected={onPick ? picked === i : undefined}
+              className={`border-t border-slate-700/50 align-top ${onPick ? 'cursor-pointer hover:bg-white/[0.04]' : ''}`}>
+              <td className="py-1.5 pr-2 text-slate-300">
+                <span className="inline-flex items-center gap-1.5">{onPick && <PickMark on={picked === i} />}{option.title || `Build ${i + 1}`}</span>
+              </td>
               <td className="py-1.5 pr-2">{cell(option, 'buff')}</td>
               <td className="py-1.5">{cell(option, 'debuff')}</td>
             </tr>
@@ -2055,7 +2131,8 @@ function SetHavePicker({ set, value, onChange }: { set: PetSet; value: number; o
   const btn = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ left: number; top: number; width: number } | null>(null)
   const total = set.members.length
-  const bonusesAt = (n: number) => ([...set.levels].filter(l => n >= l.need).sort((x, y) => y.level - x.level)[0]?.bonuses ?? [])
+  // what the set gives with n of its hamsters: every level reached, added up
+  const bonusesAt = (n: number) => setBonusesAt(set, n)
   useEffect(() => {
     if (!open) return
     const place = () => { const r = btn.current?.getBoundingClientRect(); if (r) setAt({ left: r.left, top: r.bottom + 4, width: r.width }) }

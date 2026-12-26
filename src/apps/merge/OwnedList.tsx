@@ -5,7 +5,11 @@ import { Check, Clipboard, Plus, X } from 'lucide-react'
  * "Owned" list for the Merge tabs: only what you've added is listed. "+" opens a small form
  * (pick the item by its picture, type how many); click a row to change it, × to remove it.
  */
-export interface OwnedItem { id: string; pic: (size: number) => React.ReactNode; label: string }
+export interface OwnedItem {
+  id: string; pic: (size: number) => React.ReactNode; label: string
+  /** a picture that fills its own slot (positioned inside it), used instead of pic: miners, drawn big */
+  slot?: (where: 'row' | 'tile') => React.ReactNode
+}
 
 export function OwnedList({ title, items, values, onSet, action, note, paste }: {
   title: string
@@ -71,8 +75,8 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
           <div className="flex flex-wrap gap-1.5">
             {items.map(i => (
               <button key={i.id} type="button" onClick={() => edit(i.id)} title={i.label} aria-pressed={pick === i.id}
-                className={`grid h-11 w-11 place-items-center rounded-lg border transition ${pick === i.id ? 'border-purple-400/70 bg-purple-500/20' : 'border-slate-800 hover:border-slate-600'}`}>
-                {i.pic(30)}
+                className={`relative grid h-11 w-11 place-items-center rounded-lg border transition ${i.slot ? 'overflow-hidden' : ''} ${pick === i.id ? 'border-purple-400/70 bg-purple-500/20' : 'border-slate-800 hover:border-slate-600'}`}>
+                {i.slot ? i.slot('tile') : i.pic(30)}
               </button>
             ))}
           </div>
@@ -88,8 +92,9 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
       )}
 
       {owned.map(i => (
-        <div key={i.id} className="flex items-center gap-3" title={i.label}>
-          {i.pic(32)}
+        <div key={i.id} className={`flex items-center ${i.slot ? 'gap-2' : 'gap-3'}`} title={i.label}>
+          {/* a miner drawn big: in a slot as wide as the price rows', so the boxes line up (parts stay as they were) */}
+          {i.slot ? <span className="relative h-9 w-10 shrink-0">{i.slot('row')}</span> : i.pic(32)}
           {/* a normal number box: type or use the arrows; × removes the row */}
           <CountInput value={values[i.id]} onChange={n => onSet(i.id, n)} />
           <button type="button" onClick={() => onSet(i.id, 0)} title="Remove" className="p-1 text-slate-500 hover:text-red-400"><X className="h-3.5 w-3.5" /></button>

@@ -128,6 +128,10 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0) return
       if ((e.target as HTMLElement).closest('[data-no-drag]')) return
+      // no browser drag-and-drop or text selection from the press (dragging the card's icon or a selected word
+      // started the browser's own drag, with its red "not allowed" cursor, and the widget stopped following);
+      // a text box still gets the press, so it can be typed in
+      if (!(e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')) e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
       drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, sx: e.clientX, sy: e.clientY, moved: false, from: pos }
     },
@@ -157,6 +161,7 @@ export function useWidgetDrag(storageKey: string, size: { w: number; h: number }
       setPos(next); save(next)
     },
     onPointerCancel: () => { drag.current = null; setDeskDragging(false) },
+    onDragStart: (e: React.DragEvent<HTMLElement>) => e.preventDefault(),
   }
   /** put it somewhere (kept on screen) and remember that spot */
   const moveTo = (p: Pos) => {

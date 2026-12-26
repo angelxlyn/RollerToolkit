@@ -97,6 +97,12 @@ function periodLabel(parts: PeriodPart[]) {
 }
 
 const LS_MODE = 'rollertoolkit_earnings_mode'
+const LS_COLS = 'rollertoolkit_visible_cols_v2'
+/** a block's length as m:ss (10:05), or h:mm:ss from an hour */
+const clock = (sec: number) => {
+  const t = Math.max(0, Math.round(sec)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`
+}
 const LS_SPLIT = 'rollertoolkit_power_split'
 
 const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
@@ -553,13 +559,17 @@ export default function EarningsCalculator() {
     return (saved && saved !== 'auto' && saved !== 'coincap') ? saved : 'binance'
   })
 
-  // Columns visibility selection settings
+  // Columns visibility selection settings. Network Power, Block Reward and Block Time became choices too (Network
+  // Power used to always show): a choice saved before that gets Network Power added once, as it's on by default
   const [visibleCols, setVisibleCols] = useState<string[]>(() => {
+    const DEFAULT_COLS = ['netPower', 'perBlock', 'perDay', 'perWeek', 'perMonth']
     try {
-      const saved = localStorage.getItem('rollertoolkit_visible_cols')
-      return saved ? JSON.parse(saved) : ["perBlock", "perDay", "perWeek", "perMonth"]
+      const saved = localStorage.getItem(LS_COLS)
+      if (saved) return JSON.parse(saved)
+      const old = localStorage.getItem('rollertoolkit_visible_cols')
+      return old ? ['netPower', ...(JSON.parse(old) as string[])] : DEFAULT_COLS
     } catch {
-      return ["perBlock", "perDay", "perWeek", "perMonth"]
+      return DEFAULT_COLS
     }
   })
 
@@ -728,7 +738,7 @@ export default function EarningsCalculator() {
       ? visibleCols.filter(c => c !== col)
       : [...visibleCols, col]
     setVisibleCols(updated)
-    localStorage.setItem('rollertoolkit_visible_cols', JSON.stringify(updated))
+    localStorage.setItem(LS_COLS, JSON.stringify(updated))
   }
 
   const rewardRow = rewards.find(r => r.league === selectedLeague)
@@ -1248,9 +1258,12 @@ export default function EarningsCalculator() {
                 {/* 2. Choose what to put in the table */}
                 <div className="space-y-4 pt-4 border-t border-slate-800">
                   <label className="text-sm font-semibold text-white block">Select Columns to Display</label>
-                  <p className="text-xs text-slate-400">Network Power is always displayed. Select additional metrics to show.</p>
+                  <p className="text-xs text-slate-400">Choose what the table shows.</p>
                   <div className="flex flex-wrap gap-x-6 gap-y-2.5 bg-slate-900/40 p-4 rounded-xl border border-slate-800">
                     {[
+                      { key: 'netPower', label: 'Network Power' },
+                      { key: 'blockReward', label: 'Block Reward' },
+                      { key: 'blockTime', label: 'Block Time' },
                       { key: 'perBlock', label: 'Per Block' },
                       { key: 'perDay', label: 'Daily' },
                       { key: 'perWeek', label: 'Weekly' },
@@ -1553,7 +1566,9 @@ export default function EarningsCalculator() {
                 <tr className="border-b border-slate-700/50">
                   <th className="text-left py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">Currency</th>
 
-                  <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Network Power</th>
+                  {visibleCols.includes('netPower') && <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`}>Network Power</th>}
+                  {visibleCols.includes('blockReward') && <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.md ? '' : 'hidden'}`}>Block Reward</th>}
+                  {visibleCols.includes('blockTime') && <th className={`text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide ${show.sm ? '' : 'hidden'}`} title="How long a block takes (minutes:seconds)">Block Time</th>}
 
                   {colOn('perBlock') && (
                     <th className="text-right py-3 px-4 text-xs font-semibold text-slate-400 uppercase tracking-wide">{periodHead('perBlock', 'Per Block')}</th>
@@ -1597,7 +1612,7 @@ export default function EarningsCalculator() {
                             <div className="min-w-0 leading-tight">
                               <span className="block text-sm font-medium text-white" title={cfg.label}>{cfg.symbol}</span>
                               <span className="block text-[11px]"><CoinPrice coin={row.currency} /></span>
-                              {!show.sm && <span className="block whitespace-nowrap font-mono text-[10px] text-slate-500">{npVal.toFixed(3)} {npUnit}</span>}
+                              {!show.sm && visibleCols.includes('netPower') && <span className="block whitespace-nowrap font-mono text-[10px] text-slate-500">{npVal.toFixed(3)} {npUnit}</span>}
                             </div>
                           ) : <>
                           <span className="w-12 shrink-0 text-sm font-medium text-white" title={cfg.label}>{cfg.symbol}</span>
@@ -1608,13 +1623,26 @@ export default function EarningsCalculator() {
                         </div>
                       </td>
 
-                      <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
-                        <span className="text-xs font-mono text-slate-400">{npVal.toFixed(3)} {npUnit}</span>
-                      </td>
+                      {visibleCols.includes('netPower') && (
+                        <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
+                          <span className="text-sm font-mono text-slate-300">{npVal.toFixed(3)} {npUnit}</span>
+                        </td>
+                      )}
+                      {visibleCols.includes('blockReward') && (
+                        <td className={`py-3 px-4 text-right ${show.md ? '' : 'hidden'}`}>
+                          <span className="text-sm font-mono text-slate-300">{formatCrypto(row.reward, row.currency)}</span>
+                        </td>
+                      )}
+                      {visibleCols.includes('blockTime') && (
+                        <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
+                          <span className="text-sm font-mono text-slate-300" title={`${Math.round(row.blockTime)} seconds`}>{clock(row.blockTime)}</span>
+                        </td>
+                      )}
 
                       {colOn('perBlock') && (
                         <td className="py-3 px-4 text-right">
-                          <span className="text-sm text-slate-300 font-mono">{formatCrypto(row.perBlock, row.currency)}</span>
+                          <p className="text-sm text-slate-300 font-mono">{formatCrypto(row.perBlock, row.currency)}</p>
+                          {usdPerDay != null && <p className="text-xs text-green-400 font-medium"><Money usd={(prices[row.currency] ?? 0) * row.perBlock} /></p>}
                         </td>
                       )}
 

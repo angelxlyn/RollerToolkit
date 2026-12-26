@@ -522,11 +522,23 @@ export function tripSeconds(seconds: number, extras: Record<string, number>, set
   return Math.max(0, seconds * mult * (1 - speed / 100))
 }
 
-/** Set level a player has for a set (unique member hamsters owned) and its bonuses. */
+/**
+ * A set's bonuses with `have` of its hamsters. The levels add up, like RollerCoin's: every level reached gives its
+ * own bonus (Community Set: 2/3 gives −10% Relax time, 3/3 another −15%, so −25% in all), not just the highest one.
+ */
+export function setBonusesAt(set: PetSet, have: number): { type: string; value: number }[] {
+  const out = new Map<string, number>()
+  for (const l of set.levels) if (have >= l.need) for (const b of l.bonuses) out.set(b.type, (out.get(b.type) ?? 0) + b.value)
+  return [...out].map(([type, value]) => ({ type, value }))
+}
+/** one kind of a set's bonus with `have` of its hamsters (all levels reached, added up) */
+export const setBonusOf = (set: PetSet, have: number, type: string) => setBonusesAt(set, have).filter(b => b.type === type).reduce((a, b) => a + b.value, 0)
+
+/** Set level a player has for a set (unique member hamsters owned) and its bonuses (every level reached, added up). */
 export function setStatus(set: PetSet, ownedHamsters: Set<string>) {
   const have = set.members.filter(m => ownedHamsters.has(m)).length
   const lvl = [...set.levels].filter(l => have >= l.need).sort((a, b) => b.level - a.level)[0] ?? null
-  return { have, level: lvl?.level ?? 0, bonuses: lvl?.bonuses ?? [] }
+  return { have, level: lvl?.level ?? 0, bonuses: setBonusesAt(set, have) }
 }
 
 /** what Local Expert does (RollerCoin's blog) */

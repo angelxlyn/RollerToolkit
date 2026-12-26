@@ -186,14 +186,32 @@ function Money({ r, u, big }: { r: number; u: number; big?: boolean }) {
 }
 
 /** the miner's picture with its rarity in the top-left corner */
-function MinerR({ miner, rarity, size = 32, extra }: { miner: Miner; rarity: string; size?: number; extra?: React.ReactNode }) {
+function MinerR({ miner, rarity, size = 32, extra, badge }: { miner: Miner; rarity: string; size?: number; extra?: React.ReactNode; badge?: number }) {
   return (
     <span className="relative inline-block shrink-0" style={{ width: size, height: size }} title={`${RARITY_LABEL[rarity] ?? rarity} ${miner.name}`}>
       <MinerThumb miner={miner} size={size} />
-      <RarityCorner rarity={rarity} size={size >= 40 ? 14 : 12} extra={extra} />
+      <RarityCorner rarity={rarity} size={badge ?? (size >= 40 ? 14 : 12)} extra={extra} />
     </span>
   )
 }
+
+/**
+ * A miner's picture drawn big in a small slot (put it in a positioned box), with a small rarity badge. The pictures
+ * have a lot of empty space, most of it under the art, so it's moved down a tenth of its size to look centred (about
+ * 6px for a 1-cell miner, 4px for a 2-cell one). A 1-cell miner's art is about half the picture's width, a 2-cell
+ * one's nearly all of it, so the 1-cell ones are drawn bigger.
+ */
+function BigMinerPic({ miner, rarity, oneCell, twoCell }: { miner: Miner; rarity: string; oneCell: number; twoCell: number }) {
+  const wide = miner.cell >= 2
+  const size = wide ? twoCell : oneCell
+  return (
+    <span className="pointer-events-none absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, calc(-50% + ${Math.round(size * 0.1)}px))` }}>
+      <MinerR miner={miner} rarity={rarity} size={size} badge={10} />
+    </span>
+  )
+}
+/** the sizes for a price / owned row (a slot as wide as the part rows') and for a picker tile */
+const ROW_PIC = { oneCell: 64, twoCell: 42 }, TILE_PIC = { oneCell: 60, twoCell: 40 }
 
 interface MPlan {
   use: Partial<Record<Rarity, number>>    // owned copies of this miner it uses
@@ -461,7 +479,8 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
             <div className="space-y-1.5">
               {priceRows.map(({ part, r }) => (
                 <label key={`${part}:${r}`} className="flex items-center gap-2" title={`${RARITY_LABELS[r]} ${PART_LABELS[part]}`}>
-                  <img src={RC.partImage(partIdOf(part, r))} alt="" className="h-8 w-8 object-contain shrink-0" style={{ imageRendering: 'pixelated' }} />
+                  {/* a slot as wide as the miner prices' above, so the price boxes line up */}
+                  <span className="grid w-10 shrink-0 place-items-center"><img src={RC.partImage(partIdOf(part, r))} alt="" className="h-8 w-8 object-contain" style={{ imageRendering: 'pixelated' }} /></span>
                   <span className="relative min-w-0 flex-1">
                     <PriceInput value={prices[part]?.[r] || 0} onChange={n => setPartPrice(part, r, String(n))} className={`${inputCls} pr-7 text-right`} />
                     <span className="absolute right-1.5 top-1/2 -translate-y-1/2"><Rlt size={13} /></span>
@@ -474,8 +493,10 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
         )}
 
         <OwnedList title="Owned miners" values={inv} onSet={setHave} items={[
-          ...chain.filter(r => r !== to && idOf(r)).map(r => ({ id: idOf(r), label: `${RARITY_LABEL[r]} ${miner.name}`, pic: (size: number) => <MinerR miner={miner} rarity={r} size={size} /> })),
-          ...otherIds.map(id => { const o = owners.get(id); return { id, label: o ? `${RARITY_LABEL[o.rarity] ?? o.rarity} ${o.miner.name}` : `Miner ${id.slice(-6)}`, pic: (size: number) => otherPic(id, size) } }),
+          ...chain.filter(r => r !== to && idOf(r)).map(r => ({ id: idOf(r), label: `${RARITY_LABEL[r]} ${miner.name}`, pic: (size: number) => <MinerR miner={miner} rarity={r} size={size} />,
+            slot: (where: 'row' | 'tile') => <BigMinerPic miner={miner} rarity={r} {...(where === 'row' ? ROW_PIC : TILE_PIC)} /> })),
+          ...otherIds.map(id => { const o = owners.get(id); return { id, label: o ? `${RARITY_LABEL[o.rarity] ?? o.rarity} ${o.miner.name}` : `Miner ${id.slice(-6)}`, pic: (size: number) => otherPic(id, size),
+            slot: o ? (where: 'row' | 'tile') => <BigMinerPic miner={o.miner} rarity={o.rarity} {...(where === 'row' ? ROW_PIC : TILE_PIC)} /> : undefined } }),
         ]} />
 
         {partIds.length > 0 && (
@@ -790,6 +811,10 @@ function MinerPrices({ miner, owners, ids, mprices, setMPrice, head }: {
     const o = owners.get(id)
     return o ? <MinerR miner={o.miner} rarity={o.rarity} size={size} /> : <MinerThumb miner={miner} size={size} />
   }
+  const bigPic = (id: string, sizes: { oneCell: number; twoCell: number }) => {
+    const o = owners.get(id)
+    return o ? <BigMinerPic miner={o.miner} rarity={o.rarity} {...sizes} /> : <span className="absolute inset-0 grid place-items-center">{pic(id, 30)}</span>
+  }
   const nameOf = (id: string) => { const o = owners.get(id); return o ? `${RARITY_LABEL[o.rarity] ?? o.rarity}${o.miner.id === miner.id ? '' : ` ${o.miner.name}`}` : id.slice(-6) }
   const edit = (id: string) => {
     const p = mprices[id]
@@ -835,8 +860,8 @@ function MinerPrices({ miner, owners, ids, mprices, setMPrice, head }: {
           <div className="flex flex-wrap gap-1.5">
             {ids.map(id => (
               <button key={id} type="button" onClick={() => edit(id)} title={nameOf(id)} aria-pressed={pick === id}
-                className={`grid h-11 w-11 place-items-center rounded-lg border transition ${pick === id ? 'border-purple-400/70 bg-purple-500/20' : 'border-slate-800 hover:border-slate-600'}`}>
-                {pic(id, 30)}
+                className={`relative h-11 w-11 overflow-hidden rounded-lg border transition ${pick === id ? 'border-purple-400/70 bg-purple-500/20' : 'border-slate-800 hover:border-slate-600'}`}>
+                {bigPic(id, TILE_PIC)}
               </button>
             ))}
           </div>
@@ -857,8 +882,9 @@ function MinerPrices({ miner, owners, ids, mprices, setMPrice, head }: {
       )}
 
       {priced.map(id => (
-        <div key={id} className="flex items-center gap-3" title={nameOf(id)}>
-          {pic(id)}
+        <div key={id} className="flex items-center gap-2" title={nameOf(id)}>
+          {/* drawn big (BigMinerPic) in a slot as wide as the part prices', so their price boxes line up */}
+          <span className="relative h-9 w-10 shrink-0">{bigPic(id, ROW_PIC)}</span>
           {/* a normal price box in its currency (RLT icon or $); the currency is set when adding */}
           <span className="relative flex-1">
             {mprices[id].c === 'USD' && <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>}
