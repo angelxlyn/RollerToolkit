@@ -25,11 +25,8 @@ const LS_BURN = 'rollertoolkit_burn_counts'
 const LS_SORT = 'rollertoolkit_burn_sort'
 const LS_ROOM = 'rollertoolkit_burn_room'
 const LS_USE_ROOM = 'rollertoolkit_burn_use_room'
-const LS_SKIP_ROOM_INV = 'rollertoolkit_burn_skip_room_inventory'
 /** the points you already have and the points you're aiming for */
 const LS_GOAL = 'rollertoolkit_burn_goal'
-/** the inventory pasted in the Room Simulator (reused when there's no paste here) */
-const LS_ROOM_INV = 'rollertoolkit_optimizer_inventory'
 const load = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* storage unavailable */ } }
 
@@ -104,11 +101,8 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
   onPoints?: (points: number) => void
 }) {
   const [paste, setPaste] = useState(() => load(LS_PASTE))
-  // the Room Simulator's inventory is used while nothing is pasted here, unless "Clear all" was pressed
-  const [skipRoomInv, setSkipRoomInv] = useState(() => load(LS_SKIP_ROOM_INV) === '1')
-  const roomInv = skipRoomInv ? '' : load(LS_ROOM_INV)
-  const source = paste.trim() ? paste : roomInv
-  const { miners: invMiners, error } = useMemo(() => readMiners(source), [source])
+  // only the inventory pasted here (the Room Simulator keeps its own)
+  const { miners: invMiners, error } = useMemo(() => readMiners(paste), [paste])
   const { miners: db } = useMiners()
   // the clock, for the time left in the event (once a minute is plenty)
   const [now, setNow] = useState(() => Date.now())
@@ -207,7 +201,6 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
 
   const setPasteSaved = (v: string) => {
     setPaste(v); save(LS_PASTE, v)
-    if (v.trim() && skipRoomInv) { setSkipRoomInv(false); save(LS_SKIP_ROOM_INV, '') }
   }
 
   // where the miners come from: a dropdown over the page (room by username or pasted, and the inventory)
@@ -245,11 +238,10 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
     document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
   }, [sourceOpen])
-  /** forget the room, the inventory and the burn choices (the Room Simulator's own paste is left alone) */
+  /** forget the room, the inventory and the burn choices */
   const clearAll = () => {
     setRoomText(''); save(LS_ROOM, '')
     setPaste(''); save(LS_PASTE, '')
-    setSkipRoomInv(true); save(LS_SKIP_ROOM_INV, '1')
     setBurn({}); setQuery(''); setPage(1)
   }
   const setRoom = (t: string) => { setRoomText(t); save(LS_ROOM, t); if (t) { setUseRoom(true); save(LS_USE_ROOM, '1') } }
@@ -299,7 +291,7 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold text-white">Room &amp; inventory</p>
                 <span className="ml-auto mr-0.5">
-                  {(roomText || paste || roomInv) && (
+                  {(roomText || paste) && (
                     <button type="button" onClick={clearAll} title="Clear all" aria-label="Clear all" className="rounded-md p-1 text-slate-400 hover:bg-red-500/10 hover:text-red-300"><Eraser className="h-4 w-4" /></button>
                   )}
                 </span>
@@ -307,7 +299,7 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
               </div>
               <div>
                 <p className={labelCls}>Room <span className="font-normal text-slate-500">(username)</span></p>
-                <UsernameFetch onLoaded={d => setRoom(JSON.stringify(d.room))} />
+                <UsernameFetch scope="burn" onLoaded={d => setRoom(JSON.stringify(d.room))} />
               </div>
               {roomMiners.length > 0 && (
                 <label className="flex items-center gap-2 text-xs text-slate-300">
@@ -322,9 +314,14 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
                     <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b> (or the burn page), select all the cards (Ctrl+A) and paste them.</li>
                     <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
                   </InfoTip>
+                  {paste && (
+                    <button type="button" onClick={() => setPasteSaved('')} title="Clear the pasted inventory" aria-label="Clear the pasted inventory"
+                      className="ml-auto inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-red-500/10 hover:text-red-300">
+                      <X className="h-3 w-3" />Clear
+                    </button>
+                  )}
                 </p>
                 <textarea value={paste} onChange={e => setPasteSaved(e.target.value)} placeholder="Paste your inventory miners" spellCheck={false} rows={1} className={pasteCls} />
-                {!paste.trim() && roomInv && <p className="mt-1 text-[11px] text-slate-500">Using the inventory you pasted in the Room Simulator.</p>}
               </div>
               {error && <p className="text-xs text-red-300">{error}</p>}
             </div>,

@@ -1398,10 +1398,17 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   // single-line boxes (paste fills them); same height as the username box
   const pasteCls = 'w-full h-[42px] min-h-[42px] bg-tint-0f0b17 border border-slate-700 rounded-xl text-xs font-mono text-slate-200 px-3 py-[12px] leading-[16px] focus:outline-none focus:border-purple-500 resize-y placeholder:text-slate-600 placeholder:font-sans'
   const labelCls = 'flex items-center gap-1 text-sm font-semibold text-slate-300 mb-1.5'
+  // a box's own clear button, at the end of its label (Clear all, in the card's title, empties every box)
+  const clearBox = (has: boolean, clear: () => void, what: string) => has && (
+    <button type="button" onClick={clear} title={`Clear the pasted ${what}`} aria-label={`Clear the pasted ${what}`}
+      className="ml-auto inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-red-500/10 hover:text-red-300">
+      <X className="h-3 w-3" />Clear
+    </button>
+  )
   const pasteCard = (
     <Card padding="none">
-      {/* title + what's loaded; folds into this one line */}
-      <div className="flex items-center gap-2 px-3 py-2.5">
+      {/* title + what's loaded; folds into this one line (a click anywhere on it, not only the arrow) */}
+      <div onClick={e => { if (!(e.target as Element).closest('button')) setPasteOpen(o => !o) }} className="flex cursor-pointer items-center gap-2 px-3 py-2.5">
         <ClipboardPaste className="h-4 w-4 shrink-0 text-purple-400" />
         <div className="min-w-0 flex-1">
           <p className="font-display text-sm font-semibold text-white">Your room & inventory</p>
@@ -1445,6 +1452,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             <div>
               <p className={labelCls}>Username</p>
               <UsernameFetch
+                scope="room"
                 onLoaded={d => applyProfile(d)}
                 fallbackHint="You can paste the room data in Manual instead."
               />
@@ -1458,6 +1466,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                   <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
                   <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
                 </InfoTip>
+                {clearBox(!!roomText, () => { setRoomText(''); setExtra(null); setProfileLeague(null) }, 'room')}
               </p>
               <textarea
                 value={roomText}
@@ -1475,6 +1484,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                 <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b>, select all the cards (Ctrl+A) and paste them.</li>
                 <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
               </InfoTip>
+              {clearBox(!!invText, () => setInvText(''), 'miners')}
             </p>
             <textarea
               value={invText}
@@ -1491,6 +1501,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                 <li>On rollercoin.com open <b>Inventory → Racks</b>, select the list (Ctrl+A) and paste it here.</li>
                 <li>Bonus and picture come from the rack database by name.</li>
               </InfoTip>
+              {clearBox(!!rackText, () => setRackText(''), 'racks')}
             </p>
             <textarea value={rackText} onChange={e => setRackText(e.target.value)} placeholder="Paste your inventory racks" spellCheck={false} rows={1} className={pasteCls} />
           </div>

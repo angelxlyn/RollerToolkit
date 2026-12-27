@@ -27,9 +27,14 @@ export interface RcUserLookup {
   room: { success: boolean; data: unknown }
 }
 
+/** the last username fetched, kept per tool: a name typed in Earnings stays in Earnings (the Room Simulator and the
+ *  burn estimator remember their own). Earnings starts from the name every tool used to share */
 const LS_LAST = 'rollertoolkit_rc_username'
-export const loadLastUsername = () => { try { return localStorage.getItem(LS_LAST) ?? '' } catch { return '' } }
-export const saveLastUsername = (v: string) => { try { localStorage.setItem(LS_LAST, v) } catch { /* storage unavailable */ } }
+export type UsernameScope = 'earnings' | 'room' | 'burn'
+export const loadLastUsername = (scope: UsernameScope) => {
+  try { return localStorage.getItem(`${LS_LAST}:${scope}`) ?? (scope === 'earnings' ? localStorage.getItem(LS_LAST) ?? '' : '') } catch { return '' }
+}
+export const saveLastUsername = (scope: UsernameScope, v: string) => { try { localStorage.setItem(`${LS_LAST}:${scope}`, v) } catch { /* storage unavailable */ } }
 
 export async function fetchRcUser(username: string): Promise<RcUserLookup> {
   const res = await fetch(`/api/rollercoin/user?username=${encodeURIComponent(username.trim())}`)

@@ -90,7 +90,14 @@ const hasSmartStudy = (s: Hamster) => s.ultimates.some(u => u.code === 'smart_st
 
 const readJson = <T,>(k: string, f: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f } catch { return f } }
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* ignore */ } }
-const dur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? (m ? `${h}h ${m}m` : `${h}h`) : `${m}m` }
+/** a duration as days, hours and minutes, leaving out the zero parts: "1d 6h", "24h", "18h 30m", "45m" */
+const dur = (sec: number) => {
+  const total = Math.round(sec / 60)
+  // days only when there's more than whole days (30h → 1d 6h, but 24h and 48h stay as hours)
+  const useDays = total >= 1440 && total % 1440 !== 0
+  const d = useDays ? Math.floor(total / 1440) : 0, h = Math.floor((total - d * 1440) / 60), m = total % 60
+  return [d && `${d}d`, h && `${h}h`, m && `${m}m`].filter(Boolean).join(' ') || '0m'
+}
 const pct = (x: number) => `${x.toFixed(x >= 99.995 ? 0 : 2)}%`
 const chanceCls = (x: number) => (x >= 70 ? 'text-green-300' : x >= 55 ? 'text-lime-300' : x >= 40 ? 'text-yellow-300' : 'text-red-300')
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%`
@@ -1281,7 +1288,21 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
             </div>
             {db.expeditions.length > 0 && (
               <div className="space-y-1.5">
-                <p className={title}>Map</p>
+                {/* the rest after a trip is the same on every map (24 h after a win, 48 h after a loss, less its
+                    Relax time), so it's shown once, beside the heading; only when it isn't the usual 24h / 48h */}
+                {(() => {
+                  const relax = relaxOf(s, level, toggle.choices ?? {})
+                    + (set ? setBonusOf(set, setHave, 'cooldown_percent') - setBonusOf(set, setHave, 'negative_cooldown_percent') : 0)
+                  if (Math.abs(relax) < 1e-9) return <p className={title}>Map</p>
+                  return (
+                    <p className="flex flex-wrap items-baseline gap-x-2">
+                      <span className={title}>Map</span>
+                      <span className="text-[11px] text-slate-400" title="How long it rests after a trip, on any map (its Relax Time counted in)">
+                        Relax Time: Win: <b className="text-slate-200">{dur(relaxSeconds(RELAX_WIN_SECONDS, relax))}</b> · Loss: <b className="text-slate-200">{dur(relaxSeconds(RELAX_LOSS_SECONDS, relax))}</b>
+                      </span>
+                    </p>
+                  )
+                })()}
           <div className="grid grid-cols-3 gap-2">
             {db.expeditions.map(e => {
               const c = chanceOn(e)
@@ -1652,21 +1673,31 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             return (
               <span className="block">
                 <span className="block">{d.set.name}</span>
-                <span className="mt-0.5 block space-y-0.5 text-xs">
-                  {levels.map(l => (
-                    // the level your count reaches is the one that's on
-                    <span key={l.level} className={`flex flex-wrap items-center gap-x-2 ${d.setHave >= l.need ? 'text-slate-100' : 'text-slate-500'}`}>
-                      <span className="w-10 shrink-0">{l.need}/{d.set!.members.length}</span>
-                      {l.bonuses.map((b, i) => <BonusValue key={i} code={b.type} value={b.value} />)}
-                      <RewardValues rewards={l.rewards} />
+                {/* a grid: each kind of bonus and each reward in its own column, so they line up from row to row */}
+                {(() => {
+                  const types = Object.keys(total)
+                  const rkey = (r: SetReward) => r.currency ?? r.type
+                  const rkeys = rewardTotal.map(rkey)
+                  const cells = (bonus: (t: string) => number | undefined, rewards: SetReward[] | undefined) => <>
+                    {types.map(t => { const v = bonus(t); return <span key={t}>{v != null && <BonusValue code={t} value={v} />}</span> })}
+                    {rkeys.map(k => { const r = rewards?.filter(x => rkey(x) === k) ?? []; return <span key={k}>{r.length > 0 && <RewardValues rewards={r} />}</span> })}
+                  </>
+                  return (
+                    <span className="mt-0.5 grid w-max items-center gap-x-3 gap-y-0.5 text-xs" style={{ gridTemplateColumns: `2.5rem repeat(${types.length + rkeys.length}, max-content)` }}>
+                      {levels.map(l => (
+                        // the level your count reaches is the one that's on
+                        <span key={l.level} className={`contents ${d.setHave >= l.need ? 'text-slate-100' : 'text-slate-500'}`}>
+                          <span>{l.need}/{d.set!.members.length}</span>
+                          {cells(t => { const v = l.bonuses.filter(b => b.type === t); return v.length ? v.reduce((a, b) => a + b.value, 0) : undefined }, l.rewards)}
+                        </span>
+                      ))}
+                      <span className="contents text-fuchsia-300">
+                        <span>Total</span>
+                        {cells(t => total[t], rewardTotal)}
+                      </span>
                     </span>
-                  ))}
-                  <span className="flex flex-wrap items-center gap-x-2 text-fuchsia-300">
-                    <span className="w-10 shrink-0">Total</span>
-                    {Object.entries(total).map(([type, value]) => <BonusValue key={type} code={type} value={value} />)}
-                    <RewardValues rewards={rewardTotal} />
-                  </span>
-                </span>
+                  )
+                })()}
               </span>
             )
           },
@@ -1757,13 +1788,17 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
               {groupUltimates(d.s.ultimates).map(g => (
                 <span key={g.code} className="block">
                   <span className="flex items-center gap-1.5"><HamIcon name={g.code} size={14} /><b className="text-purple-200">{ultName(g.code)}</b></span>
-                  {g.tiers.map((u, i) => (
-                    <span key={i} className="flex flex-wrap items-center gap-x-2 pl-5 text-xs text-slate-300">
-                      {g.tiers.length > 1 && <span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span>}
-                      {ultEffect(u) && <b className="text-slate-100">{ultEffect(u)}</b>}
-                      <Charge energy={u.energy} size={12} />
-                    </span>
-                  ))}
+                  {/* the tiers in a grid: tier, effect and charge each in a column, so they line up */}
+                  <span className="grid w-max items-center gap-x-2 gap-y-0.5 pl-5 text-xs text-slate-300"
+                    style={{ gridTemplateColumns: `${g.tiers.length > 1 ? 'auto ' : ''}${g.tiers.some(u => ultEffect(u)) ? 'auto ' : ''}auto` }}>
+                    {g.tiers.map((u, i) => (
+                      <Fragment key={i}>
+                        {g.tiers.length > 1 && <span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span>}
+                        {g.tiers.some(t => ultEffect(t)) && <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>}
+                        <Charge energy={u.energy} size={12} />
+                      </Fragment>
+                    ))}
+                  </span>
                 </span>
               ))}
             </span>
@@ -1814,10 +1849,16 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
       ],
     },
     {
-      // each map: its name, then the survive chance, the trip and the rest after it. The trip and the rest only show
-      // when one of the hamsters changes them (an ability, a set, a build pick): otherwise they're the map's own
-      // time and the usual 24h / 48h rest for everyone
-      id: 'expeditions', title: 'Expeditions', rows: db.expeditions.flatMap((e, i) => [
+      // the rest after a trip first (the same on every map, so once), then each map: its name, the survive chance and
+      // the trip. The rest and the trip only show when one of the hamsters changes them (an ability, a set, a build
+      // pick): otherwise it's the usual 24h / 48h rest and the map's own time for everyone
+      id: 'expeditions', title: 'Expeditions', rows: [
+        ...(data.some(d => Math.round(d.rest.win) !== RELAX_WIN_SECONDS) ? [{
+          label: 'Relax Time',
+          cell: (d: D) => <>Win: {dur(d.rest.win)} <span className="text-slate-500">·</span> Loss: {dur(d.rest.loss)}</>,
+          key: (d: D) => d.rest.win, best: 'low' as const,
+        }] : []),
+        ...db.expeditions.flatMap((e, i) => [
         {
           group: e.name,
           label: 'Survive Chance',
@@ -1830,13 +1871,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           cell: (d: D) => dur(d.times[i]),
           key: (d: D) => d.times[i], best: 'low' as const,
         }] : []),
-        ...(data.some(d => Math.round(d.rest.win) !== RELAX_WIN_SECONDS) ? [{
-          group: e.name,
-          label: <>Relax Time <span className="font-normal text-slate-500">· after a win / a loss</span></>,
-          cell: (d: D) => <>{dur(d.rest.win)} <span className="text-slate-500">/</span> {dur(d.rest.loss)}</>,
-          key: (d: D) => d.rest.win, best: 'low' as const,
-        }] : []),
-      ]),
+        ]),
+      ],
     },
   ]
 

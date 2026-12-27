@@ -126,6 +126,10 @@ export const RC = {
     rackMarket: (id: string) =>
         `https://rollercoin.com/marketplace/buy/rack/${id}`,
 
+    /** a part's marketplace page (commons aren't sold) */
+    partMarket: (id: string) =>
+        `https://rollercoin.com/marketplace/buy/mutation_component/${id}`,
+
     rarityIcon: (level: number) =>
         rcImg(`https://rollercoin.com/static/img/storage/rarity_icons/level_${level}.png`),
 

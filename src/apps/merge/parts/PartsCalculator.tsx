@@ -25,6 +25,16 @@ const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catc
 const rlt = (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: 6 })
 
 /** the part's picture; its name only if the picture can't load */
+/** a part's picture that opens its marketplace page on RollerCoin (commons aren't sold: just the picture) */
+function MarketLink({ part, rarity, children }: { part: PartType; rarity: PartRarity; children: ReactNode }) {
+  if (rarity === 'common') return <>{children}</>
+  const name = `${RARITY_LABELS[rarity]} ${PART_LABELS[part]}`
+  return (
+    <a href={RC.partMarket(partIdOf(part, rarity))} target="_blank" rel="noopener noreferrer" title={`${name} on RollerCoin's marketplace`}
+      className="inline-flex shrink-0 rounded transition hover:brightness-125">{children}</a>
+  )
+}
+
 function PartIcon({ part, rarity, size = 24 }: { part: PartType; rarity: PartRarity; size?: number }) {
   const [failed, setFailed] = useState(false)
   const name = `${RARITY_LABELS[rarity]} ${PART_LABELS[part]}`
@@ -172,13 +182,14 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
           {pasteMsg && <p className="text-[11px] text-emerald-400">{pasteMsg}</p>}
           <div className="space-y-1.5">
             {priced.map(r => (
-              <label key={r} className="flex items-center gap-3">
-                <PartIcon part={part} rarity={r} size={28} />
-                <span className="relative flex-1">
+              <div key={r} className="flex items-center gap-3">
+                {/* the picture opens its marketplace page, to check the price */}
+                <MarketLink part={part} rarity={r}><PartIcon part={part} rarity={r} size={28} /></MarketLink>
+                <label className="relative flex-1">
                   <PriceInput value={prices[part][r] || 0} onChange={n => setPrice(r, String(n))} className={`${inputCls} pr-8 text-right`} />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2"><Rlt /></span>
-                </span>
-              </label>
+                </label>
+              </div>
             ))}
           </div>
         </Section>
@@ -413,7 +424,7 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
           {/* then what to buy */}
           {bought.map(([r, n]) => (
             <li key={`buy-${r}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-200">
-              <ShoppingCart className="h-4 w-4 text-sky-300" />Buy <b className="tabular-nums text-white">{n.toLocaleString()}</b><PartIcon part={part} rarity={r} size={22} />
+              <ShoppingCart className="h-4 w-4 text-sky-300" />Buy <b className="tabular-nums text-white">{n.toLocaleString()}</b><MarketLink part={part} rarity={r}><PartIcon part={part} rarity={r} size={22} /></MarketLink>
               <span className="text-slate-400">at <b className="tabular-nums text-slate-200">{rlt(prices[part][r] || 0)}</b>{n > 1 && ' each'}</span>
               {n > 1 && <><span className="text-slate-500">→</span><span className="tabular-nums font-semibold text-white">{rlt(n * (prices[part][r] || 0))}</span></>}<Rlt size={14} />
             </li>

@@ -993,12 +993,14 @@ export default function EarningsCalculator() {
       <Card padding="none">
         {/* Automatic (fetch by RollerCoin name) or Manual (league + power); folds away after a fetch */}
         {/* one row at any width: the switch shrinks (smaller padding, then icons only) before the collapse button wraps */}
-        <div className={`flex items-center px-3 py-2 ${tinyTable ? 'gap-1.5' : 'gap-3'}`}>
+        {/* the whole row opens and folds it (its buttons do their own thing; picking Username or Power opens it) */}
+        <div onClick={e => { if (!(e.target as Element).closest('button')) setInputOpen(o => !o) }}
+          className={`flex cursor-pointer items-center px-3 py-2 ${tinyTable ? 'gap-1.5' : 'gap-3'}`}>
           <div role="tablist" aria-label="How to enter your power" className="inline-flex shrink-0 gap-1 p-1 rounded-xl bg-slate-900/70 border border-slate-800">
             {([['auto', 'Username', User], ['manual', 'Power', SlidersHorizontal]] as const).map(([id, label, Icon]) => (
               <button
                 key={id} type="button" role="tab" aria-selected={inputMode === id}
-                onClick={() => setInputMode(id)}
+                onClick={() => { setInputMode(id); setInputOpen(true) }}
                 title={id === 'auto' ? 'Fetch your power by RollerCoin username' : 'Choose the league and type your power'}
                 className={`flex items-center gap-2 whitespace-nowrap py-1 rounded-lg text-sm font-medium transition-all ${boxW > 0 && boxW < 330 ? 'px-2' : tinyTable ? 'px-2' : 'px-3'} ${inputMode === id
                   ? 'bg-purple-500/20 text-white border border-purple-400/50'
@@ -1030,7 +1032,7 @@ export default function EarningsCalculator() {
           <div className={`grid gap-4 px-4 pb-4 pt-2 ${narrow ? 'grid-cols-1' : 'grid-cols-2'}`}>
             <div>
               <label className="text-sm font-semibold text-slate-300 mb-1.5 block">Username</label>
-              <UsernameFetch onLoaded={applyProfile} fallbackHint="Or switch to Power to choose the league and type your power." />
+              <UsernameFetch scope="earnings" onLoaded={applyProfile} fallbackHint="Or switch to Power to choose the league and type your power." />
             </div>
             {networkPower}
           </div>

@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Search, Loader2, AlertTriangle } from 'lucide-react'
-import { fetchRcUser, loadLastUsername, saveLastUsername, type RcUserLookup } from '../lib/rcProfile'
+import { fetchRcUser, loadLastUsername, saveLastUsername, type RcUserLookup, type UsernameScope } from '../lib/rcProfile'
 import { formatHashrate } from '../lib/utils'
 import { cn } from '../lib/utils'
 
 /** "RollerCoin profile name → Fetch" box used by the Optimizer and the Earnings Calculator. */
-export function UsernameFetch({ onLoaded, className, fallbackHint }: {
+export function UsernameFetch({ scope, onLoaded, className, fallbackHint }: {
+  /** which tool's box: each remembers its own last username */
+  scope: UsernameScope
   onLoaded: (data: RcUserLookup) => void
   className?: string
   /** Shown under an error, e.g. "You can paste the room data manually below." */
   fallbackHint?: string
 }) {
-  const [name, setName] = useState(loadLastUsername)
+  const [name, setName] = useState(() => loadLastUsername(scope))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState<RcUserLookup | null>(null)
@@ -27,7 +29,7 @@ export function UsernameFetch({ onLoaded, className, fallbackHint }: {
     setBusy(true); setError(null)
     try {
       const data = await fetchRcUser(name)
-      saveLastUsername(name.trim())
+      saveLastUsername(scope, name.trim())
       setLoaded(data)
       onLoaded(data)
     } catch (e: any) {
