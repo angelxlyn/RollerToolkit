@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { useElementWidth } from '../../hooks/useElementWidth'
 import { NumberStepper } from '../../components/NumberStepper'
 import { hamsterIconUrl, hasLocalHamsterIcon } from '../../lib/hamsterIcons'
@@ -9,7 +8,7 @@ const abilityIcon = (code: string) => hasLocalHamsterIcon(code) ? code : code.re
 import { X, Check, Filter, ChevronDown, RotateCcw, Search, ArrowUpDown, ArrowLeft, ArrowDownWideNarrow, Scale, Zap, Gift, Timer, Shield, Sparkles, Hourglass, Gamepad2, Tag, Share2, Users, Bed, ExternalLink, ChevronLeft, ChevronRight, Eraser } from 'lucide-react'
 import {
   byRelease, releaseTime, fixedExtras,
-  surviveChance, tripSeconds, setStatus, setBonusesAt, builderEffectsAtLevel, setBonusOf, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
+  surviveChance, tripSeconds, isGoodBonus, pickedUltimate, changesMaps, setStatus, setBonusesAt, builderEffectsAtLevel, setBonusOf, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
   builderEffects, builderValueAtLevel, relaxOf, relaxSeconds, RELAX_WIN_SECONDS, RELAX_LOSS_SECONDS, nonZeroExtras, ABILITY_BUILDER_ICON,
   STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB, luckyMultiplier, luckyAverage, PER_HOUR,
   type HamsterDb, type Hamster, type MyHamster, type PetSet, type SetReward, type Stats, type StatKey, type Expedition, type BuilderOption, type BuilderEffect, type BuilderSlot,
@@ -82,7 +81,7 @@ function IconSelect<T extends string | number>({ value, options, onChange, class
 const StatIcon = ({ k, size = 14 }: { k: string; size?: number }) =>
   <img src={hamsterIconUrl(k)} alt={k} title={k} width={size} height={size} className="inline-block object-contain align-[-2px]" style={{ imageRendering: 'pixelated' }} />
 const GEN_NAME = ['', '1st Generation', '2nd Generation', '3rd Generation']
-const LS_TOGGLES = 'rollertoolkit_hamster_toggles' // { [rowKey]: { choices: { [slot]: optionIndex }, ult: boolean, setHave?: number } }
+const LS_TOGGLES = 'rollertoolkit_hamster_toggles' // { [rowKey]: { choices: { [slot]: optionIndex }, ult: boolean, ultIndex?: number, setHave?: number } }
 const LS_LEVELS = 'rollertoolkit_hamster_levels'   // { [hamsterId]: level } for the all-hamsters view
 const LS_EXTRA_STATS = 'rollertoolkit_hamster_extra_stats'   // { [hamsterId]: stat points gained from Smart Study }
 /** hamsters whose ultimate (Smart Study) gives them extra stat points */
@@ -154,7 +153,8 @@ export default function HamstersApp() {
 
 /* ── Expeditions ─────────────────────────────── */
 
-interface Toggle { choices: Record<number, number>; ult: boolean; setHave?: number }
+// ultIndex: an ultimate tier picked on the hamster's page (its place in the hamster's ultimates), used on the maps
+interface Toggle { choices: Record<number, number>; ult: boolean; ultIndex?: number; setHave?: number }
 interface Row { key: string; sp: Hamster; name: string; level: number; sum: number | null; mine: MyHamster | null }
 
 function Expeditions({ db, mine, saveMine, owned, openHamster }: {
@@ -171,7 +171,8 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
   const [toggles, setToggles] = useState<Record<string, Toggle>>(() => {
     const saved = readJson<Record<string, Partial<Toggle>>>(LS_TOGGLES, {})
     return Object.fromEntries(Object.entries(saved).map(([key, value]) => [key, {
-      choices: value.choices ?? {}, ult: value.ult ?? false, ...(value.setHave != null ? { setHave: value.setHave } : {}),
+      choices: value.choices ?? {}, ult: value.ult ?? false, ...(value.ultIndex != null ? { ultIndex: value.ultIndex } : {}),
+      ...(value.setHave != null ? { setHave: value.setHave } : {}),
     }]))
   })
   // survive chance ranks hamsters almost the same on every expedition (difficulty shifts everyone equally, except Local Expert)
@@ -246,7 +247,7 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
     if (r.sum == null) return null
     const t = toggles[r.key] ?? { choices: {}, ult: false }
     const mods = surviveMods(r.sp, r.level, t.choices)
-    const ult = t.ult ? survivalUltimate(r.sp) : null
+    const ult = pickedUltimate(r.sp, t)
     return surviveChance(r.sum, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setBonus(r, 'survive_percent'), ult)
   }
   const avg = (r: Row) => { const xs = exps.map(e => chanceFor(r, e)?.total ?? -1); return xs.reduce((a, b) => a + b, 0) / (xs.length || 1) }
@@ -268,7 +269,9 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
   const chooseBuilds = (key: string, choices: Record<number, number>) => patchToggle(key, { choices })
   const toggleUlt = (key: string) => {
     const cur = toggles[key] ?? { choices: {}, ult: false }
-    const next = { ...toggles, [key]: { ...cur, ult: !cur.ult } }; setToggles(next); writeJson(LS_TOGGLES, next)
+    // Boost Mode on or off (a tier picked on the hamster's page is taken off)
+    const boosted = !!cur.ult && cur.ultIndex == null
+    const next = { ...toggles, [key]: { ...cur, ult: !boosted, ultIndex: undefined } }; setToggles(next); writeJson(LS_TOGGLES, next)
   }
 
   return (
@@ -322,6 +325,8 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                   const t = toggles[r.key] ?? { choices: {}, ult: false }
                   const mods = surviveMods(r.sp, r.level, t.choices)
                   const ult = survivalUltimate(r.sp)
+                  // Boost Mode in use: from this switch or a Boost Mode tier picked on the hamster's page
+                  const used = pickedUltimate(r.sp, t), boosted = !!used && /boost/i.test(used.code)
                   return (
                     <tr key={r.key} className="border-t border-slate-700/70 odd:bg-[#22334f] even:bg-[#1d2d48]">
                       <td className={`sticky left-0 z-10 h-px p-0 bg-inherit ${compact ? 'w-[92px] min-w-[92px] max-w-[92px]' : ''}`}>
@@ -371,8 +376,8 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                       <td className="px-2 py-2.5 border-l border-slate-700/70 text-center">
                         {/* Boost Mode: every stat at its max for this expedition */}
                         <span className="block text-base font-bold text-white tabular-nums"
-                          title={t.ult && ult && /boost/i.test(ult.code) && r.sum != null ? `Boost Mode: all stats ${STAT_MAX} (normally ${r.sum})` : undefined}>
-                          {t.ult && ult && /boost/i.test(ult.code) && r.sum != null ? STAT_MAX * 3 : r.sum ?? '?'}
+                          title={boosted && r.sum != null ? `Boost Mode: all stats ${STAT_MAX} (normally ${r.sum})` : undefined}>
+                          {boosted && r.sum != null ? STAT_MAX * 3 : r.sum ?? '?'}
                         </span>
                         <div className="mt-1.5 flex flex-col items-center gap-1.5 empty:hidden">
                           {hasSmartStudy(r.sp) && r.sp.base && (() => {
@@ -427,15 +432,15 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                                   value: count,
                                   label: <>
                                     <HamIcon name="hamster_set" alt="Set" />{count}/{set.members.length}
-                                    {surviveAt(count) > 0 && <><HamIcon name="survive_percent" />+{surviveAt(count)}%</>}
+                                    {surviveAt(count) !== 0 && <><HamIcon name="survive_percent" />{signed(surviveAt(count))}</>}
                                   </>,
                                 }))} />
                             )
                           })()}
                           {ult && (
-                            <label className={`inline-flex items-center gap-1 h-6 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold cursor-pointer ${t.ult ? 'bg-purple-500/30 text-purple-100' : 'bg-slate-700/60 text-slate-300'}`}
+                            <label className={`inline-flex items-center gap-1 h-6 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold cursor-pointer ${boosted ? 'bg-purple-500/30 text-purple-100' : 'bg-slate-700/60 text-slate-300'}`}
                               title={ULT_LABEL[ult.code] ?? ult.code}>
-                              <input type="checkbox" checked={t.ult} onChange={() => toggleUlt(r.key)} className="accent-purple-400 h-3 w-3" />
+                              <input type="checkbox" checked={boosted} onChange={() => toggleUlt(r.key)} className="accent-purple-400 h-3 w-3" />
                               <HamIcon name={ult.code} />
                               {(ULT_LABEL[ult.code] ?? ult.code).replace(/\s*\(.*\)$/, '')}
                             </label>
@@ -445,10 +450,10 @@ function Expeditions({ db, mine, saveMine, owned, openHamster }: {
                       {exps.map(e => {
                         const c = chanceFor(r, e)
                         if (!c) return <td key={e.id} className="border-l border-slate-700/70 text-center text-slate-500">?</td>
-                        const time = tripSeconds(e.seconds, { speed_percent: speedOf(r.sp, r.level, t.choices) }, setBonus(r, 'speed_percent'), t.ult ? ult : null)
+                        const time = tripSeconds(e.seconds, { speed_percent: speedOf(r.sp, r.level, t.choices) }, setBonus(r, 'speed_percent'), pickedUltimate(r.sp, t))
                         return (
                           <td key={e.id} className="border-l border-slate-700/70 text-center"
-                            title={`${c.sure ? 'Sure Win: guaranteed' : `Stats ${c.basic.toFixed(2)}% · difficulty ${c.difficulty >= 0 ? '+' : ''}${c.difficulty.toFixed(2)}%${c.ability ? ` · abilities ${signed(c.ability)}` : ''}${c.set ? ` · set +${c.set}%` : ''}`} · trip ${dur(time)}`}>
+                            title={`${c.sure ? 'Sure Win: guaranteed' : `Stats ${c.basic.toFixed(2)}% · difficulty ${c.difficulty >= 0 ? '+' : ''}${c.difficulty.toFixed(2)}%${c.ability ? ` · abilities ${signed(c.ability)}` : ''}${c.set ? ` · set ${signed(c.set)}` : ''}`} · trip ${dur(time)}`}>
                             <span className={`text-lg font-bold tabular-nums ${chanceCls(c.total)}`}>{pct(c.total)}</span>
                           </td>
                         )
@@ -503,7 +508,7 @@ function surviveBuilds(sp: Hamster, level: number): { key: string; delta: number
 /** a hamster's own abilities for filtering: always-on passives, Ability Builder buffs and ultimates (no debuffs) */
 function abilityCodes(s: Hamster): string[] {
   const codes = new Set<string>()
-  for (const [code, value] of Object.entries(nonZeroExtras(s.extras))) if (value > 0 && !code.startsWith('negative_')) codes.add(code)
+  for (const [code, value] of Object.entries(nonZeroExtras(s.extras))) if (isGoodBonus(code, value) && !code.startsWith('negative_')) codes.add(code)
   for (const slot of s.builder) for (const option of slot.options) for (const effect of builderEffects(option)) {
     if (effect.code && !effect.code.startsWith('negative_')) codes.add(effect.code)
   }
@@ -590,10 +595,10 @@ const abilityName = (code: string) => {
 }
 
 
-function CheckPill({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: ReactNode; title?: string }) {
+function CheckPill({ on, onClick, children, title, className = '' }: { on: boolean; onClick: () => void; children: ReactNode; title?: string; className?: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={on} onClick={onClick} title={title}
-      className={`inline-flex items-center gap-1.5 text-xs transition ${on ? 'text-white' : 'text-slate-400 hover:text-white'}`}>
+      className={`inline-flex items-center gap-1.5 text-xs transition ${on ? 'text-white' : 'text-slate-400 hover:text-white'} ${className}`}>
       <span className={`grid place-items-center h-3.5 w-3.5 shrink-0 rounded-[4px] border ${on ? 'bg-purple-500 border-purple-400' : 'border-slate-500'}`}>
         {on && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />}
       </span>
@@ -675,7 +680,8 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
               {anyFilter && <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-purple-400" />}
             </button>
             {showFilters && (
-              <div className="absolute right-0 top-full z-30 mt-2 w-[min(640px,calc(100vw-3rem))] rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl space-y-4">
+              // never taller than most of the screen: the rest scrolls inside it
+              <div className="absolute right-0 top-full z-30 mt-2 max-h-[70vh] w-[min(640px,calc(100vw-3rem))] overflow-y-auto rounded-xl border border-slate-700 bg-tint-1a1328 p-4 shadow-2xl space-y-4">
                 <div className="flex flex-wrap items-start gap-x-10 gap-y-4 pr-6">
                   <div className="flex flex-col gap-1.5">
                     <span className={label}>Generation</span>
@@ -694,10 +700,12 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
                 </div>
                 <div className="flex flex-col gap-2">
                   <span className={label}>Abilities</span>
-                  <div className="grid gap-x-4 gap-y-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))' }}>
+                  {/* neat columns: two on a phone (a long name is cut short, its full name on hover), as many as fit when
+                      wider (one per row made a long list, wrapping them made a ragged one) */}
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:[grid-template-columns:repeat(auto-fill,minmax(175px,1fr))]">
                     {abilityList.map(({ name, codes }) => (
-                      <CheckPill key={name} on={abilities.has(name)} onClick={() => setAbilities(v => toggled(v, name))} title={name}>
-                        <HamIcon name={codes[0]} size={16} /><span className="truncate">{name}</span>
+                      <CheckPill key={name} on={abilities.has(name)} onClick={() => setAbilities(v => toggled(v, name))} title={name} className="min-w-0 text-left">
+                        <span className="shrink-0"><HamIcon name={codes[0]} size={16} /></span><span className="min-w-0 truncate">{name}</span>
                       </CheckPill>
                     ))}
                   </div>
@@ -1169,7 +1177,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
   }
   const boost = survivalUltimate(s)
   const mods = surviveMods(s, level, toggle.choices ?? {})
-  const ult = toggle.ult ? survivalUltimate(s) : null
+  const ult = pickedUltimate(s, toggle)
   const setHave = set ? Math.max(1, toggle.setHave ?? (owned.has(s.id) ? setStatus(set, owned).have : 1)) : 0
   const setSurvive = set ? setBonusOf(set, setHave, 'survive_percent') : 0
   // any set: how many of it you have (survive chance and expedition time show on the maps; its other bonuses in the list)
@@ -1292,7 +1300,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     Relax time), so it's shown once, beside the heading; only when it isn't the usual 24h / 48h */}
                 {(() => {
                   const relax = relaxOf(s, level, toggle.choices ?? {})
-                    + (set ? setBonusOf(set, setHave, 'cooldown_percent') - setBonusOf(set, setHave, 'negative_cooldown_percent') : 0)
+                    + (set ? setBonusOf(set, setHave, 'cooldown_percent') + setBonusOf(set, setHave, 'negative_cooldown_percent') : 0)
                   if (Math.abs(relax) < 1e-9) return <p className={title}>Map</p>
                   return (
                     <p className="flex flex-wrap items-baseline gap-x-2">
@@ -1384,9 +1392,9 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                   }))} />
               )}
               {boost && (
-                <label className={`inline-flex items-center gap-1 h-6 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold cursor-pointer ${toggle.ult ? 'bg-purple-500/30 text-purple-100' : 'bg-slate-700/60 text-slate-300'}`}
+                <label className={`inline-flex items-center gap-1 h-6 whitespace-nowrap rounded-full px-2 text-[10px] font-semibold cursor-pointer ${toggle.ult && toggle.ultIndex == null ? 'bg-purple-500/30 text-purple-100' : 'bg-slate-700/60 text-slate-300'}`}
                   title={ULT_LABEL[boost.code] ?? boost.code}>
-                  <input type="checkbox" checked={!!toggle.ult} onChange={() => patchToggle({ ult: !toggle.ult })} className="accent-purple-400 h-3 w-3" />
+                  <input type="checkbox" checked={!!toggle.ult && toggle.ultIndex == null} onChange={() => patchToggle({ ult: !(toggle.ult && toggle.ultIndex == null), ultIndex: undefined })} className="accent-purple-400 h-3 w-3" />
                   <HamIcon name={boost.code} />
                   {(ULT_LABEL[boost.code] ?? boost.code).replace(/\s*\(.*\)$/, '')}
                 </label>
@@ -1417,7 +1425,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
               </div>
               <div className="mt-auto flex items-center justify-between border-t border-slate-700/60 pt-2 text-sm">
                 <span className="text-slate-400">Base <b className="tabular-nums text-white">{b}</b></span>
-                <span className="text-slate-400" title={ult ? `Boost Mode: all stats ${STAT_MAX} (normally ${total})` : undefined}>Total <b className="tabular-nums text-white">{ult ? STAT_MAX * 3 : total}</b></span>
+                <span className="text-slate-400" title={ult && /boost/i.test(ult.code) ? `Boost Mode: all stats ${STAT_MAX} (normally ${total})` : undefined}>Total <b className="tabular-nums text-white">{ult && /boost/i.test(ult.code) ? STAT_MAX * 3 : total}</b></span>
               </div>
             </>
           ) : <p className="text-sm text-slate-400">{b != null ? `Total ${total} (each stat not added yet)` : 'Stats not added yet'}</p>}
@@ -1430,7 +1438,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                 {passives.length > 0 && (
                   // one passive per line, easier to read than side by side
                   <div className="flex flex-col items-start gap-1 text-sm">
-                    {passives.map(([k, v]) => <BonusValue key={k} code={k} value={v} named />)}
+                    {passives.map(([k, v]) => <BonusValue key={k} code={k} value={v} named flow />)}
                   </div>
                 )}
                 {s.builder.length > 0 && (
@@ -1441,13 +1449,18 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     <p className="text-[11px] text-slate-500">Pick one in each slot to see it on the maps (click again to take it off).</p>
                     {/* all the slots scroll sideways together (one scrollbar), only when the card is too narrow */}
                     <div className="mt-1 overflow-x-auto">
-                    <ul className="space-y-1">{s.builder.map(sl => (
+                    {/* Create Your Own Build slots: one table for all of them, so their columns line up */}
+                    {s.builder.every(sl => sl.kind !== 'abilities')
+                      ? <BuildTables slots={s.builder} level={level} picked={toggle.choices ?? {}} onPick={pickBuild} />
+                      : s.builder.every(sl => sl.kind === 'abilities')
+                      ? <AbilityTables slots={s.builder} level={level} picked={toggle.choices ?? {}} onPick={pickBuild} />
+                      : <ul className="space-y-1">{s.builder.map(sl => (
                       <li key={sl.slot}><span className="text-xs text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</span>
                         <div className="ml-3">{sl.kind === 'abilities'
                           ? <AbilityLevelTable slot={sl} level={level} colRem={abilityColRem(s.builder)} picked={toggle.choices?.[sl.slot]} onPick={i => pickBuild(sl.slot, i)} />
                           : <BuildTable slot={sl} level={level} picked={toggle.choices?.[sl.slot]} onPick={i => pickBuild(sl.slot, i)} />}</div>
                       </li>
-                    ))}</ul>
+                    ))}</ul>}
                     </div>
                   </div>
                 )}
@@ -1460,22 +1473,33 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                 {groupUltimates(s.ultimates).map(g => {
                   const does = ultDoes(g.code)
                   const single = g.tiers.length === 1
+                  // an ultimate that changes the maps (Fast Track, Boost Mode, Sure Win, High Risk High Reward): pick a
+                  // tier to see it on the maps (again to take it off), like the builds
+                  const pickable = changesMaps(g.code)
+                  const idx = (u: typeof g.tiers[number]) => s.ultimates.indexOf(u)
+                  const on = (u: typeof g.tiers[number]) => pickable && toggle.ultIndex === idx(u)
+                  const pick = (u: typeof g.tiers[number]) => patchToggle(on(u) ? { ultIndex: undefined, ult: false } : { ultIndex: idx(u), ult: false })
                   return (
                     <div key={g.code} className="space-y-1 text-sm">
                       {/* name — what it does, then (one tier) its effect and charge: one flowing line of text that wraps
                           like a sentence (as separate boxes, a long description jumped to its own line and the charge to
                           another) */}
-                      <p className="leading-relaxed">
+                      <p className={`leading-relaxed ${pickable && single ? 'cursor-pointer' : ''}`} onClick={pickable && single ? () => pick(g.tiers[0]) : undefined}>
+                        {/* overflow-hidden: the box sits on the text by its bottom edge, picked or not (else the dot
+                            inside moved it down) */}
+                        {pickable && single && <span className="mr-1.5 inline-block overflow-hidden align-[-2px]"><PickMark on={on(g.tiers[0])} /></span>}
                         <span className="mr-1.5 inline-block align-[1px]"><HamIcon name={g.code} size={16} /></span><b className="text-purple-200">{ultName(g.code)}</b>
                         {does && <span className="text-slate-300"> — {does}</span>}
                         {single && ultEffect(g.tiers[0]) && <><span className="text-slate-500"> · </span><b className="text-slate-100">{ultEffect(g.tiers[0])}</b></>}
                         {single && <><span className="text-slate-500"> · </span><span className="inline-block whitespace-nowrap align-[-2px] text-slate-300"><Charge energy={g.tiers[0].energy} /></span></>}
                       </p>
                       {!single && (
-                        <div className="inline-grid grid-cols-[auto_auto_auto] items-center gap-x-4 gap-y-0.5 rounded-lg bg-black/20 px-3 py-1.5">
+                        <div className={`inline-grid items-center gap-x-4 gap-y-0.5 rounded-lg bg-black/20 px-3 py-1.5 ${pickable ? 'grid-cols-[auto_auto_auto_auto]' : 'grid-cols-[auto_auto_auto]'}`}>
                           {g.tiers.map((u, i) => (
                             <Fragment key={i}>
-                              <span className="text-xs font-semibold text-slate-400">Tier {TIER[i] ?? i + 1}</span>
+                              {pickable && <button type="button" onClick={() => pick(u)} aria-pressed={on(u)} title={on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps'}
+                                className="grid place-items-center"><PickMark on={on(u)} /></button>}
+                              <span className="cursor-default text-xs font-semibold text-slate-400" onClick={pickable ? () => pick(u) : undefined}>Tier {TIER[i] ?? i + 1}</span>
                               <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>
                               <span className="text-slate-300"><Charge energy={u.energy} /></span>
                             </Fragment>
@@ -1506,8 +1530,20 @@ function abilitiesWith(s: Hamster, level: number, choices: Record<number, number
   for (const code of Object.keys(sum)) {
     const base = code.replace(/^negative_/, '')
     if (base in out || `negative_${base}` in out) continue
-    const net = (sum[base] ?? 0) - (sum[`negative_${base}`] ?? 0)
-    if (Math.abs(net) > 1e-9) out[net > 0 ? base : `negative_${base}`] = Math.abs(net)
+    // values are signed, as shown: what's left of a buff and its debuff is their sum (Relax Time −45 and +20: −25)
+    const net = (sum[base] ?? 0) + (sum[`negative_${base}`] ?? 0)
+    if (Math.abs(net) > 1e-9) out[isGoodBonus(base, net) ? base : `negative_${base}`] = net
+  }
+  return out
+}
+
+/** the chance (%) of the picked builds' abilities that only happen by chance (Lucky Haul: 10% chance of loot ×5),
+ *  by code; abilitiesWith keeps only the values */
+function chancesWith(s: Hamster, choices: Record<number, number>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const slot of s.builder) {
+    const option = slot.options[choices[slot.slot]]
+    if (option) for (const e of builderEffects(option)) if (e.code && e.probability != null) out[e.code] = e.probability
   }
   return out
 }
@@ -1530,8 +1566,9 @@ const COMPARE_MAX = 4
 /**
  * Compare up to four hamsters side by side, like Samsung's compare page: the hamsters across the top (change
  * or remove each), then every detail as a row with each hamster's value under it, in sections that fold away.
- * Each hamster's level, Smart Study, set, Ability Builder picks and Boost Mode are set here (shared with its
- * own page and Expeditions), so they're compared fairly. "Show differences only" hides rows that are all the same.
+ * Each hamster's level and Smart Study (Stats), set count (Overview), Ability Builder builds and ultimate tier
+ * (Abilities) are picked right in their rows (shared with its own page and Expeditions), so they're compared fairly
+ * and the Expeditions rows follow them. "Differences" hides rows that are all the same.
  */
 function HamsterCompare({ db, owned, selectedIds, onChange }: {
   db: HamsterDb; owned: Set<string>; selectedIds: string[]; onChange: (ids: string[]) => void
@@ -1621,25 +1658,20 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     const setBonus = (type: string) => setBonuses.filter(b => b.type === type).reduce((a, b) => a + b.value, 0)
     const mods = surviveMods(s, level, choices)
     const boost = survivalUltimate(s)
-    const ult = t.ult ? boost : null
+    const ult = pickedUltimate(s, t)
     const chances = db.expeditions.map(e => total == null ? null : surviveChance(total, e.difficulty, { survive_percent: mods.fixed, local_expert: mods.localExpert ? 1 : 0 }, setBonus('survive_percent'), ult).total)
     const times = db.expeditions.map(e => tripSeconds(e.seconds, { speed_percent: speedOf(s, level, choices) }, setBonus('speed_percent'), ult))
     // resting after the trip: the same on every map (24 h after a win, 48 h after a loss, less its Relax time)
-    const relax = relaxOf(s, level, choices) + setBonus('cooldown_percent') - setBonus('negative_cooldown_percent')
+    const relax = relaxOf(s, level, choices) + setBonus('cooldown_percent') + setBonus('negative_cooldown_percent')
     const rest = { win: relaxSeconds(RELAX_WIN_SECONDS, relax), loss: relaxSeconds(RELAX_LOSS_SECONDS, relax) }
     return {
       rest,
-      s, level, smart, choices, base, total: ult && total != null ? STAT_MAX * 3 : total, boost, boosted: !!ult,
-      set, setHave, setBonuses, chances, times, passives: abilitiesWith(s, level, choices),
+      s, level, smart, choices, base, total: ult && /boost/i.test(ult.code) && total != null ? STAT_MAX * 3 : total, boost, boosted: !!ult && /boost/i.test(ult.code),
+      ultIndex: t.ultIndex,
+      set, setHave, setBonuses, chances, times, passives: abilitiesWith(s, level, choices), chancesOf: chancesWith(s, choices),
     }
   })
   type D = (typeof data)[number]
-
-  /** how a build or an ability reads in a pick list */
-  const optionText = (option: BuilderOption, kind: BuilderSlot['kind'], index: number, level: number) => {
-    const effects = builderEffects(option).filter(e => e.code).map(e => `${abilityName(e.code.replace(/^negative_/, ''))} ${bonusShown(e.code, builderValueAtLevel(e, level), true, e.probability)}`)
-    return kind === 'abilities' ? effects.join(', ') : `${option.title || `Build ${index + 1}`}: ${effects.join(', ')}`
-  }
 
   /** one row: its label, what each hamster has (key = what's compared, for "differences only"), and the best one */
   interface Row { label: ReactNode; cell: (d: D) => ReactNode; key: (d: D) => string | number | null; best?: 'high' | 'low'; control?: boolean; group?: string }
@@ -1648,15 +1680,25 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
   const passiveCodes = [...new Set(data.flatMap(d => Object.keys(d.passives).map(c => c.replace(/^negative_/, ''))))]
     .sort((a, b) => abilityName(a).localeCompare(abilityName(b)))
   /** what a hamster has of an ability: the buff or what's left as a debuff */
-  const abilityOf = (d: D, base: string): { code: string; value: number } | null =>
-    d.passives[base] ? { code: base, value: d.passives[base] } : d.passives[`negative_${base}`] ? { code: `negative_${base}`, value: d.passives[`negative_${base}`] } : null
+  const abilityOf = (d: D, base: string): { code: string; value: number; probability?: number } | null => {
+    const code = d.passives[base] ? base : d.passives[`negative_${base}`] ? `negative_${base}` : null
+    // a chance ability keeps its chance (Lucky Haul "10% Chance · Loot ×5", not 100%)
+    return code ? { code, value: d.passives[code], ...(d.chancesOf[code] != null ? { probability: d.chancesOf[code] } : {}) } : null
+  }
   // shared by two or more of the chosen hamsters (a row each) or only one's own (listed together in one row)
   const holders = (code: string) => data.filter(d => abilityOf(d, code)).length
   const sharedCodes = passiveCodes.filter(code => holders(code) >= 2)
   const ownCodes = passiveCodes.filter(code => holders(code) < 2)
   const anyBuilder = selected.some(s => s.builder.length > 0)
-  const builderSlots = Math.max(0, ...selected.map(s => s.builder.length))
-  const sel = 'h-7 w-full min-w-0 rounded-lg border border-slate-600 bg-[#0f1a30] px-1.5 text-xs text-white focus:border-purple-400 focus:outline-none'
+
+  // a column for each chosen hamster, no empty ones
+  // every part uses the same exact column width (the window's share, never under the minimum), so the
+  // hamsters and each section stay lined up while they scroll
+  const n = Math.max(1, selected.length)
+  const colW = Math.min(COMPARE_COL_MAX, Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n)))
+  // narrow columns (a phone): the set levels and ultimate tiers stack (their number line, then the values under
+  // it) instead of squeezing their columns side by side
+  const narrowCols = boxW > 0 && colW < 260
 
   const sections: { id: string; title: string; rows: Row[] }[] = [
     {
@@ -1682,15 +1724,38 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                     {types.map(t => { const v = bonus(t); return <span key={t}>{v != null && <BonusValue code={t} value={v} />}</span> })}
                     {rkeys.map(k => { const r = rewards?.filter(x => rkey(x) === k) ?? []; return <span key={k}>{r.length > 0 && <RewardValues rewards={r} />}</span> })}
                   </>
+                  if (narrowCols) return (
+                    // a phone: each level's count, its bonuses under it
+                    <span className="mt-0.5 block space-y-1 text-xs">
+                      {levels.map(l => {
+                        const pick = () => setHaveFor(d.set!, d.setHave === l.need ? Math.max(1, l.need - 1) : l.need)
+                        return (
+                          <span key={l.level} className={`block cursor-pointer ${d.setHave >= l.need ? 'text-slate-100' : 'text-slate-500'}`} onClick={pick}>
+                            <span className="flex items-center gap-1.5"><PickMark on={d.setHave === l.need} />{l.need}/{d.set!.members.length}</span>
+                            <span className="flex flex-wrap gap-x-3 whitespace-nowrap pl-5 [&>span:empty]:hidden">{cells(t => { const v = l.bonuses.filter(b => b.type === t); return v.length ? v.reduce((a, b) => a + b.value, 0) : undefined }, l.rewards)}</span>
+                          </span>
+                        )
+                      })}
+                      <span className="block text-fuchsia-300">
+                        <span className="block">Total</span>
+                        <span className="flex flex-wrap gap-x-3 whitespace-nowrap pl-5 [&>span:empty]:hidden">{cells(t => total[t], rewardTotal)}</span>
+                      </span>
+                    </span>
+                  )
                   return (
-                    <span className="mt-0.5 grid w-max items-center gap-x-3 gap-y-0.5 text-xs" style={{ gridTemplateColumns: `2.5rem repeat(${types.length + rkeys.length}, max-content)` }}>
-                      {levels.map(l => (
-                        // the level your count reaches is the one that's on
-                        <span key={l.level} className={`contents ${d.setHave >= l.need ? 'text-slate-100' : 'text-slate-500'}`}>
-                          <span>{l.need}/{d.set!.members.length}</span>
+                    <span className="mt-0.5 grid max-w-full items-center gap-x-3 gap-y-0.5 text-xs" style={{ gridTemplateColumns: `4rem repeat(${types.length + rkeys.length}, minmax(0, max-content))` }}>
+                      {levels.map(l => {
+                        // the level your count reaches is the one that's on; click a level to say you have that many
+                        // of the set (its bonuses count on the maps below), again to take it off
+                        const on = d.setHave >= l.need
+                        const pick = () => setHaveFor(d.set!, d.setHave === l.need ? Math.max(1, l.need - 1) : l.need)
+                        return (
+                        <span key={l.level} className={`contents cursor-pointer ${on ? 'text-slate-100' : 'text-slate-500'}`} onClick={pick}>
+                          <span className="inline-flex items-center gap-1.5"><PickMark on={d.setHave === l.need} />{l.need}/{d.set!.members.length}</span>
                           {cells(t => { const v = l.bonuses.filter(b => b.type === t); return v.length ? v.reduce((a, b) => a + b.value, 0) : undefined }, l.rewards)}
                         </span>
-                      ))}
+                        )
+                      })}
                       <span className="contents text-fuchsia-300">
                         <span>Total</span>
                         {cells(t => total[t], rewardTotal)}
@@ -1701,13 +1766,21 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
               </span>
             )
           },
-          key: d => d.set?.id ?? null,
+          key: d => (d.set ? `${d.set.id}:${d.setHave}` : null),
+          control: data.some(d => d.set),   // picked here, so it stays with "Differences" on (when there's a set)
         },
         { label: 'Starts at level', cell: d => d.s.baseLevel, key: d => d.s.baseLevel },
       ],
     },
     {
       id: 'stats', title: 'Stats', rows: [
+        // the level to compare them at (it adds stat points, and Ability Builder values change with it)
+        { label: 'Level', control: true, key: d => d.level, cell: d => <LevelInput value={d.level} min={d.s.baseLevel} onChange={lv => setLevel(d.s.id, lv)} size="sm" /> },
+        ...(selected.some(hasSmartStudy) ? [{
+          label: <span className="inline-flex items-center gap-1.5"><HamIcon name="smart_study" size={14} />Smart Study points</span>, control: true,
+          key: (d: D) => d.smart,
+          cell: (d: D) => (hasSmartStudy(d.s) ? <LevelInput value={d.smart} min={0} max={STAT_MAX * 3} onChange={p => setSmart(d.s.id, p)} size="sm" label="Smart Study stat points" /> : '-'),
+        }] : []),
         ...STATS.map(k => ({
           label: <span className="inline-flex items-center gap-1.5 capitalize"><StatIcon k={k} size={14} />{k}</span>,
           cell: (d: D) => (d.s.base ? (
@@ -1718,7 +1791,19 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           ) : '-'),
           key: (d: D) => d.s.base?.[k] ?? null, best: 'high' as const,
         })),
-        { label: 'Base total', cell: d => d.base ?? '-', key: d => d.base, best: 'high' },
+        // the stat points in all: "Base: 220   Total: 268", Total only when it isn't the base (the level's points, Smart
+        // Study or Boost Mode add to it); the best goes by what counts on the maps
+        {
+          label: 'Stats', key: d => d.total ?? d.base, best: 'high',
+          cell: d => (d.base == null ? '-' : (
+            <span className="flex flex-wrap items-baseline gap-x-6">
+              <span><span className="text-slate-400">Base:</span> {d.base}</span>
+              {d.total != null && d.total !== d.base && (
+                <span><span className="text-slate-400">Total:</span> <b>{d.total}</b>{d.boosted && <span className="text-xs text-purple-300"> · Boost Mode</span>}</span>
+              )}
+            </span>
+          )),
+        },
       ],
     },
     {
@@ -1733,7 +1818,7 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                 <span key={slot.slot} className="block">
                   <span className="block text-slate-400">{slot.title || `Slot ${slot.slot + 1}`}</span>
                   {/* each pick with the ability icons (hover one for its name), like the set bonuses */}
-                  {/* click a build to use it (the same pick as "Ability Builder pick" below, its page and Expeditions);
+                  {/* click a build to use it (the same pick as on its page and in Expeditions);
                       click it again to take it off */}
                   {slot.options.map((option, oi) => {
                     const on = d.choices[slot.slot] === oi
@@ -1757,13 +1842,15 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             </span>
           ) : '-'),
           key: (d: D) => (d.s.builder.length ? d.s.id : null),
+          control: true,   // builds are picked here, so it stays with "Differences" on
         }] : []),
         // an ability two or more of them have: its own row, to compare the values side by side
         ...sharedCodes.map(code => ({
           label: <span className="inline-flex items-center gap-1.5"><HamIcon name={abilityIcon(code)} size={14} />{abilityName(code)}</span>,
-          cell: (d: D) => { const a = abilityOf(d, code); return a ? <BonusValue code={a.code} value={a.value} /> : '-' },
-          // the most of it is best: a buff counts up, a debuff down, none as 0 (no debuff beats a debuff)
-          key: (d: D) => { const a = abilityOf(d, code); return a ? (a.code.startsWith('negative_') ? -a.value : a.value) : 0 },
+          cell: (d: D) => { const a = abilityOf(d, code); return a ? <BonusValue code={a.code} value={a.value} probability={a.probability} /> : '-' },
+          // the best of it wins: more of a buff, less of a debuff, none as 0 (shorter time, rest or buyback is the
+          // good direction for those)
+          key: (d: D) => { const a = abilityOf(d, code); return a ? (isGoodBonus(code, -1) ? -a.value : a.value) : 0 },
           best: 'high' as const,
         })),
         // the ones only one of them has: one row without a label, each hamster's own listed (with its name) in its
@@ -1771,10 +1858,11 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
         ...(ownCodes.length ? [{
           label: null,
           cell: (d: D) => {
-            const mine = ownCodes.map(code => abilityOf(d, code)).filter((a): a is { code: string; value: number } => !!a)
+            const mine = ownCodes.map(code => abilityOf(d, code)).filter((a): a is NonNullable<ReturnType<typeof abilityOf>> => !!a)
             return mine.length ? (
               <span className="flex flex-col gap-1">
-                {mine.map(a => <BonusValue key={a.code} code={a.code} value={a.value} named />)}
+                {/* flow: a long one (Lucky Charge) wraps like a sentence instead of splitting into two columns */}
+                {mine.map(a => <BonusValue key={a.code} code={a.code} value={a.value} named flow probability={a.probability} />)}
               </span>
             ) : null
           },
@@ -1785,67 +1873,59 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
           label: 'Ultimate',
           cell: (d: D) => (d.s.ultimates.length ? (
             <span className="block space-y-0.5">
-              {groupUltimates(d.s.ultimates).map(g => (
-                <span key={g.code} className="block">
-                  <span className="flex items-center gap-1.5"><HamIcon name={g.code} size={14} /><b className="text-purple-200">{ultName(g.code)}</b></span>
-                  {/* the tiers in a grid: tier, effect and charge each in a column, so they line up */}
-                  <span className="grid w-max items-center gap-x-2 gap-y-0.5 pl-5 text-xs text-slate-300"
-                    style={{ gridTemplateColumns: `${g.tiers.length > 1 ? 'auto ' : ''}${g.tiers.some(u => ultEffect(u)) ? 'auto ' : ''}auto` }}>
-                    {g.tiers.map((u, i) => (
-                      <Fragment key={i}>
-                        {g.tiers.length > 1 && <span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span>}
-                        {g.tiers.some(t => ultEffect(t)) && <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>}
-                        <Charge energy={u.energy} size={12} />
-                      </Fragment>
-                    ))}
+              {groupUltimates(d.s.ultimates).map(g => {
+                // an ultimate that changes the maps: pick a tier to use it on the maps below (again to take it off),
+                // the same pick as on the hamster's page
+                const pickable = changesMaps(g.code)
+                const idx = (u: typeof g.tiers[number]) => d.s.ultimates.indexOf(u)
+                const on = (u: typeof g.tiers[number]) => pickable && d.ultIndex === idx(u)
+                const pick = (u: typeof g.tiers[number]) => patchToggle(d.s.id, on(u) ? { ultIndex: undefined, ult: false } : { ultIndex: idx(u), ult: false })
+                const single = g.tiers.length === 1
+                return (
+                  <span key={g.code} className="block">
+                    {/* one tier: its charge beside the name (its effect, if any, under it); tiers: a grid below */}
+                    <span className={`flex items-center gap-1.5 ${pickable && single ? 'cursor-pointer' : ''}`} onClick={pickable && single ? () => pick(g.tiers[0]) : undefined}>
+                      {pickable && single && <PickMark on={on(g.tiers[0])} />}
+                      <HamIcon name={g.code} size={14} /><b className="text-purple-200">{ultName(g.code)}</b>
+                      {single && <span className="ml-1 text-xs text-slate-300"><Charge energy={g.tiers[0].energy} size={12} /></span>}
+                    </span>
+                    {single ? (ultEffect(g.tiers[0]) && <span className="block pl-5 text-xs font-bold text-slate-100">{ultEffect(g.tiers[0])}</span>) : narrowCols ? (
+                      // a phone: each tier's line (pick, tier, charge), its effect under it
+                      <span className="block space-y-1 pl-5 text-xs text-slate-300">
+                        {g.tiers.map((u, i) => (
+                          <span key={i} className={`block ${pickable ? 'cursor-pointer' : ''}`} onClick={pickable ? () => pick(u) : undefined}>
+                            <span className="flex items-center gap-1.5">
+                              {pickable && <PickMark on={on(u)} />}<span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span><Charge energy={u.energy} size={12} />
+                            </span>
+                            {ultEffect(u) && <b className={`block text-slate-100 ${pickable ? 'pl-5' : ''}`}>{ultEffect(u)}</b>}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      // the tiers in a grid: (pick,) tier, effect and charge each in a column, so they line up
+                      // as wide as the column at most: the effect column takes what's left and wraps there (on a phone a
+                      // long effect ran into the next hamster's column)
+                      <span className="grid max-w-full items-center gap-x-2 gap-y-0.5 pl-5 text-xs text-slate-300"
+                        style={{ gridTemplateColumns: `${pickable ? 'auto ' : ''}auto ${g.tiers.some(u => ultEffect(u)) ? 'minmax(0, max-content) ' : ''}auto` }}>
+                        {g.tiers.map((u, i) => (
+                          <Fragment key={i}>
+                            {pickable && <button type="button" onClick={() => pick(u)} aria-pressed={on(u)} title={on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps'}
+                              className="grid place-items-center"><PickMark on={on(u)} /></button>}
+                            <span className={`text-slate-500 ${pickable ? 'cursor-pointer' : ''}`} onClick={pickable ? () => pick(u) : undefined}>Tier {TIER[i] ?? i + 1}</span>
+                            {g.tiers.some(t => ultEffect(t)) && <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>}
+                            <Charge energy={u.energy} size={12} />
+                          </Fragment>
+                        ))}
+                      </span>
+                    )}
                   </span>
-                </span>
-              ))}
+                )
+              })}
             </span>
           ) : '-'),
-          key: (d: D) => d.s.ultimates.map(u => u.code).join(',') || null,
+          key: (d: D) => (d.s.ultimates.length ? `${d.s.ultimates.map(u => u.code).join(',')}:${d.ultIndex ?? ''}` : null),
+          control: true,   // a tier is picked here, so it stays with "Differences" on
         }] : []),
-      ],
-    },
-    {
-      // the picks that change the expedition numbers below, for each hamster
-      id: 'setup', title: 'Setup for expeditions', rows: [
-        { label: 'Level', control: true, key: d => d.level, cell: d => <LevelInput value={d.level} min={d.s.baseLevel} onChange={lv => setLevel(d.s.id, lv)} size="sm" /> },
-        ...(selected.some(hasSmartStudy) ? [{
-          label: <span className="inline-flex items-center gap-1.5"><HamIcon name="smart_study" size={14} />Smart Study points</span>, control: true,
-          key: (d: D) => d.smart,
-          cell: (d: D) => (hasSmartStudy(d.s) ? <LevelInput value={d.smart} min={0} max={STAT_MAX * 3} onChange={p => setSmart(d.s.id, p)} size="sm" label="Smart Study stat points" /> : '-'),
-        }] : []),
-        ...(selected.some(s => s.setId) ? [{
-          label: 'Set: how many of it you have', control: true, key: (d: D) => d.setHave,
-          cell: (d: D) => (d.set ? (
-            <SetHavePicker set={d.set} value={d.setHave} onChange={n => setHaveFor(d.set!, n)} />
-          ) : '-'),
-        }] : []),
-        ...Array.from({ length: builderSlots }, (_, si) => ({
-          label: <span className="inline-flex items-center gap-1.5"><img src={ABILITY_BUILDER_ICON} alt="" className="h-3.5 w-3.5 object-contain" />Ability Builder pick · slot {si + 1}</span>,
-          control: true,
-          key: (d: D) => (d.s.builder[si] ? `${d.s.id}:${d.choices[d.s.builder[si].slot] ?? -1}` : null),
-          cell: (d: D) => {
-            const slot = d.s.builder[si]
-            if (!slot) return '-'
-            const picked = d.choices[slot.slot]
-            return (
-              <select value={picked ?? ''} title={slot.title || `Slot ${slot.slot + 1}`}
-                onChange={e => patchToggle(d.s.id, { choices: { ...d.choices, [slot.slot]: e.target.value === '' ? undefined! : Number(e.target.value) } })}
-                className={sel}>
-                <option value="">Not picked</option>
-                {slot.options.map((option, oi) => <option key={oi} value={oi}>{optionText(option, slot.kind, oi, d.level)}</option>)}
-              </select>
-            )
-          },
-        })),
-        ...(selected.some(s => survivalUltimate(s)) ? [{
-          label: <span className="inline-flex items-center gap-1.5"><HamIcon name="boost_mode" size={14} />Boost Mode (all stats 150)</span>, control: true,
-          key: (d: D) => (d.boost ? String(d.boosted) : null),
-          cell: (d: D) => (d.boost ? <CheckPill on={d.boosted} onClick={() => patchToggle(d.s.id, { ult: !d.boosted })}>Use it</CheckPill> : '-'),
-        }] : []),
-        { label: 'Total stats (every point placed)', control: true, cell: d => (d.total == null ? '-' : <>{d.total}{d.boosted && <span className="text-xs text-purple-300"> · Boost Mode</span>}</>), key: d => d.total, best: 'high' },
       ],
     },
     {
@@ -1876,7 +1956,8 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     },
   ]
 
-  // the setup rows always show; the rest can be cut down to where the hamsters differ
+  // the rows you pick in (Level, Smart Study, Set, Ultimate) always show; the rest can be cut down to where the
+  // hamsters differ
   const differs = (row: Row) => row.control || data.length < 2 || new Set(data.map(d => JSON.stringify(row.key(d)))).size > 1
   const bestOf = (row: Row) => {
     if (!row.best || data.length < 2) return null
@@ -1884,11 +1965,6 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
     if (vals.length < 2 || new Set(vals).size < 2) return null
     return row.best === 'high' ? Math.max(...vals) : Math.min(...vals)
   }
-  // a column for each chosen hamster, no empty ones
-  // every part uses the same exact column width (the window's share, never under the minimum), so the
-  // hamsters and each section stay lined up while they scroll
-  const n = Math.max(1, selected.length)
-  const colW = Math.min(COMPARE_COL_MAX, Math.max(COMPARE_COL_MIN, Math.floor((boxW - 2 - 24 - 12 * (n - 1) - scrollbarW) / n)))
   // (centred when the columns don't fill the width)
   const cols = { gridTemplateColumns: `repeat(${n}, ${boxW ? `${colW}px` : `minmax(${COMPARE_COL_MIN}px, ${COMPARE_COL_MAX}px)`})`, justifyContent: 'center' }
   // the section titles and row labels sit over the first column (not at the far left edge when the columns are
@@ -1897,15 +1973,17 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
 
   return (
     <div ref={box}>
-        <div className="mx-auto mb-3 flex max-w-full flex-wrap items-center gap-x-4 gap-y-2" style={lane && selected.length ? { width: n * colW + 12 * (n - 1) + 26 + scrollbarW } : undefined}>
+        <div className="mx-auto mb-3 flex max-w-full flex-wrap items-center gap-x-3 gap-y-2" style={lane && selected.length ? { width: n * colW + 12 * (n - 1) + 26 + scrollbarW } : undefined}>
           {/* a quieter outlined button, so the hamsters stay the main thing on the page */}
           <button type="button" onClick={() => openPicker('add')} disabled={free === 0}
             className="inline-flex items-center gap-1.5 rounded-lg border border-purple-400/50 bg-purple-500/10 px-3 py-1.5 text-sm font-semibold text-purple-200 hover:border-purple-400 hover:bg-purple-500/20 hover:text-white disabled:opacity-40">
             + Add hamsters
           </button>
-          <span className="text-xs text-slate-400">{selected.length}/{COMPARE_MAX} chosen</span>
-          <span className="ml-auto flex items-center gap-4">
-            <CheckPill on={diffOnly} onClick={() => setDiffOnly(v => !v)} title="Hide the rows where every hamster is the same">Show differences only</CheckPill>
+          {/* "4/4" on a phone, "4/4 chosen" when there's room */}
+          <span className="text-xs text-slate-400">{selected.length}/{COMPARE_MAX}<span className="hidden sm:inline"> chosen</span></span>
+          <span className="ml-auto flex items-center gap-3">
+            {/* short, so the whole bar fits on one line on a phone (the full meaning is its tooltip) */}
+            <CheckPill on={diffOnly} onClick={() => setDiffOnly(v => !v)} title="Show differences only: hide the rows where every hamster is the same">Differences</CheckPill>
             {selected.length > 0 && (
               <button type="button" onClick={() => onChange([])} title="Clear all" aria-label="Clear all" className="p-1 text-slate-400 hover:text-red-300">
                 <Eraser className="h-4 w-4" />
@@ -1992,12 +2070,12 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
             <h3 className="font-display text-base font-bold uppercase tracking-wide text-white">
               {typeof picking === 'number' ? `Change ${selected[picking]?.name ?? 'hamster'}` : 'Choose hamsters to compare'}
             </h3>
-            {picking === 'add' && <span className="text-xs text-slate-400">{chosen.size}/{free} picked</span>}
             <span className="ml-auto flex items-center gap-2">
               {picking === 'add' && (
-                <button type="button" onClick={addChosen} disabled={!chosen.size}
-                  className="rounded-lg bg-purple-500 px-3 py-1.5 text-sm font-semibold text-white hover:bg-purple-400 disabled:opacity-40">
-                  Compare {chosen.size || ''} {chosen.size === 1 ? 'hamster' : 'hamsters'}
+                // the count is on the button ("Compare 2/4"), so the header stays one line on a phone
+                <button type="button" onClick={addChosen} disabled={!chosen.size} title={`${chosen.size} of ${free} picked`}
+                  className="whitespace-nowrap rounded-lg bg-purple-500 px-3 py-1.5 text-sm font-semibold text-white tabular-nums hover:bg-purple-400 disabled:opacity-40">
+                  Compare {chosen.size}/{free}
                 </button>
               )}
               <button type="button" onClick={() => setPicking(null)} aria-label="Close" className="p-1 text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
@@ -2054,6 +2132,60 @@ function abilityColRem(slots: BuilderSlot[]): number {
     .map(option => builderEffects(option)[0]).filter((e): e is BuilderEffect => !!e?.code)
     .flatMap(e => (e.levelValues?.length ? e.levelValues.map(p => p.value) : [e.value]).map(v => bonusShown(e.code, v, true, e.probability).length))))
   return Math.max(4, longest * 0.42 + 1.2)
+}
+
+/** every Choose 3 Passive Abilities slot in one table: one header (Ability, Basic, Lvl 10 …), the slot's name, then a
+ *  row per ability with its value at each level, the level you're at lit. As wide as its text, 20px between columns,
+ *  nothing wraps (the card scrolls sideways when narrow) */
+function AbilityTables({ slots, level, picked, onPick }: { slots: BuilderSlot[]; level: number; picked: Record<number, number>; onPick: (slot: number, i: number) => void }) {
+  const rowsOf = (sl: BuilderSlot) => sl.options.map((option, index) => ({ e: builderEffects(option)[0], index })).filter((r): r is { e: BuilderEffect; index: number } => !!r.e?.code)
+  const steps = [...new Set(slots.flatMap(sl => rowsOf(sl).flatMap(({ e }) => (e.levelValues ?? []).map(p => p.level))))].sort((a, b) => a - b)
+  if (!steps.length) steps.push(1)
+  const now = [...steps].reverse().find(step => step <= level) ?? steps[0]
+  const at = (e: BuilderEffect, step: number) => e.levelValues?.find(p => p.level === step)?.value ?? (step === steps[0] ? e.value : null)
+  const remote = slots.some(sl => rowsOf(sl).some(({ e }) => /remote_(bonus|power)$/.test(e.code)))
+  return (
+    <div>
+      <table className="w-max whitespace-nowrap text-xs">
+        {slots.map(sl => (
+          <tbody key={sl.slot}>
+            <tr><td colSpan={steps.length + 1} className="pb-0.5 pt-2.5 text-xs text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</td></tr>
+            {/* each slot has its own heading row; every column's values sit at its right, with the gap after them */}
+            <tr className="text-slate-400">
+              <th className="py-1 pl-3 pr-5 text-left font-semibold">Ability</th>
+              {steps.map((step, i) => (
+                <th key={step} className={`py-1 text-right font-semibold ${i < steps.length - 1 ? 'pr-5' : ''} ${step === now ? 'text-purple-200' : ''}`}><span className="px-1.5">{step <= 1 ? 'Basic' : `Lvl ${step}`}</span></th>
+              ))}
+            </tr>
+            {rowsOf(sl).map(({ e, index }) => (
+              <tr key={index} onClick={() => onPick(sl.slot, index)} aria-selected={picked[sl.slot] === index}
+                className="cursor-pointer border-t border-slate-700/50 hover:bg-white/[0.04]">
+                <td className="py-1 pl-3 pr-5">
+                  <span className="flex items-center gap-1.5 text-slate-200">
+                    <PickMark on={picked[sl.slot] === index} />
+                    <BonusIcon code={abilityIcon(e.code)} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
+                  </span>
+                </td>
+                {steps.map((step, i) => {
+                  const v = at(e, step)
+                  return (
+                    // no gap after the last column: the row's line ends where its text does
+                    <td key={step} className={`py-0.5 text-right font-semibold tabular-nums ${i < steps.length - 1 ? 'pr-5' : ''}`}>
+                      {/* the level you're at: lit around its value only (the gap after it stays clear) */}
+                      <span className={`inline-block rounded px-1.5 py-0.5 ${step === now ? 'bg-purple-500/20 text-white' : 'text-slate-300'}`}>
+                        {v == null ? '-' : bonusShown(e.code, v, true, e.probability)}
+                      </span>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+      {remote && <p className="mt-1 text-[10px] text-slate-500">Remote Bonus: (Stats Sum) × % · Remote Power: Miners Power ×</p>}
+    </div>
+  )
 }
 
 function AbilityLevelTable({ slot, level, colRem = 5, picked, onPick }: { slot: BuilderSlot; level: number; colRem?: number; picked?: number; onPick?: (i: number) => void }) {
@@ -2113,6 +2245,45 @@ function PickMark({ on }: { on: boolean }) {
   return <span className={`grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border ${on ? 'border-purple-300 bg-purple-400' : 'border-slate-500'}`}>{on && <span className="h-1.5 w-1.5 rounded-full bg-white" />}</span>
 }
 
+/** every Create Your Own Build slot in one table: the slot's name, then a row per build (build, buff, debuff), so the
+ *  columns line up from slot to slot; nothing wraps (the card scrolls sideways when narrow) */
+function BuildTables({ slots, level, picked, onPick }: { slots: BuilderSlot[]; level: number; picked: Record<number, number>; onPick: (slot: number, i: number) => void }) {
+  const typeOf = (e: BuilderEffect) => e.type ?? (e.code.startsWith('negative_') ? 'debuff' : 'buff')
+  const cell = (option: BuilderOption, type: 'buff' | 'debuff') => {
+    const effects = builderEffects(option).filter(e => e.code && typeOf(e) === type)
+    return effects.length ? (
+      <span className="flex flex-col gap-0.5">
+        {effects.map((e, i) => <BonusValue key={i} code={e.code} value={builderValueAtLevel(e, level)} named probability={e.probability} />)}
+      </span>
+    ) : <span className="text-slate-600">-</span>
+  }
+  return (
+    <table className="w-max whitespace-nowrap text-sm">
+      {slots.map(sl => (
+        <tbody key={sl.slot}>
+          <tr><td colSpan={3} className="pb-0.5 pt-2.5 text-xs font-normal text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</td></tr>
+          {/* each slot has its own heading row (one table, so the columns still line up) */}
+          <tr className="text-xs">
+            <th className="py-1 pl-3 pr-5 text-left font-semibold text-slate-400">Build</th>
+            <th className="py-1 pr-5 text-left font-semibold text-emerald-300">Buff</th>
+            <th className="py-1 text-left font-semibold text-red-300">Debuff</th>
+          </tr>
+          {sl.options.map((option, i) => (
+            <tr key={i} onClick={() => onPick(sl.slot, i)} aria-selected={picked[sl.slot] === i}
+              className="cursor-pointer border-t border-slate-700/50 align-top hover:bg-white/[0.04]">
+              <td className="py-1.5 pl-3 pr-5 text-slate-300">
+                <span className="flex items-center gap-1.5"><PickMark on={picked[sl.slot] === i} />{option.title || `Build ${i + 1}`}</span>
+              </td>
+              <td className="py-1.5 pr-5">{cell(option, 'buff')}</td>
+              <td className="py-1.5">{cell(option, 'debuff')}</td>
+            </tr>
+          ))}
+        </tbody>
+      ))}
+    </table>
+  )
+}
+
 function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level: number; picked?: number; onPick?: (i: number) => void }) {
   const typeOf = (e: BuilderEffect) => e.type ?? (e.code.startsWith('negative_') ? 'debuff' : 'buff')
   const cell = (option: BuilderOption, type: 'buff' | 'debuff') => {
@@ -2125,11 +2296,12 @@ function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level:
   }
   return (
     <div>
-      <table className="w-full min-w-[360px] table-fixed text-sm">
+      {/* nothing wraps (each build on one line); the slots scroll sideways together when the card is narrow */}
+      <table className="w-full whitespace-nowrap text-sm">
         <thead>
           <tr className="text-xs">
-            <th className="w-[18%] py-1 pr-2 text-left font-semibold text-slate-400">Build</th>
-            <th className="py-1 pr-2 text-left font-semibold text-emerald-300">Buff</th>
+            <th className="py-1 pr-4 text-left font-semibold text-slate-400">Build</th>
+            <th className="py-1 pr-4 text-left font-semibold text-emerald-300">Buff</th>
             <th className="py-1 text-left font-semibold text-red-300">Debuff</th>
           </tr>
         </thead>
@@ -2137,10 +2309,10 @@ function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level:
           {slot.options.map((option, i) => (
             <tr key={i} onClick={onPick ? () => onPick(i) : undefined} aria-selected={onPick ? picked === i : undefined}
               className={`border-t border-slate-700/50 align-top ${onPick ? 'cursor-pointer hover:bg-white/[0.04]' : ''}`}>
-              <td className="py-1.5 pr-2 text-slate-300">
+              <td className="py-1.5 pr-4 text-slate-300">
                 <span className="flex items-center gap-1.5">{onPick && <PickMark on={picked === i} />}{option.title || `Build ${i + 1}`}</span>
               </td>
-              <td className="py-1.5 pr-2">{cell(option, 'buff')}</td>
+              <td className="py-1.5 pr-4">{cell(option, 'buff')}</td>
               <td className="py-1.5">{cell(option, 'debuff')}</td>
             </tr>
           ))}
@@ -2150,7 +2322,9 @@ function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level:
   )
 }
 
-function BonusValue({ code, value, className, description, named, probability }: { code: string; value: number; className?: string; description?: string; named?: boolean; probability?: number }) {
+function BonusValue({ code, value, className, description, named, probability, flow }: { code: string; value: number; className?: string; description?: string; named?: boolean; probability?: number
+  /** one line of text that wraps like a sentence (a long one, like Keep It Going's, doesn't split into two columns) */
+  flow?: boolean }) {
   const base = code.replace(/^negative_/, '')
   const Icon = BONUS_ICON[base] ?? Zap
   // "Expedition time −10%"; Lucky Haul also says what it gives on average
@@ -2159,6 +2333,12 @@ function BonusValue({ code, value, className, description, named, probability }:
     : bonusText(code, value)
   const accessibleLabel = description ? `${description} · ${label}` : label
   const shown = bonusShown(code, value, false, probability)
+  if (flow) return (
+    <span className={`leading-snug ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
+      <span className="mr-1 inline-block align-[-2px]"><BonusIcon code={abilityIcon(code)} Fallback={Icon} /></span>
+      {named && <span className="text-slate-300">{abilityName(base)} </span>}<b className="tabular-nums">{shown}</b>
+    </span>
+  )
   return (
     <span className={`inline-flex items-center gap-1 font-bold tabular-nums ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
       <BonusIcon code={abilityIcon(code)} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}{shown}
@@ -2183,53 +2363,6 @@ function BuilderEffectValues({ option, level, className, named, cellClass }: { o
   )
 }
 /** the icon for a bonus (src/assets/icons/hamsters, else RollerCoin's); a drawn one if it doesn't load */
-/** how many of a set you have, as a pull-down whose choices show each bonus with its icon */
-function SetHavePicker({ set, value, onChange }: { set: PetSet; value: number; onChange: (n: number) => void }) {
-  const [open, setOpen] = useState(false)
-  const btn = useRef<HTMLButtonElement>(null)
-  const [at, setAt] = useState<{ left: number; top: number; width: number } | null>(null)
-  const total = set.members.length
-  // what the set gives with n of its hamsters: every level reached, added up
-  const bonusesAt = (n: number) => setBonusesAt(set, n)
-  useEffect(() => {
-    if (!open) return
-    const place = () => { const r = btn.current?.getBoundingClientRect(); if (r) setAt({ left: r.left, top: r.bottom + 4, width: r.width }) }
-    place()
-    const close = (e: Event) => { if (!(e.target as Element)?.closest?.('[data-set-have]')) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
-    window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
-  }, [open])
-  const line = (n: number) => {
-    const bonuses = bonusesAt(n)
-    return (
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="tabular-nums text-slate-300">{n}/{total}</span>
-        {bonuses.length ? bonuses.map((b, i) => <BonusValue key={i} code={b.type} value={b.value} named className="font-semibold" />)
-          : <span className="text-slate-500">No bonus</span>}
-      </span>
-    )
-  }
-  return (
-    <span data-set-have className="block">
-      <button ref={btn} type="button" onClick={() => setOpen(o => !o)} title={`${set.name}: changes it for every hamster in the set`} aria-expanded={open}
-        className="flex min-h-7 w-full items-center gap-1 rounded-lg border border-slate-600 bg-[#0f1a30] px-1.5 py-1 text-left text-xs text-white hover:border-purple-400">
-        {line(value)}<ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" />
-      </button>
-      {open && at && createPortal(
-        <div data-set-have role="listbox" className="fixed z-[1200] overflow-hidden rounded-lg border border-slate-600 bg-[#0f1a30] py-1 text-xs text-white shadow-xl"
-          style={{ left: at.left, top: at.top, minWidth: at.width }}>
-          {Array.from({ length: total }, (_, i) => i + 1).map(n => (
-            <button key={n} type="button" role="option" aria-selected={n === value} onClick={() => { onChange(n); setOpen(false) }}
-              className={`flex w-full items-center whitespace-nowrap px-2.5 py-1.5 text-left hover:bg-white/10 ${n === value ? 'bg-purple-500/20' : ''}`}>
-              {line(n)}
-            </button>
-          ))}
-        </div>, document.body)}
-    </span>
-  )
-}
 
 function BonusIcon({ code, Fallback }: { code: string; Fallback: typeof Zap }) {
   const [bad, setBad] = useState(false)

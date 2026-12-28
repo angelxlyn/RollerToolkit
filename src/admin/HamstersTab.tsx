@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { PawPrint, CheckCircle, AlertTriangle, Info, Plus, Trash2, Pencil, Check, X, ExternalLink, Copy } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, ULT_LABEL, STATS, bonusSign, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
+import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, ULT_LABEL, STATS, shownValue, isGoodBonus, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
 import { loadHamsterDb, saveHamsterDb } from '../lib/hamsterStore'
 import { pushTableToSheets } from '../lib/sheets'
 import { EMPTY_DB } from '../lib/rcHamsters'
@@ -316,7 +316,8 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
     const code = extraDraft.code.trim()
     const value = Number(extraDraft.value)
     if (!code || !extraDraft.value.trim() || !Number.isFinite(value) || value === 0 || Object.prototype.hasOwnProperty.call(extras, code)) return
-    setExtras(current => ({ ...current, [code]: value }))
+    // saved as RollerCoin shows it (a shorter time, rest or buyback always has its minus), so the box shows what's saved
+    setExtras(current => ({ ...current, [code]: shownValue(code, value) }))
     setExtraDraft(null)
   }
   return (
@@ -377,7 +378,7 @@ function AbilitiesEditor({ ultimates, setUltimates, extras, setExtras, builder, 
                       })}
                       className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <NumField ariaLabel="Passive ability value" value={value}
-                      onChange={v => setExtras(current => ({ ...current, [code]: v }))}
+                      onChange={v => setExtras(current => ({ ...current, [code]: shownValue(code, v) }))}
                       className="h-8 rounded border border-slate-700 bg-tint-0f0b17 px-2 text-xs text-white" />
                     <button type="button" onClick={() => setExtras(current => { const next = { ...current }; delete next[code]; return next })}
                       aria-label="Remove passive ability" className="p-1 text-slate-500 hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
@@ -522,21 +523,22 @@ function NumField({ value, onChange, className, ariaLabel, placeholder }: {
 }
 
 /**
- * A build effect's value, typed the way RollerCoin's blog shows it ("-45" for a buff that shortens Relax time,
- * "+20" for a debuff that lengthens it). It's saved as a size; a sign typed against the buff/debuff switches it.
+ * A build effect's value, shown and saved the way RollerCoin shows it ("-45" for a buff that shortens Relax Time,
+ * "+20" for a debuff that lengthens it, "-8" for a Survive Chance debuff). A typed sign decides whether it's a buff
+ * or a debuff (switching it if needed); a bare number keeps it as it is and takes that one's sign.
  */
 function EffectValue({ effect, value, onSet, className }: {
   effect: BuilderEffect; value: number; className?: string
-  onSet: (size: number, type?: 'buff' | 'debuff') => void
+  onSet: (value: number, type?: 'buff' | 'debuff') => void
 }) {
-  const shown = bonusSign(effect.code) * Math.abs(value)
+  const type = typeOfEffect(effect)
   return (
-    <NumField ariaLabel="Value" value={+shown.toFixed(4)} className={className}
+    <NumField ariaLabel="Value" value={+shownValue(effect.code, value, type).toFixed(4)} className={className}
       onChange={(v, typed) => {
-        // only a typed sign (+ or −) can switch buff/debuff; a bare number keeps it as it is
-        const typedSign = typed.startsWith('-') ? -1 : typed.startsWith('+') ? 1 : 0
-        const flip = typedSign !== 0 && v !== 0 && typedSign !== bonusSign(effect.code)
-        onSet(Math.abs(v), flip ? (typeOfEffect(effect) === 'buff' ? 'debuff' : 'buff') : undefined)
+        const typedSign = /^[-+]/.test(typed)
+        if (!typedSign || v === 0) return onSet(shownValue(effect.code, v, type))
+        const now = isGoodBonus(effect.code, v) ? 'buff' : 'debuff'
+        onSet(v, now !== type ? now : undefined)
       }} />
   )
 }
@@ -552,9 +554,9 @@ function BuilderEditor({ builder, setBuilder }: { builder: BuilderSlot[]; setBui
     onSlot(si, slot => ({ ...slot, options: slot.options.map((build, j) => (j === bi ? fn(build) : build)) }))
   const onEffect = (si: number, bi: number, ei: number, patch: Partial<BuilderEffect>) =>
     onBuild(si, bi, build => ({ ...build, effects: (build.effects ?? []).map((effect, k) => (k === ei ? { ...effect, ...patch } : effect)) }))
-  /** a typed value: its size, and buff/debuff (with the code) if the sign switched it */
-  const setValue = (si: number, bi: number, ei: number, effect: BuilderEffect, patch: (size: number) => Partial<BuilderEffect>) =>
-    (size: number, type?: 'buff' | 'debuff') => onEffect(si, bi, ei, { ...patch(size), ...(type ? { type, code: codeFor(abilityBase(effect.code), type) } : {}) })
+  /** a typed value (signed, as shown), and buff/debuff (with the code) if its sign switched it */
+  const setValue = (si: number, bi: number, ei: number, effect: BuilderEffect, patch: (value: number) => Partial<BuilderEffect>) =>
+    (value: number, type?: 'buff' | 'debuff') => onEffect(si, bi, ei, { ...patch(value), ...(type ? { type, code: codeFor(abilityBase(effect.code), type) } : {}) })
   const field = 'h-7 rounded border border-slate-700 bg-tint-0f0b17 px-1.5 text-xs text-white focus:outline-none focus:border-purple-500'
 
   /** the ability dropdown (by name; Other lets a code be typed) */

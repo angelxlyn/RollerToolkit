@@ -282,10 +282,10 @@ export function builderValueAtLevel(effect: BuilderEffect, level: number): numbe
     if (Number.isFinite(point.level) && Number.isFinite(point.value)) byLevel.set(point.level, point.value)
   }
   const values = [...byLevel].map(([pointLevel, value]) => ({ level: pointLevel, value })).sort((a, b) => a.level - b.level)
-  // values are sizes: whether it's a buff or a debuff gives the sign
-  if (!values.length) return Math.abs(effect.value)
+  // values are saved as RollerCoin shows them (signed: see shownValue)
+  if (!values.length) return effect.value
   // RollerCoin's value goes up at each level step (basic, 10, 20 …) and holds until the next one
-  return Math.abs([...values].reverse().find(point => point.level <= level)?.value ?? values[0].value)
+  return [...values].reverse().find(point => point.level <= level)?.value ?? values[0].value
 }
 
 export function builderEffectsAtLevel(s: Hamster, level: number, choices: Record<number, number> = {}): Record<string, number> {
@@ -472,8 +472,10 @@ export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
   // set membership from the sets list
   const sets = p.sets.length ? p.sets : db.sets
   for (const s of sets) for (const m of s.members) if (hamsters[m]) hamsters[m] = { ...hamsters[m], setId: s.id }
+  // RollerCoin's numbers turned into the shown ones (signed), so admin shows and saves them as the site uses them
   return {
-    hamsters, sets,
+    hamsters: Object.fromEntries(Object.entries(hamsters).map(([id, h]) => [id, shownHamster(h)])),
+    sets: sets.map(shownSet),
     expeditions: (p.expeditions.length ? p.expeditions : db.expeditions).slice().sort(byRcOrder),
     updatedAt: new Date().toISOString(),
   }
@@ -510,16 +512,19 @@ export function surviveChance(statSum: number, difficulty: number, extras: Recor
   const basic = basicChance(boosted)
   // Local Expert: any difficulty above 5 counts as 5 (keeps the bonus of easy maps, no penalty on hard ones)
   const diff = difficultyInfluence(extras.local_expert ? Math.min(difficulty, 5) : difficulty)
-  const ability = (extras.survive_percent ?? 0) - (extras.negative_survive_percent ?? 0)
+  const ability = (extras.survive_percent ?? 0) + (extras.negative_survive_percent ?? 0)   // signed, as shown
   const total = sure ? 100 : Math.max(0, Math.min(100, basic + diff + ability + setBonus))
   return { basic, difficulty: diff, ability, set: setBonus, total, sure }
 }
 
 /** Trip time in seconds (RollerCoin's own formula from its expeditions page). */
 export function tripSeconds(seconds: number, extras: Record<string, number>, setSpeed: number, ult?: Ultimate | null) {
-  const speed = Math.min((extras.speed_percent ?? 0) - (extras.negative_speed_percent ?? 0) + setSpeed, 80)
+  // the Expedition Time %, as shown: −30 makes it 30% shorter, +30 longer (at most 80% shorter)
+  const change = Math.max((extras.speed_percent ?? 0) + (extras.negative_speed_percent ?? 0) + setSpeed, -80)
   const mult = ult?.code === 'high_risk_high_reward' && ult.targetCount ? ult.targetCount : 1
-  return Math.max(0, seconds * mult * (1 - speed / 100))
+  // Fast Track (an ultimate): the next expedition shorter by its tier's % (−50, −75, −90)
+  const fast = ult?.code === 'fast_track' && ult.effect ? 1 - Math.min(Math.abs(ult.effect), 100) / 100 : 1
+  return Math.max(0, seconds * mult * fast * (1 + change / 100))
 }
 
 /**
@@ -568,12 +573,49 @@ export const PER_HOUR: Record<string, (v: number) => string> = {
 export const luckyMultiplier = (value: number) => +(1 + Math.abs(value) / 100).toFixed(2)
 /** what it adds on average: 10% chance of ×5 = +40% loot */
 export const luckyAverage = (value: number, probability = 100) => +(Math.abs(value) * probability / 100).toFixed(2)
-/** the sign RollerCoin shows for a bonus: shorter times and the buyback price go down for a buff, up for a debuff */
-export function bonusSign(code: string): 1 | -1 {
-  const neg = code.startsWith('negative_')
+/**
+ * Every bonus is saved as RollerCoin shows it: "Expedition Time −30%" is −30, "Survive Chance −8%" (a debuff) is −8,
+ * "Relax Time +20%" (a debuff that rests longer) is +20, Lady Minerra's "Survive Chance −5%" is −5. RollerCoin's own
+ * data isn't always like that: a time, rest or buyback bonus that shortens or lowers comes with or without a minus
+ * (Lord Hexron's −50 and Valkirita's 50 are both "Expedition Time −50%" on its blog, Goodncle's −50 and Badncle's 50
+ * both "Buyback Discount −50%"), and Ability Builder debuffs come as a negative_ code with a plain number. shownValue
+ * turns any of those into the shown number; it changes nothing that's already right, so it can run on any data.
+ * Only % bonuses are touched (chests, per-hour rewards, multipliers and on/off abilities keep their numbers).
+ */
+const LOWERS = new Set(['speed_percent', 'cooldown_percent', 'buyback_discount'])
+const isPercentBonus = (base: string) => /(_percent|_discount)$/.test(base)
+export function shownValue(code: string, value: number, type?: 'buff' | 'debuff'): number {
   const base = code.replace(/^negative_/, '')
-  const lowers = base === 'speed_percent' || base === 'cooldown_percent' || base === 'buyback_discount'
-  return (neg !== lowers) ? -1 : 1
+  if (!isPercentBonus(base) || !Number.isFinite(value)) return value
+  const debuff = type ? type === 'debuff' : code.startsWith('negative_')
+  const size = Math.abs(value)
+  if (LOWERS.has(base)) return debuff ? size : -size       // shorter / cheaper is the buff
+  return debuff ? -size : value                             // a plain one keeps its sign (Lady Minerra's −5)
+}
+/** is this shown value a good thing (a buff)? Shorter time, rest or buyback is; for the rest, more is */
+export const isGoodBonus = (code: string, value: number) => (LOWERS.has(code.replace(/^negative_/, '')) ? value < 0 : value > 0)
+/** a hamster's bonuses as shown (see shownValue): its always-on extras and every Ability Builder effect */
+export function shownHamster(h: Hamster): Hamster {
+  const extras = Object.fromEntries(Object.entries(h.extras).map(([code, v]) => [code, shownValue(code, v)]))
+  const effect = (e: BuilderEffect): BuilderEffect => ({
+    ...e,
+    value: shownValue(e.code, e.value, e.type),
+    ...(e.levelValues ? { levelValues: e.levelValues.map(p => ({ ...p, value: shownValue(e.code, p.value, e.type) })) } : {}),
+  })
+  const builder = h.builder.map(slot => ({
+    ...slot,
+    options: slot.options.map(o => ({
+      ...o,
+      ...(o.code ? { value: shownValue(o.code, o.value) } : {}),
+      ...(o.levelValues ? { levelValues: o.levelValues.map(p => ({ ...p, value: shownValue(o.code, p.value) })) } : {}),
+      ...(o.effects ? { effects: o.effects.map(effect) } : {}),
+    })),
+  }))
+  return { ...h, extras, builder }
+}
+/** a set's bonuses as shown (Community Set: "Relax Time −10%" is −10) */
+export function shownSet(set: PetSet): PetSet {
+  return { ...set, levels: set.levels.map(l => ({ ...l, bonuses: l.bonuses.map(b => ({ ...b, value: shownValue(b.type, b.value) })) })) }
 }
 /** how a bonus reads: "+10%", "−25%" (time/relax bonuses shorten), flat ones without % */
 export function bonusText(code: string, value: number, probability?: number): string {
@@ -588,8 +630,8 @@ export function bonusText(code: string, value: number, probability?: number): st
   // a single chest needs no number: "RLT Chest" (two or more: "RLT Chest +2")
   if (/_chest$/.test(base) && Math.abs(value) === 1) return BONUS_LABEL[base] ?? base.replace(/_/g, ' ')
   const flat = ['rlt_chest', 'season_xp_chest', 'rest_relay', 'remote_power', 'keep_it_going', 'rest_speed_up_chest'].includes(base)
-  // the size is what counts: buff or debuff gives the sign (an older entry may have saved it with a minus)
-  return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase())} ${bonusSign(code) < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
+  // the value is saved as shown, sign and all
+  return `${BONUS_LABEL[code] ?? base.replace(/_/g, ' ').replace(/\b([a-z])/g, c => c.toUpperCase())} ${value < 0 ? '−' : '+'}${+Math.abs(value).toFixed(2)}${flat ? '' : '%'}`
 }
 /**
  * Lucky Charge (Krampus, RollerCoin's blog): after an expedition (won or lost), a chance to fully charge the ultimate,
@@ -638,31 +680,38 @@ export function fixedExtras(s: Hamster): Record<string, number> {
 export function surviveMods(s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}): { fixed: number; localExpert: boolean } {
   const selected = builderEffectsAtLevel(s, level, choices)
   const extras = fixedExtras(s)
+  // signed, as shown: a debuff's value already has its minus
   const fixed = (extras.survive_percent ?? 0) + (selected.survive_percent ?? 0)
-    - (extras.negative_survive_percent ?? 0) - (selected.negative_survive_percent ?? 0)
+    + (extras.negative_survive_percent ?? 0) + (selected.negative_survive_percent ?? 0)
   return { fixed, localExpert: !!(extras.local_expert || selected.local_expert) }
 }
 /** expedition time % that's always on (builder hamsters' time comes from their chosen build) */
 export const speedOf = (s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}) => {
   const selected = builderEffectsAtLevel(s, level, choices)
   const extras = fixedExtras(s)
-  return (extras.speed_percent ?? 0) + (selected.speed_percent ?? 0)
-    - (extras.negative_speed_percent ?? 0) - (selected.negative_speed_percent ?? 0)
+  // the Expedition Time % as shown (−30: shorter, +30: longer), every source added up
+  return (extras.speed_percent ?? 0) + (selected.speed_percent ?? 0) + (extras.negative_speed_percent ?? 0) + (selected.negative_speed_percent ?? 0)
 }
 
-/** relax time % that's always on, plus the chosen builds' (a buff shortens it, a debuff lengthens it) */
+/** the Relax Time % as shown (−45: shorter rest, +20: longer), always-on and the chosen builds' added up */
 export const relaxOf = (s: Hamster, level = s.baseLevel, choices: Record<number, number> = {}) => {
   const selected = builderEffectsAtLevel(s, level, choices)
   const extras = fixedExtras(s)
-  return (extras.cooldown_percent ?? 0) + (selected.cooldown_percent ?? 0)
-    - (extras.negative_cooldown_percent ?? 0) - (selected.negative_cooldown_percent ?? 0)
+  return (extras.cooldown_percent ?? 0) + (selected.cooldown_percent ?? 0) + (extras.negative_cooldown_percent ?? 0) + (selected.negative_cooldown_percent ?? 0)
 }
-/** after an expedition a hamster rests: 24 h after a win, 48 h after a loss, shortened by its Relax time % */
+/** after an expedition a hamster rests: 24 h after a win, 48 h after a loss, changed by its Relax Time % (as shown:
+ *  −25 rests 25% less, +20 rests 20% more) */
 export const RELAX_WIN_SECONDS = 24 * 3600
 export const RELAX_LOSS_SECONDS = 48 * 3600
-export function relaxSeconds(base: number, relaxPercent: number) {
-  return Math.max(0, base * (1 - Math.min(relaxPercent, 100) / 100))
+export function relaxSeconds(base: number, relaxChange: number) {
+  return Math.max(0, base * (1 + Math.max(relaxChange, -100) / 100))
 }
 
 /** the ultimate worth toggling for survival: Boost Mode (stats to 150 each). Sure Win is left out: it's simply 100%. */
 export const survivalUltimate = (s: Hamster) => s.ultimates.find(u => /boost/i.test(u.code)) ?? null
+/** ultimates that change what the maps show (survive chance or expedition time), so a tier of them can be picked */
+export const changesMaps = (code: string) => /boost/i.test(code) || code === 'sure_win' || code === 'fast_track' || code === 'high_risk_high_reward'
+/** the ultimate a hamster's picks use on the maps: a picked tier, else (an older pick) Boost Mode on */
+export const pickedUltimate = (s: Hamster, t: { ult?: boolean; ultIndex?: number } | undefined) =>
+  (t?.ultIndex != null && s.ultimates[t.ultIndex] && changesMaps(s.ultimates[t.ultIndex].code) ? s.ultimates[t.ultIndex] : null)
+  ?? (t?.ult ? survivalUltimate(s) : null)

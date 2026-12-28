@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { adminMutate } from './adminApi'
 import { LOCAL_ADMIN, localRows, localUpsert, localDelete } from './localAdmin'
-import { nonZeroExtras, regroupBuilder, byRcOrder, type Expedition, type Hamster, type HamsterDb, type MyHamster, type PetSet } from './rcHamsters'
+import { nonZeroExtras, regroupBuilder, byRcOrder, shownHamster, shownSet, type Expedition, type Hamster, type HamsterDb, type MyHamster, type PetSet } from './rcHamsters'
 
 /**
  * Shared hamster catalog: one row per hamster, set, and expedition.
@@ -15,7 +15,11 @@ export const HAMSTER_DB_EVENT = 'rt-hamster-db'
 /** tells the site's other open tabs that the hamster data changed (an admin save in another tab) */
 export const hamsterDbChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('rt-hamster-db') : null
 
+// every bonus is read and saved as RollerCoin shows it (signed: see shownValue), whatever an older row holds
 function hamsterFromRow(row: Record<string, any>): Hamster {
+  return shownHamster(hamsterFromRowRaw(row))
+}
+function hamsterFromRowRaw(row: Record<string, any>): Hamster {
   const generation = row.generation == null ? null : Number(row.generation)
   return {
     id: String(row.id),
@@ -41,7 +45,8 @@ function hamsterFromRow(row: Record<string, any>): Hamster {
   }
 }
 
-function hamsterToRow(hamster: Hamster, updatedAt: string) {
+function hamsterToRow(raw: Hamster, updatedAt: string) {
+  const hamster = shownHamster(raw)
   return {
     id: hamster.id,
     name: hamster.name,
@@ -69,7 +74,7 @@ function hamsterToRow(hamster: Hamster, updatedAt: string) {
 }
 
 function setFromRow(row: Record<string, any>): PetSet {
-  return { id: String(row.id), name: row.name ?? 'Set', image: row.image ?? null, levels: row.levels ?? [], members: row.members ?? [] }
+  return shownSet({ id: String(row.id), name: row.name ?? 'Set', image: row.image ?? null, levels: row.levels ?? [], members: row.members ?? [] })
 }
 
 function expeditionFromRow(row: Record<string, any>): Expedition {
@@ -87,7 +92,7 @@ function expeditionFromRow(row: Record<string, any>): Expedition {
 }
 
 function setToRow(set: PetSet, updatedAt: string) {
-  return { ...set, updated_at: updatedAt }
+  return { ...shownSet(set), updated_at: updatedAt }
 }
 
 function expeditionToRow(expedition: Expedition, updatedAt: string) {
@@ -123,10 +128,10 @@ export async function loadHamsterDb(): Promise<HamsterDb> {
   if (LOCAL_ADMIN) {
     const legacy = localRows<any>(LEGACY_TABLE).find(row => row.id === 'main')?.data as (Partial<HamsterDb> & { species?: Record<string, Hamster> }) | undefined
     const hamsters = Object.fromEntries([
-      ...Object.entries(legacy?.hamsters ?? legacy?.species ?? {}),
+      ...Object.entries(legacy?.hamsters ?? legacy?.species ?? {}).map(([id, h]) => [id, shownHamster(h)] as const),
       ...localRows<Record<string, any>>(HAMSTERS_TABLE).map(row => [row.id, hamsterFromRow(row)] as const),
     ])
-    const sets = new Map((legacy?.sets ?? []).map(set => [set.id, set]))
+    const sets = new Map((legacy?.sets ?? []).map(set => [set.id, shownSet(set)]))
     for (const row of localRows<Record<string, any>>(SETS_TABLE)) sets.set(row.id, setFromRow(row))
     const expeditions = new Map((legacy?.expeditions ?? []).map(expedition => [expedition.id, expedition]))
     for (const row of localRows<Record<string, any>>(EXPEDITIONS_TABLE)) expeditions.set(row.id, expeditionFromRow(row))
