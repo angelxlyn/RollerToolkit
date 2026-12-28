@@ -1446,7 +1446,7 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                     <p className="flex flex-wrap items-center gap-x-1 text-slate-300">
                       <img src={ABILITY_BUILDER_ICON} alt="" className="h-4 w-4 object-contain" />Ability Builder <span className="whitespace-nowrap text-xs text-slate-500">· {s.builder.every(sl => sl.kind === 'abilities') ? 'Choose 3 Passive Abilities' : 'Create Your Own Build'}</span>
                     </p>
-                    <p className="text-[11px] text-slate-500">Pick one in each slot to see it on the maps (click again to take it off).</p>
+                    <p className="text-[11px] text-slate-500">Pick one per slot to apply it to the maps.</p>
                     {/* all the slots scroll sideways together (one scrollbar), only when the card is too narrow */}
                     <div className="mt-1 overflow-x-auto">
                     {/* Create Your Own Build slots: one table for all of them, so their columns line up */}
@@ -1495,14 +1495,17 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
                       </p>
                       {!single && (
                         <div className={`inline-grid items-center gap-x-4 gap-y-0.5 rounded-lg bg-black/20 px-3 py-1.5 ${pickable ? 'grid-cols-[auto_auto_auto_auto]' : 'grid-cols-[auto_auto_auto]'}`}>
+                          {/* a row per tier (a subgrid, so its cells keep the columns): the whole row picks it */}
                           {g.tiers.map((u, i) => (
-                            <Fragment key={i}>
-                              {pickable && <button type="button" onClick={() => pick(u)} aria-pressed={on(u)} title={on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps'}
-                                className="grid place-items-center"><PickMark on={on(u)} /></button>}
-                              <span className="cursor-default text-xs font-semibold text-slate-400" onClick={pickable ? () => pick(u) : undefined}>Tier {TIER[i] ?? i + 1}</span>
+                            <span key={i} role={pickable ? 'button' : undefined} aria-pressed={pickable ? on(u) : undefined}
+                              title={pickable ? (on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps') : undefined}
+                              onClick={pickable ? () => pick(u) : undefined}
+                              className={`col-span-full grid grid-cols-subgrid items-center rounded ${pickable ? 'cursor-pointer hover:bg-white/[0.05]' : ''}`}>
+                              {pickable && <span className="grid place-items-center"><PickMark on={on(u)} /></span>}
+                              <span className="text-xs font-semibold text-slate-400">Tier {TIER[i] ?? i + 1}</span>
                               <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>
                               <span className="text-slate-300"><Charge energy={u.energy} /></span>
-                            </Fragment>
+                            </span>
                           ))}
                         </div>
                       )}
@@ -1907,14 +1910,17 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                       // long effect ran into the next hamster's column)
                       <span className="grid max-w-full items-center gap-x-2 gap-y-0.5 pl-5 text-xs text-slate-300"
                         style={{ gridTemplateColumns: `${pickable ? 'auto ' : ''}auto ${g.tiers.some(u => ultEffect(u)) ? 'minmax(0, max-content) ' : ''}auto` }}>
+                        {/* a row per tier (a subgrid, so its cells keep the columns): the whole row picks it */}
                         {g.tiers.map((u, i) => (
-                          <Fragment key={i}>
-                            {pickable && <button type="button" onClick={() => pick(u)} aria-pressed={on(u)} title={on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps'}
-                              className="grid place-items-center"><PickMark on={on(u)} /></button>}
-                            <span className={`text-slate-500 ${pickable ? 'cursor-pointer' : ''}`} onClick={pickable ? () => pick(u) : undefined}>Tier {TIER[i] ?? i + 1}</span>
+                          <span key={i} role={pickable ? 'button' : undefined} aria-pressed={pickable ? on(u) : undefined}
+                            title={pickable ? (on(u) ? 'Picked: click to take it off' : 'Use this tier on the maps') : undefined}
+                            onClick={pickable ? () => pick(u) : undefined}
+                            className={`col-span-full grid grid-cols-subgrid items-center rounded ${pickable ? 'cursor-pointer hover:bg-white/[0.05]' : ''}`}>
+                            {pickable && <span className="grid place-items-center"><PickMark on={on(u)} /></span>}
+                            <span className="text-slate-500">Tier {TIER[i] ?? i + 1}</span>
                             {g.tiers.some(t => ultEffect(t)) && <b className="text-slate-100">{ultEffect(u) ?? '-'}</b>}
                             <Charge energy={u.energy} size={12} />
-                          </Fragment>
+                          </span>
                         ))}
                       </span>
                     )}
@@ -2146,12 +2152,12 @@ function AbilityTables({ slots, level, picked, onPick }: { slots: BuilderSlot[];
   const remote = slots.some(sl => rowsOf(sl).some(({ e }) => /remote_(bonus|power)$/.test(e.code)))
   return (
     <div>
-      <table className="w-max whitespace-nowrap text-xs">
+      <table className="w-max whitespace-nowrap text-sm">
         {slots.map(sl => (
           <tbody key={sl.slot}>
             <tr><td colSpan={steps.length + 1} className="pb-0.5 pt-2.5 text-xs text-slate-400">{sl.title || `Slot ${sl.slot + 1}`}</td></tr>
             {/* each slot has its own heading row; every column's values sit at its right, with the gap after them */}
-            <tr className="text-slate-400">
+            <tr className="text-xs text-slate-400">
               <th className="py-1 pl-3 pr-5 text-left font-semibold">Ability</th>
               {steps.map((step, i) => (
                 <th key={step} className={`py-1 text-right font-semibold ${i < steps.length - 1 ? 'pr-5' : ''} ${step === now ? 'text-purple-200' : ''}`}><span className="px-1.5">{step <= 1 ? 'Basic' : `Lvl ${step}`}</span></th>
@@ -2160,7 +2166,7 @@ function AbilityTables({ slots, level, picked, onPick }: { slots: BuilderSlot[];
             {rowsOf(sl).map(({ e, index }) => (
               <tr key={index} onClick={() => onPick(sl.slot, index)} aria-selected={picked[sl.slot] === index}
                 className="cursor-pointer border-t border-slate-700/50 hover:bg-white/[0.04]">
-                <td className="py-1 pl-3 pr-5">
+                <td className="py-1.5 pl-3 pr-5">
                   <span className="flex items-center gap-1.5 text-slate-200">
                     <PickMark on={picked[sl.slot] === index} />
                     <BonusIcon code={abilityIcon(e.code)} Fallback={BONUS_ICON[e.code.replace(/^negative_/, '')] ?? Zap} />{abilityName(e.code.replace(/^negative_/, ''))}
@@ -2170,7 +2176,7 @@ function AbilityTables({ slots, level, picked, onPick }: { slots: BuilderSlot[];
                   const v = at(e, step)
                   return (
                     // no gap after the last column: the row's line ends where its text does
-                    <td key={step} className={`py-0.5 text-right font-semibold tabular-nums ${i < steps.length - 1 ? 'pr-5' : ''}`}>
+                    <td key={step} className={`py-1 text-right font-semibold tabular-nums ${i < steps.length - 1 ? 'pr-5' : ''}`}>
                       {/* the level you're at: lit around its value only (the gap after it stays clear) */}
                       <span className={`inline-block rounded px-1.5 py-0.5 ${step === now ? 'bg-purple-500/20 text-white' : 'text-slate-300'}`}>
                         {v == null ? '-' : bonusShown(e.code, v, true, e.probability)}
