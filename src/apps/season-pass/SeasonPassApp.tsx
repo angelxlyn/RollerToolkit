@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Ticket, Clock, Gift, Package, RotateCcw } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
@@ -17,6 +17,10 @@ import {
 } from '../../lib/rcSeasonPass'
 import { APP_ICON_URL } from '../../desktop/assets'
 import { SellIcon, useSellable } from '../../components/SellIcon'
+import { useOptionalWindowManager } from '../../desktop/windowStore'
+import { sendToApp } from '../../lib/appTarget'
+import { loadHamsterDb } from '../../lib/hamsterStore'
+import type { Hamster } from '../../lib/rcHamsters'
 
 /** the banner opens the Season Pass page on RollerCoin */
 const SEASON_PASS_URL = 'https://rollercoin.com/game/season/season-pass'
@@ -148,6 +152,61 @@ function toEventReward(r: SeasonReward): EventReward {
   }
 }
 
+/**
+ * Reward names that open their page: a miner opens Miner Collection on it, a hamster its page in Expedition (a window
+ * beside this one on desktop, the app on phones). Only miners and hamsters already in the database link, so a new
+ * season's ones stay plain until they're added in admin.
+ */
+type RewardLinks = { miner: (name: string) => (() => void) | null; hamster: (r: SeasonReward) => (() => void) | null }
+const LinkCtx = createContext<RewardLinks>({ miner: () => null, hamster: () => null })
+
+function useRewardLinks(rewards: SeasonReward[] | undefined): RewardLinks {
+  const wm = useOptionalWindowManager()
+  const minerKey = [...new Set((rewards ?? []).flatMap(r => (r.miner ? [r.miner.name] : [])))].sort().join('\u0000')
+  const hasPets = (rewards ?? []).some(r => r.pet)
+  const [miners, setMiners] = useState<Set<string>>(new Set())
+  const [hamsters, setHamsters] = useState<Record<string, Hamster>>({})
+  useEffect(() => {
+    const list = minerKey ? minerKey.split('\u0000') : []
+    if (!list.length) return
+    let alive = true
+    if (LOCAL_ADMIN) {
+      setMiners(new Set(localRows<{ name: string; deleted_at?: string | null }>('miners').filter(m => !m.deleted_at && list.includes(m.name)).map(m => m.name)))
+      return
+    }
+    supabase.from('miners').select('name').in('name', list).is('deleted_at', null)
+      .then(({ data }) => { if (alive && data) setMiners(new Set((data as { name: string }[]).map(m => m.name))) }, () => {})
+    return () => { alive = false }
+  }, [minerKey])
+  useEffect(() => {
+    if (!hasPets) return
+    let alive = true
+    loadHamsterDb().then(db => { if (alive) setHamsters(db.hamsters) }, () => {})
+    return () => { alive = false }
+  }, [hasPets])
+  return useMemo(() => {
+    const byName = new Map(Object.values(hamsters).map(h => [h.name.trim().toLowerCase(), h.id]))
+    return {
+      miner: name => (wm && miners.has(name) ? () => { sendToApp('miners', { name }); wm.open('miners') } : null),
+      hamster: r => {
+        const id = (r.itemId && hamsters[r.itemId] ? r.itemId : null) ?? byName.get((r.pet?.name ?? r.label).trim().toLowerCase()) ?? null
+        return wm && id ? () => { sendToApp('hamsters', { id }); wm.open('hamsters') } : null
+      },
+    }
+  }, [wm, miners, hamsters])
+}
+
+/** a reward's card: the whole card is a button that opens its page when it has one, a plain box otherwise */
+function LinkCard({ open, what, className = '', title, children }: { open: (() => void) | null; what: string; className?: string; title?: string; children: ReactNode }) {
+  if (!open) return <div className={className} title={title}>{children}</div>
+  return (
+    <button type="button" onClick={open} title={`Open in ${what}`}
+      className={`${className} cursor-pointer text-left transition hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400`}>
+      {children}
+    </button>
+  )
+}
+
 function RewardPic({ r }: { r: SeasonReward }) {
   const src = imageOf(r)
   const pixel = !!(r.miner || r.rack)
@@ -163,13 +222,15 @@ function RewardPic({ r }: { r: SeasonReward }) {
 }
 
 function RewardCell({ rewards }: { rewards: SeasonReward[] }) {
+  const links = useContext(LinkCtx)
   if (!rewards.length) return <span className="text-slate-600">—</span>
   return (
     <div className="flex h-full flex-wrap items-center gap-2">
       {rewards.map(r => {
         const sub = subOf(r)
         return (
-          <div key={r.id} className="flex min-w-[120px] flex-1 items-center gap-2">
+          <LinkCard key={r.id} open={r.miner ? links.miner(r.miner.name) : r.pet ? links.hamster(r) : null}
+            what={r.miner ? 'Miner Collection' : 'Expedition'} className="-m-1 flex min-w-[120px] flex-1 items-center gap-2 rounded-lg p-1">
             <RewardPic r={r} />
             <div className="min-w-0 leading-tight">
               <p className="text-sm font-semibold text-slate-100" title={labelOf(r)}>{labelOf(r)}</p>
@@ -179,7 +240,7 @@ function RewardCell({ rewards }: { rewards: SeasonReward[] }) {
                   <p className="mt-0.5 text-xs font-bold tabular-nums text-slate-200"><span className="whitespace-nowrap">{formatHashrate(r.miner.power)} |</span> <span className="whitespace-nowrap text-cyan-300">{fmt(r.miner.bonus)}%</span></p>
                 ) : sub && <p className="mt-0.5 text-xs font-bold tabular-nums text-slate-300">{sub}</p>}
             </div>
-          </div>
+          </LinkCard>
         )
       })}
     </div>
@@ -245,6 +306,7 @@ export default function SeasonPassApp() {
 
   const d = season?.data
   const groups = useMemo(() => groupSeasonRewardsByLevel(d?.rewards ?? []), [d?.rewards])
+  const links = useRewardLinks(d?.rewards)
 
   const planKey = season?.id ?? 'default'
   const plan = { ...EMPTY_PLAN, ...(plans[planKey] ?? {}) }
@@ -318,6 +380,7 @@ export default function SeasonPassApp() {
   )
 
   return (
+    <LinkCtx.Provider value={links}>
     <div className="h-full overflow-y-auto p-4 space-y-4 text-slate-200">
       {/* banner with the dates and time left on top (like the events); no description */}
       {banner ? (
@@ -432,6 +495,7 @@ export default function SeasonPassApp() {
         {d.rewards?.length ? <SeasonTotals rewards={d.rewards} scroll={wide} /> : null}
       </div>
     </div>
+    </LinkCtx.Provider>
   )
 }
 
@@ -445,6 +509,7 @@ const TRACKS: [Track, string][] = [['all', 'Total'], ['free', 'Free Pass'], ['go
  * each rarity, weakest first), then everything else as tidy rows (picture, amount, name).
  */
 function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: boolean }) {
+  const links = useContext(LinkCtx)
   const [track, setTrack] = useState<Track>('all')
   const list = track === 'all' ? rewards : rewards.filter(r => (track === 'free') === r.isFree)
   const miners = list.filter(r => r.miner)
@@ -471,6 +536,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
   // strongest first
   const minerRows = [...byMinerRarity.values()].sort((a, b) => b.power - a.power || b.bonus - a.bonus || a.name.localeCompare(b.name))
   const bonus = minerRows.reduce((total, miner) => total + miner.bonus, 0)
+  const petByLabel = new Map(list.filter(r => r.pet).map(r => [r.label, r]))
   const others = levelTotals(list.filter(r => !r.miner).map(toEventReward), r => r.image ?? null, r => r.label)
   // sellable: what the paste says, else the miner database
   const dbSellable = useSellable('miners', 'name', miners.map(r => r.miner!.name))
@@ -508,7 +574,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
           {/* as many columns as fit the panel (it can be narrow in a small window), each wide enough for name and stats */}
           <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))' }}>
             {minerRows.map(miner => (
-              <div key={`${miner.name}:${miner.level}`} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
+              <LinkCard key={`${miner.name}:${miner.level}`} open={links.miner(miner.name)} what="Miner Collection" className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
                 <span className="relative flex h-10 w-12 shrink-0 items-center justify-center">
                   {miner.image && <img src={miner.image} alt="" loading="lazy" className="max-h-10 max-w-12 object-contain" style={{ imageRendering: 'pixelated' }} />}
                   {/* rarity, and beside it whether the miner can be sold, on the miner's own top-left corner */}
@@ -524,7 +590,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
                     {formatHashrate(miner.power)} | <span className="text-cyan-300">{fmt(miner.bonus)}%</span>
                   </p>
                 </div>
-              </div>
+              </LinkCard>
             ))}
           </div>
         </div>
@@ -533,7 +599,8 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
       {others.length > 0 && (
         <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
           {others.map(c => (
-            <div key={c.key} className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/25 px-3 py-2" title={`${c.value} ${c.label}`}>
+            <LinkCard key={c.key} open={petByLabel.has(c.label) ? links.hamster(petByLabel.get(c.label)!) : null} what="Expedition"
+              className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/25 px-3 py-2" title={`${c.value} ${c.label}`}>
               <span className="relative flex h-8 w-8 shrink-0 items-center justify-center">
                 {c.icon && <img src={c.icon} alt="" loading="lazy" className="max-h-8 max-w-8 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />}
                 {/* whether the rack can be sold, on the picture's corner like the miners */}
@@ -541,7 +608,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
               </span>
               <b className={`shrink-0 tabular-nums text-base ${c.cls ?? 'text-white'}`}>{c.value}</b>
               <span className="min-w-0 truncate text-base text-slate-300">{c.label}</span>
-            </div>
+            </LinkCard>
           ))}
         </div>
       )}
