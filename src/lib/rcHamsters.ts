@@ -431,6 +431,69 @@ export function parseHamsterPaste(textIn: string): HamsterPaste {
   return out
 }
 
+/**
+ * A paste's Ability Builder over the saved one: RollerCoin sends each ability's level 1 value only, so a saved slot
+ * with the same abilities keeps its order, slot type, names and level tables; its values follow RollerCoin's level 1
+ * value (a level table typed in another unit is scaled to match). A slot whose abilities changed is RollerCoin's.
+ */
+export function mergeBuilder(saved: BuilderSlot[], pasted: BuilderSlot[]): BuilderSlot[] {
+  const sig = (o: BuilderOption) => builderEffects(o).map(e => e.code).sort().join('+')
+  return pasted.map(slot => {
+    const old = saved.find(s => s.slot === slot.slot)
+    if (!old) return slot
+    const sameAbilities = old.options.map(sig).sort().join('|') === slot.options.map(sig).sort().join('|')
+    if (!sameAbilities) return { ...slot, ...(old.title ? { title: old.title } : {}) }
+    // options with the same abilities (Lucky Haul twice) pair up by the closest value
+    const left = [...slot.options]
+    const size = (o: BuilderOption) => Math.abs(builderEffects(o)[0]?.value ?? o.value)
+    const options = old.options.map(o => {
+      const same = left.filter(p => sig(p) === sig(o))
+      const fresh = same.reduce((best, p) => (Math.abs(size(p) - size(o)) < Math.abs(size(best) - size(o)) ? p : best), same[0])
+      left.splice(left.indexOf(fresh), 1)
+      const freshEffects = builderEffects(fresh)
+      const effects = builderEffects(o).map(e => {
+        const rc = freshEffects.find(f => f.code === e.code)
+        if (!rc) return e
+        // sizes compared (a saved value is signed the way the site shows it, a pasted one as RollerCoin sends it)
+        const lv1 = Math.abs(e.levelValues?.find(v => v.level === 1)?.value ?? e.value)
+        const scale = lv1 && rc.value && lv1 !== Math.abs(rc.value) ? Math.abs(rc.value) / lv1 : 1
+        if (scale === 1) return e
+        return {
+          ...e, value: +(e.value * scale).toFixed(4),
+          ...(e.levelValues ? { levelValues: e.levelValues.map(v => ({ ...v, value: +(v.value * scale).toFixed(4) })) } : {}),
+        }
+      })
+      return { ...o, code: effects[0]?.code ?? o.code, value: effects[0]?.value ?? o.value, effects }
+    })
+    return { ...old, options }
+  })
+}
+
+/**
+ * A hamster added by hand ("slug:<name>") and the same hamster from RollerCoin (its real id, same picture folder)
+ * become one: RollerCoin's entry keeps its id, codes and stats, and takes the typed-in ability details and anything
+ * it lacks. Returns the hamsters and the ids that went away.
+ */
+export function foldDuplicates(hamsters: Record<string, Hamster>): { hamsters: Record<string, Hamster>; removed: string[] } {
+  const next = { ...hamsters }
+  const removed: string[] = []
+  for (const h of Object.values(hamsters)) {
+    if (!h.id.startsWith('slug:') || !h.slug) continue
+    const real = Object.values(next).find(r => r.slug === h.slug && !r.id.startsWith('slug:'))
+    if (!real) continue
+    const filled = Object.fromEntries(Object.entries(h).filter(([k, v]) => v != null && (real as unknown as Record<string, unknown>)[k] == null))
+    next[real.id] = {
+      ...filled, ...real,
+      builder: real.builder.length ? mergeBuilder(h.builder, real.builder) : h.builder,
+      skins: real.skins?.length ? real.skins : h.skins,
+      genManual: real.genManual || h.genManual, gen: real.genManual ? real.gen : h.genManual ? h.gen : real.gen,
+    }
+    delete next[h.id]
+    removed.push(h.id)
+  }
+  return { hamsters: next, removed }
+}
+
 /** Merge a paste into the shared database (manual edits are kept). */
 export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
   const hamsters = { ...db.hamsters }
@@ -450,6 +513,8 @@ export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
     }
     const next: Hamster = {
       ...cur,
+      // RollerCoin only sends level 1 values: typed-in level tables and slot types are kept
+      builder: part.builder?.length ? mergeBuilder(cur.builder, part.builder) : cur.builder,
       slug: cur.slug ?? part.slug ?? null,
       name: part.name || cur.name,
       image: cur.image ?? part.image ?? null,
@@ -457,7 +522,6 @@ export function mergeIntoDb(db: HamsterDb, p: HamsterPaste): HamsterDb {
       extras: part.extras && Object.keys(part.extras).length ? part.extras : cur.extras,
       lootItems: part.lootItems?.length ? part.lootItems : cur.lootItems,
       ultimates: part.ultimates?.length ? part.ultimates : cur.ultimates,
-      builder: part.builder?.length ? part.builder : cur.builder,
       detailed: cur.detailed || part.detailed,
       background: part.background ?? cur.background ?? null,
       skins: part.skins?.length ? part.skins : cur.skins ?? [],
@@ -566,8 +630,9 @@ export const PER_HOUR: Record<string, (v: number) => string> = {
   rest_relay: v => `${+(v / 60).toFixed(1)} min/h`,
   charge_relay: v => `${+(v / 60).toFixed(1)} min/h`,
   rlt_walk: v => `${+v.toFixed(4)} RLT/h`,
-  // Speed Up Walk (BB Smoke, RollerCoin's blog): items per 2 full hours of a won expedition, per 4 hours alive in a lost one
-  speed_up_walk: v => `${+v.toFixed(2)} Speed Up/2h`,
+  // Speed Up Walk (BB Smoke, RollerCoin's blog): saved as RollerCoin sends it, items per 2 full hours of a won
+  // expedition (per 4 hours alive in a lost one); shown per hour like the blog and the other walks
+  speed_up_walk: v => `${speedUpPerHour(v)} Speed Up/h`,
 }
 /** Lucky Haul: its value is the extra loot in % (400 = loot ×5), with a % chance */
 export const luckyMultiplier = (value: number) => +(1 + Math.abs(value) / 100).toFixed(2)
@@ -644,18 +709,19 @@ export const luckyChargeDoes = (value: number) => value > 1
  * Speed Up Walk (BB Smoke, RollerCoin's blog): Speed Up items for every 2 full hours of a successful expedition, and for
  * every 4 full hours the hamster stayed alive in a failed one (from the original duration, rounded down; a 24 h trip = 12)
  */
-export const speedUpWalkDoes = (value: number) => {
-  const v = +Math.abs(value).toFixed(2)
-  const items = (n: number) => `${n} Speed Up item${n === 1 ? '' : 's'}`
-  return `${items(v)} per 2 full hours of a successful expedition (${items(v)} per 4 hours alive if it fails)`
-}
+/** Speed Up Walk per hour: RollerCoin's number is per 2 hours (1 = 0.5/h) */
+export const speedUpPerHour = (value: number, hours = 2) => +(Math.abs(value) / hours).toFixed(3)
+export const speedUpWalkDoes = (value: number) =>
+  `${speedUpPerHour(value)} Speed Up items per hour of a successful expedition, given every 2 full hours (${speedUpPerHour(value, 4)} per hour alive if it fails)`
 export const KEEP_IT_GOING_DOES = 'no rest after a successful expedition, but triple the rest after a failed one'
 export const ULT_LABEL: Record<string, string> = {
   fast_track: 'Fast Track', pirate_luck: 'Pirate Luck', smart_study: 'Smart Study', loot_conversion: 'Loot Conversion',
   sure_win: 'Sure Win (guaranteed survival)', chests_multiplier: 'Chests Multiplier', ultimate_remote_power: 'Remote Power',
   high_risk_high_reward: 'High Risk High Reward', boost_mode: 'Boost Mode (all stats 150)',
-  ultimate_rest_skipper: 'Rest Skipper',
+  ultimate_rest_skipper: 'Rest Skipper', ultimate_rest_relay: 'Rest Relay',
 }
+/** RollerCoin names some ultimates after the passive they match (`ultimate_rest_relay` works like `rest_relay`) */
+export const ultBase = (code: string) => (code === 'ultimate_rest_relay' ? 'rest_relay' : code)
 
 /** the hamster's scene picture (RollerCoin keeps one per hamster folder) */
 export const backgroundOf = (s: Hamster) => s.background ?? (s.slug ? `https://static.rollercoin.com/static/img/pets/${s.slug}/background.png` : null)

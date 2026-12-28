@@ -10,7 +10,7 @@ import {
   byRelease, releaseTime, fixedExtras,
   surviveChance, tripSeconds, isGoodBonus, pickedUltimate, changesMaps, setStatus, setBonusesAt, builderEffectsAtLevel, setBonusOf, bonusText, backgroundOf, baseSum, surviveMods, speedOf, survivalUltimate,
   builderEffects, builderValueAtLevel, relaxOf, relaxSeconds, RELAX_WIN_SECONDS, RELAX_LOSS_SECONDS, nonZeroExtras, ABILITY_BUILDER_ICON,
-  STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB, luckyMultiplier, luckyAverage, PER_HOUR,
+  STATS, STAT_MAX, ULT_LABEL, BONUS_LABEL, EMPTY_DB, luckyMultiplier, luckyAverage, PER_HOUR, ultBase, speedUpPerHour,
   type HamsterDb, type Hamster, type MyHamster, type PetSet, type SetReward, type Stats, type StatKey, type Expedition, type BuilderOption, type BuilderEffect, type BuilderSlot,
 } from '../../lib/rcHamsters'
 import hamsterIcon from '../../assets/hamsters/hamster.svg'
@@ -536,7 +536,7 @@ const titleCase = (text: string) => text.replace(/[A-Za-z][\w']*/g, (word, at: n
 /** what an ultimate's effect number means, in RollerCoin's own words where there are some */
 function ultEffect(u: { code: string; effect?: number; targetCount?: number }): string | null {
   // Rest Relay (Overcharged Ultimate): saved in seconds like the passive one (600 = 10 min/h)
-  if (u.code === 'rest_relay') return u.effect ? PER_HOUR.rest_relay(u.effect) : null
+  if (ultBase(u.code) === 'rest_relay') return u.effect ? PER_HOUR.rest_relay(u.effect) : null
   const text = ultEffectText(u)
   return text ? titleCase(text) : null
 }
@@ -584,7 +584,7 @@ function groupUltimates<T extends { code: string }>(ultimates: T[]): { code: str
 }
 const ultName = (code: string) => (ULT_LABEL[code] ?? abilityName(code)).replace(/\s*\(.*\)$/, '')
 const ultDoes = (code: string) => {
-  const text = ULT_DOES[code] ?? (ULT_LABEL[code] ?? '').match(/\((.*)\)$/)?.[1]
+  const text = ULT_DOES[ultBase(code)] ?? (ULT_LABEL[code] ?? '').match(/\((.*)\)$/)?.[1]
   return text ? titleCase(text) : null
 }
 /** an ability's name with each word capitalised ("Remote Power", "Rest Speed-Up Chest", "Extra XP") */
@@ -2115,8 +2115,8 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
-  // Speed Up Walk: "1 Speed Up/2h · Failed: 1 Speed Up/4h Alive"
-  if (base === 'speed_up_walk') { const v = +Math.abs(value).toFixed(2); return short ? `${v}/2h` : `${v} Speed Up/2h · Failed: ${v} Speed Up/4h Alive` }
+  // Speed Up Walk, per hour like the other walks (RollerCoin's 1 per 2h = 0.5/h; when it fails, 1 per 4h alive = 0.25/h)
+  if (base === 'speed_up_walk') { const v = speedUpPerHour(value); return short ? `${v}/h` : `${v} Speed Up/h · Failed: ${speedUpPerHour(value, 4)} Speed Up/h Alive` }
   // Keep It Going: an on/off ability (its value doesn't matter)
   if (base === 'keep_it_going') return short ? 'No rest' : 'No Rest After a Win · 3× Rest After a Loss'
   // a single chest needs no number (two or more: "+2")

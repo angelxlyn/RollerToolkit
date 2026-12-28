@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { PawPrint, CheckCircle, AlertTriangle, Info, Plus, Trash2, Pencil, Check, X, ExternalLink, Copy } from 'lucide-react'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
-import { parseHamsterPaste, mergeIntoDb, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, ULT_LABEL, STATS, shownValue, isGoodBonus, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
+import { parseHamsterPaste, mergeIntoDb, foldDuplicates, autoGen, byRelease, builderEffects, nonZeroExtras, ABILITY_BUILDER_ICON, BONUS_LABEL, ULT_LABEL, STATS, shownValue, isGoodBonus, bonusText, type BuilderEffect, type BuilderOption, type BuilderSlot, type Ultimate, type Hamster, type HamsterDb, type Stats } from '../lib/rcHamsters'
 import { loadHamsterDb, saveHamsterDb } from '../lib/hamsterStore'
 import { pushTableToSheets } from '../lib/sheets'
 import { EMPTY_DB } from '../lib/rcHamsters'
@@ -57,12 +57,24 @@ export function HamstersTab() {
   const add = async () => {
     if (!p) return
     const before = Object.keys(db.hamsters).length
-    const merged = mergeIntoDb(db, p)
+    const pasted = mergeIntoDb(db, p)
+    // a hamster added by hand and the same one from RollerCoin become one entry
+    const folded = foldDuplicates(pasted.hamsters)
+    const merged = { ...pasted, hamsters: folded.hamsters }
     // a sale paste only has the level 1 picture: the other levels' skins are worked out from it
     setBusy(true)
     const { hamsters, found, names } = await withGuessedSkins(merged.hamsters)
-    save({ ...merged, hamsters }, `Added. ${Object.keys(merged.hamsters).length - before} new hamster type(s); ${merged.sets.length} sets; ${merged.expeditions.length} expeditions.${found ? ` Found the level skins of: ${names}.` : ''}`)
+    save({ ...merged, hamsters }, `Added. ${Object.keys(merged.hamsters).length - before} new hamster type(s); ${merged.sets.length} sets; ${merged.expeditions.length} expeditions.${found ? ` Found the level skins of: ${names}.` : ''}`, { hamsters: folded.removed })
     setText('')
+  }
+  // hamsters listed twice (added by hand, then pasted from RollerCoin): made one
+  const duplicates = useMemo(() => {
+    const { removed } = foldDuplicates(db.hamsters)
+    return removed.map(id => db.hamsters[id].name).sort((a, b) => a.localeCompare(b))
+  }, [db.hamsters])
+  const mergeDuplicates = () => {
+    const { hamsters, removed } = foldDuplicates(db.hamsters)
+    save({ ...db, hamsters, updatedAt: new Date().toISOString() }, `Merged: ${duplicates.join(', ')}.`, { hamsters: removed })
   }
   const [skinsMsg, setSkinsMsg] = useState<string | null>(null)
   // nothing left to look for (e.g. after a hamster's starting level was fixed): drop an old message too
@@ -144,6 +156,11 @@ export function HamstersTab() {
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <h3 className="font-display font-semibold text-white">Hamster types ({list.length})</h3>
           {/* hamsters with only a level 1 picture (from a sale paste): work out the other levels' skins */}
+          {duplicates.length > 0 && <button type="button" onClick={mergeDuplicates} disabled={busy}
+            title={`Listed twice: ${duplicates.join(', ')}. RollerCoin's entry stays and takes the typed-in ability levels`}
+            className="ml-auto rounded-lg border border-amber-500/50 px-2.5 py-1 text-xs text-amber-300 hover:border-amber-400 disabled:opacity-40">
+            Merge duplicates ({duplicates.length})
+          </button>}
           {Object.values(db.hamsters).some(needsSkins) && <button type="button" onClick={findSkins} disabled={busy}
             title="Works out the level 10–50 skins from the level 1 picture, and keeps them only if every picture loads"
             className="ml-auto rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-purple-300 hover:border-purple-400/60 disabled:opacity-40">
@@ -479,7 +496,7 @@ const abilityBase = (code: string) => code.replace(/^negative_/, '')
 /** what to type for the abilities measured per hour */
 const UNIT_HINT: Record<string, string> = {
   rest_relay: 'type seconds per hour (300 = 5 min)', charge_relay: 'type seconds per hour (300 = 5 min)',
-  rlt_walk: 'type RLT per hour', speed_up_walk: 'type speed-ups per hour',
+  rlt_walk: 'type RLT per hour', speed_up_walk: 'type speed-ups per 2 hours, as RollerCoin sends it (the site shows it per hour)',
 }
 const codeFor = (base: string, type: 'buff' | 'debuff') => (type === 'debuff' && base ? `negative_${base}` : base)
 const newBuild = (index: number): BuilderOption => ({
