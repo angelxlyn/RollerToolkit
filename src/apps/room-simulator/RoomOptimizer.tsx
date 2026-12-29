@@ -3,7 +3,7 @@ import { InfoTip } from '../../components/InfoTip'
 import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
-  Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, ChevronUp, Package, MousePointerClick, Zap, User, Eraser, Pencil, Check, Search, Image as ImageIcon,
+  Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, ChevronUp, Package, MousePointerClick, Zap, Eraser, Pencil, Check, Search, Image as ImageIcon,
 } from 'lucide-react'
 import { Card }   from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -651,9 +651,6 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     try { const v = JSON.parse(load(LS_WORK) || 'null'); return v && v.sig && v.work?.racks ? v : null } catch { return null }
   })
   const [pasteOpen, setPasteOpen] = useState(() => !(load(LS_ROOM) || load(LS_INV)))
-  // Automatic = fetch the room by username, Manual = paste the room data
-  const [inputMode, setInputModeState] = useState<'auto' | 'manual'>(() => (load('rollertoolkit_optimizer_input_mode') === 'manual' ? 'manual' : 'auto'))
-  const setInputMode = (m: 'auto' | 'manual') => { setInputModeState(m); save('rollertoolkit_optimizer_input_mode', m); setPasteOpen(true) }
   const [selectedUid, setSelectedUid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [viewRoomPref, setViewRoom] = useState<number>(() => Number(load(LS_VIEW_ROOM)) || 1)
@@ -1430,53 +1427,13 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           <ChevronDown className={cn('h-4 w-4 transition-transform', pasteOpen && 'rotate-180')} />
         </button>
       </div>
-      {/* Automatic (username) or Manual (paste) */}
-      {pasteOpen && (
-        <div role="tablist" aria-label="How to load your room" className="mx-3 mb-1 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-900/70 p-1">
-          {([['auto', 'Username', User], ['manual', 'Paste', ClipboardPaste]] as const).map(([id, label, Icon]) => (
-            <button
-              key={id} type="button" role="tab" aria-selected={inputMode === id}
-              onClick={() => setInputMode(id)}
-              className={cn('flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-sm font-medium transition-all',
-                inputMode === id ? 'bg-purple-500/20 text-white border-purple-400/50' : 'text-slate-400 hover:text-white border-transparent')}
-            >
-              <Icon className="h-4 w-4" />{label}
-            </button>
-          ))}
-        </div>
-      )}
-
       {pasteOpen && (
         <div className="grid grid-cols-1 gap-3 px-3 pb-3 pt-1 items-start">
-          {inputMode === 'auto' ? (
-            <div>
-              <p className={labelCls}>Username</p>
-              <UsernameFetch
-                scope="room"
-                onLoaded={d => applyProfile(d)}
-                fallbackHint="You can paste the room data in Manual instead."
-              />
-            </div>
-          ) : (
-            <div>
-              <p className={labelCls}>
-                Room data
-                <InfoTip title="How to copy your room data">
-                  <li>Open <b>rollercoin.com/p/&lt;your username&gt;</b> (logging in is not needed).</li>
-                  <li>Press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, type <b>room-config</b> in the Filter box, then refresh the page.</li>
-                  <li>Click the <b>room-config/…</b> request → <b>Response</b> → select all, copy and paste it here.</li>
-                </InfoTip>
-                {clearBox(!!roomText, () => { setRoomText(''); setExtra(null); setProfileLeague(null) }, 'room')}
-              </p>
-              <textarea
-                value={roomText}
-                onChange={e => { setRoomText(e.target.value); setExtra(null); setProfileLeague(null) }}
-                placeholder="Paste the room-config response"
-                spellCheck={false} rows={1}
-                className={pasteCls}
-              />
-            </div>
-          )}
+          {/* the room comes from the username (pasting it by hand was taken out) */}
+          <div>
+            <p className={labelCls}>Username</p>
+            <UsernameFetch scope="room" onLoaded={d => applyProfile(d)} />
+          </div>
           <div>
             <p className={labelCls}>
               Inventory miners
@@ -1869,6 +1826,17 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
             })}
           </div>
         </div>
+        {/* the room background: one button with its picture icon and name; the menu is the browser's own */}
+        <label className="relative flex h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-tint-0f0b17 px-2.5 text-sm text-white transition hover:border-slate-500 focus-within:border-purple-500"
+          title="Room background">
+          <ImageIcon className="h-4 w-4 shrink-0 text-purple-300" />
+          <span className="min-w-0 flex-1 truncate">{appearances.find(a => a.id === bgId)?.name ?? 'Room background'}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+          <select value={bgId} onChange={e => { setBgPref(e.target.value === roomBg ? '' : e.target.value); setBgFor(roomBg) }} aria-label="Room background"
+            className="absolute inset-0 cursor-pointer bg-tint-0f0b17 text-sm text-white opacity-0">
+            {appearances.filter(a => a.folder).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-1">Optimize for</p>
           {/* the same joined buttons as "My items / All items": each as wide as its label needs */}
@@ -1893,13 +1861,6 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
                 className={cn('flex-1 whitespace-nowrap px-2.5 py-2.5 transition', rackMode === id ? 'choice-on' : 'text-slate-400 hover:text-white')}>{l}</button>
             ))}
           </div>
-        </div>
-        <div>
-          <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400"><ImageIcon className="h-3.5 w-3.5" /> Room background</p>
-          <select value={bgId} onChange={e => { setBgPref(e.target.value === roomBg ? '' : e.target.value); setBgFor(roomBg) }} title="Room background"
-            className="h-9 w-full rounded-xl border border-slate-700 bg-tint-0f0b17 px-2.5 text-sm text-white focus:border-purple-500 focus:outline-none">
-            {appearances.filter(a => a.folder).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
         </div>
         {goal !== 'raw' && (
           <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300" title="Put set miners on their own set’s racks, for the set bonus">

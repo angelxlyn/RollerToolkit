@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Search, ExternalLink, Trash2 } from 'lucide-react'
+import { Search, ExternalLink, Trash2, X } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APPS, APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
@@ -375,10 +375,13 @@ export const Taskbar = memo(function Taskbar() {
                   if (suppressClick.current) { suppressClick.current = false; return }
                   wm.toggleFromTaskbar(w.id)
                 }}
+                // middle-click closes, like a browser tab
+                onAuxClick={e => { if (e.button === 1) { e.preventDefault(); wm.close(w.id) } }}
+                onMouseDown={e => { if (e.button === 1) e.preventDefault() }}
                 title={app.title}
                 aria-pressed={active}
                 className={cn(
-                  'relative h-10 shrink-0 flex items-center gap-2 rounded-xl px-2 border transition-colors',
+                  'group relative h-10 shrink-0 flex items-center gap-2 rounded-xl px-2 border transition-colors',
                   !compact && 'lg:pr-3',
                   active ? 'bg-fuchsia-500/25 border-fuchsia-300/50' : 'bg-white/5 border-white/10 hover:bg-white/10',
                   w.minimized && 'opacity-70',
@@ -387,6 +390,14 @@ export const Taskbar = memo(function Taskbar() {
               >
                 <AppIcon id={w.id} size={24} />
                 {!compact && <span className="hidden lg:inline max-w-[150px] truncate text-sm text-white">{app.title}</span>}
+                {/* close: shown on hover, inside the button's top-right corner (the strip scrolls, so anything outside
+                    would be cut off; a button can't hold another button, so it's a span) */}
+                <span role="button" tabIndex={-1} aria-label={`Close ${app.title}`} title={`Close ${app.title}`}
+                  onPointerDown={e => e.stopPropagation()}
+                  onClick={e => { e.stopPropagation(); wm.close(w.id) }}
+                  className="absolute right-0.5 top-0.5 hidden h-4 w-4 place-items-center rounded-full bg-tint-1a1328/90 text-white/80 shadow hover:bg-red-500 hover:text-white group-hover:grid">
+                  <X className="h-3 w-3" />
+                </span>
               </button>
             )
           })}

@@ -17,7 +17,6 @@ import {
   ClipboardPaste,
   CheckCircle,
   X,
-  History,
   Clock,
   Calculator,
   Trophy,
@@ -116,16 +115,6 @@ interface PastedCurrencyData {
   blockTimeSec?: number   // from RollerCoin's live league response (the last block's length)
 }
 
-interface PasteHistoryEntry {
-  id: string
-  league: string
-  timestamp: number
-  data: Record<string, PastedCurrencyData>
-  count: number
-}
-
-const LS_PASTE_HISTORY = 'rollertoolkit_paste_history'
-const MAX_HISTORY = 20
 
 // ── Power helpers ─────────────────────────────
 function toGh(value: number, unit: PowerUnit): number {
@@ -157,6 +146,12 @@ function parseUnitToGh(value: number, unitStr: string): number {
   if (u.includes('ph')) return value * 1e6
   if (u.includes('th')) return value * 1_000
   return value
+}
+
+/** a block reward as it is, every digit (no rounding to a few decimals; float noise past 12 digits dropped) */
+function exactAmount(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '-'
+  return Number(value.toPrecision(12)).toLocaleString('en-US', { maximumFractionDigits: 20, useGrouping: false })
 }
 
 // ── Paste parser ──────────────────────────────
@@ -274,13 +269,9 @@ function parsePaste(text: string): {
   return { parsed, count: Object.keys(parsed).length, errors }
 }
 
-// ── History helpers ───────────────────────────
-function loadHistory(): PasteHistoryEntry[] {
-  try { return JSON.parse(localStorage.getItem(LS_PASTE_HISTORY) ?? '[]') } catch { return [] }
-}
-function saveHistory(e: PasteHistoryEntry[]) {
-  try { localStorage.setItem(LS_PASTE_HISTORY, JSON.stringify(e.slice(0, MAX_HISTORY))) } catch { /* storage full or unavailable */ }
-}
+// the paste history was taken out: its old saved list is cleared from the browser
+try { localStorage.removeItem('rollertoolkit_paste_history') } catch { /* storage unavailable */ }
+
 function formatTs(ts: number) {
   return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
@@ -348,81 +339,6 @@ function CollapsibleSection({ title, icon, defaultOpen = false, children }: {
   )
 }
 
-// ── History panel ─────────────────────────────
-function HistoryPanel({ history, onApply, onClose }: {
-  history: PasteHistoryEntry[]
-  onApply: (e: PasteHistoryEntry) => void
-  onClose: () => void
-}) {
-  return (
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="relative w-full max-w-2xl bg-tint-1a1328 border border-slate-700/50 rounded-2xl shadow-2xl max-h-[80dvh] flex flex-col"
-      >
-        <div className="p-5 border-b border-slate-700/50 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-blue-400" />
-            <h3 className="font-display font-semibold text-white">Paste History per League</h3>
-            <span className="text-xs text-slate-500">{history.length} leagues saved</span>
-          </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
-        </div>
-
-        <div className="overflow-y-auto flex-1">
-          {history.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12 text-center">
-              <History className="h-10 w-10 text-slate-600" />
-              <p className="text-slate-400 text-sm">No history yet. Paste league stats to start tracking.</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-700/30">
-              {history.map((entry, idx) => (
-                <div key={entry.id} className="p-4 hover:bg-slate-800/20 transition-colors">
-                  <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap mb-2">
-                        {idx === 0 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/20 text-green-400 border border-green-500/30">Latest</span>}
-                        <span className="text-sm font-semibold text-white">{entry.league}</span>
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">{entry.count} currencies</span>
-                        <div className="flex items-center gap-1 text-xs text-slate-500">
-                          <Clock className="h-3 w-3" />
-                          Last pasted: {formatTs(entry.timestamp)}
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {Object.entries(entry.data).slice(0, 6).map(([c, d]) => {
-                          const cfg = CURRENCY_CONFIG[c as CurrencyKey]
-                          const { value, unit } = ghToDisplay(d.networkPowerGh)
-                          return (
-                            <div key={c} className="flex items-center gap-1.5 text-xs bg-slate-800/50 rounded-lg px-2 py-1">
-                              <img src={RC.currencyIcon(c)} alt="" className="h-3.5 w-3.5" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
-                              <span className="text-slate-300 font-medium">{cfg?.symbol ?? c.toUpperCase()}</span>
-                              <span className="text-slate-500 truncate">{value.toFixed(2)} {unit}</span>
-                            </div>
-                          )
-                        })}
-                        {Object.keys(entry.data).length > 6 && (
-                          <span className="text-xs text-slate-500 px-2 py-1">+{Object.keys(entry.data).length - 6} more</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1.5 shrink-0 justify-center">
-                      <Button size="sm" onClick={() => { onApply(entry); onClose() }} icon={<CheckCircle className="h-3.5 w-3.5" />}>Apply Block Stats</Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </motion.div>
-    </div>
-  )
-}
 
 // ── Main page ─────────────────────────────────
 /** a coin price: cents for big prices, more digits for small ones ($97,123.45 · $0.2104 · $0.00001234) */
@@ -501,7 +417,6 @@ export default function EarningsCalculator() {
   useEffect(() => { if (live.collectedAt) refetchSettings() }, [live.collectedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showPaste, setShowPaste] = useState(false)
-  const [showHistory, setShowHistory] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [pasteResult, setPasteResult] = useState<Record<string, PastedCurrencyData>>({})
@@ -511,7 +426,6 @@ export default function EarningsCalculator() {
   const [pasteLeague, setPasteLeague] = useState('')
   const [pasteTime, setPasteTime] = useState<number | null>(null)
 
-  const [history, setHistory] = useState<PasteHistoryEntry[]>(() => loadHistory())
 
   // Ref to skip clearing paste when league is changed by a paste apply
   const skipPasteClearRef = React.useRef(false)
@@ -645,7 +559,7 @@ export default function EarningsCalculator() {
   // Auto-fill power when league changes
   useEffect(() => {
     if (selectedLeagueMinPowerGh == null) return
-    // Skip clearing paste if the league change was triggered by a paste/history apply
+    // Skip clearing paste if the league change was triggered by a paste
     if (skipPasteClearRef.current) {
       skipPasteClearRef.current = false
       return
@@ -687,34 +601,8 @@ export default function EarningsCalculator() {
     setPasteLeague(detectedLeague)
     setPasteTime(Date.now())
 
-    const entry: PasteHistoryEntry = {
-      id: `${Date.now()}_${Math.random().toString(36).slice(2)}`,
-      league: detectedLeague,
-      timestamp: Date.now(),
-      data: parsed,
-      count,
-    }
-
-    // Maintain last pasted power per league
-    const filteredHistory = history.filter(h => h.league !== detectedLeague)
-    const updated = [entry, ...filteredHistory].slice(0, MAX_HISTORY)
-    setHistory(updated)
-    saveHistory(updated)
-
     setPasteText('')
     setShowPaste(false)
-  }
-
-  const handleApplyHistoryEntry = (entry: PasteHistoryEntry) => {
-    skipPasteClearRef.current = true   // prevent useEffect from clearing paste
-    setSelectedLeague(entry.league)
-    setStarted(true)
-    setPasteResult(entry.data)
-    setPasteCount(entry.count)
-    setPasteApplied(true)
-    setPasteLeague(entry.league)
-    setPasteTime(entry.timestamp)
-    setPasteErrors([])
   }
 
   const handleClearPaste = () => {
@@ -768,19 +656,25 @@ export default function EarningsCalculator() {
       if (reward == null || blockTime == null || !(blockTime > 0)) continue
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
-      // Power split: your power on the coins you mine now ("from") is already inside their
-      // network power, so it comes out first; power you put on a coin is added to its network.
-      // Coins without a target % show what all of your power would earn there.
+      // Power split: your power on the coins you mine now ("Remove from") is already inside their network power, so
+      // it comes out of it (that's the network power shown for them); power you move to a coin is added to its
+      // network. Every coin still shows what you'd earn there: a target with its %, any other with all of your power
+      // (on top of its network, once you've said where your power is now).
       const pct = split.to[currency] ?? 0
+      const fromPct = split.from[currency] ?? 0
+      const splitOn = Object.keys(split.from).length > 0 || Object.keys(split.to).length > 0
+      const role: 'to' | 'from' | 'other' | null = !splitOn ? null : pct > 0 ? 'to' : fromPct > 0 ? 'from' : 'other'
+      const baseNet = Math.max(0, netPowerGh - userPowerGh * fromPct / 100)
+      // without a split, your power is already part of the network (never smaller than yours: a coin nobody mines
+      // gives you the whole block)
+      const inNetwork = (myPower: number) => Math.max(netPowerGh, myPower)
       const hasFrom = Object.keys(split.from).length > 0
-      const baseNet = Math.max(0, netPowerGh - userPowerGh * (split.from[currency] ?? 0) / 100)
-      const shareFor = (myPower: number) => {
-        // your power is part of the network, so it is never smaller than yours (a coin nobody mines gives you the whole block)
-        const net = hasFrom ? baseNet + myPower : Math.max(netPowerGh, myPower)
-        return net > 0 ? myPower / net : 0
-      }
-      const share = shareFor(pct > 0 ? userPowerGh * pct / 100 : userPowerGh)
-      const fullShare = shareFor(userPowerGh)
+      const myPower = role === 'to' ? userPowerGh * pct / 100 : userPowerGh
+      const netAfter = role === 'to' || role === 'from' ? baseNet + myPower : hasFrom ? netPowerGh + myPower : inNetwork(myPower)
+      const share = netAfter > 0 ? myPower / netAfter : 0
+      const fullShare = inNetwork(userPowerGh) > 0 ? userPowerGh / inNetwork(userPowerGh) : 0
+      // what this coin's share of your power earns now, before the split (for the total under the table)
+      const nowShare = fromPct > 0 && inNetwork(userPowerGh) > 0 ? (userPowerGh * fromPct / 100) / inNetwork(userPowerGh) : 0
       const blocksPerDay = 86400 / blockTime
       const perBlock = share * reward
       const perDay = perBlock * blocksPerDay
@@ -793,11 +687,12 @@ export default function EarningsCalculator() {
       const cfg = CURRENCY_CONFIG[currency]
       const usdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * perDay
       const fullUsdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * fullShare * reward * blocksPerDay
+      const nowUsdPerDay = cfg.inGame ? null : (prices[currency] ?? 0) * nowShare * reward * blocksPerDay
       const minWithdraw = MIN_WITHDRAWALS[currency] ?? null
       const withdrawDays = minWithdraw != null && perDay > 0 ? minWithdraw / perDay : null
 
       rows.push({
-        currency, reward, blockTime, netPowerGh,
+        currency, reward, blockTime, netPowerGh, netShown: role === 'from' ? baseNet : role === 'to' ? netAfter : netPowerGh, role, nowUsdPerDay,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
         autoReward, autoBlockTime,
         fromPaste: !!pasted, fromLive: !pasted && !!fromRc,
@@ -836,9 +731,10 @@ export default function EarningsCalculator() {
 
   // ── Power split + screenshot ──
   const powerText = `${power} ${unit}`
-  const splitRows = earnings.filter(r => r.pct > 0)
-  const splitPct = splitRows.reduce((sum, r) => sum + r.pct, 0)
-  const splitUsd = splitRows.reduce((sum, r) => sum + (r.usdPerDay ?? 0), 0)
+  // the split's total: what the moved power earns, against what it earns now where it is
+  const splitOn = earnings.some(r => r.role)
+  const splitUsd = earnings.filter(r => r.role === 'to').reduce((sum, r) => sum + (r.usdPerDay ?? 0), 0)
+  const splitNowUsd = earnings.filter(r => r.role === 'from').reduce((sum, r) => sum + (r.nowUsdPerDay ?? 0), 0)
 
   const takeScreenshot = async () => {
     setShotBusy(true); setShotMsg(null)
@@ -952,16 +848,6 @@ export default function EarningsCalculator() {
           <Button variant="outline" className={`${live.data || live.loading ? 'px-3' : 'flex-1'} h-[42px]`} onClick={() => setShowPaste(true)} icon={<ClipboardPaste className="h-4 w-4" />} title="Paste league stats instead">
             {live.data || live.loading ? '' : 'Paste Stats'}
           </Button>
-          <button onClick={() => setShowHistory(true)} title="Paste history"
-            className="relative px-3 h-[42px] bg-transparent border border-slate-700 hover:border-blue-500/50 text-slate-400 hover:text-blue-400 rounded-xl transition-all flex items-center"
-          >
-            <History className="h-4 w-4" />
-            {history.length > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center font-bold">
-                {history.length > 9 ? '9+' : history.length}
-              </span>
-            )}
-          </button>
         </div>
       )}
       <p className="text-xs text-slate-500 mt-1">
@@ -973,7 +859,7 @@ export default function EarningsCalculator() {
             ? `League stats from ${live.data.date} (UTC).`
             : live.error
               ? live.error
-              : 'Click Paste Stats or History to configure network details'}
+              : 'Click Paste Stats to set the network details'}
       </p>
     </div>
   )
@@ -1191,13 +1077,6 @@ export default function EarningsCalculator() {
               </div>
             </motion.div>
           </div>
-        )}
-      </AnimatePresence>, document.body)}
-
-      {/* ── History modal (Per league, no delete button) ── */}
-      {createPortal(<AnimatePresence>
-        {showHistory && (
-          <HistoryPanel key="history" history={history} onApply={handleApplyHistoryEntry} onClose={() => setShowHistory(false)} />
         )}
       </AnimatePresence>, document.body)}
 
@@ -1598,13 +1477,16 @@ export default function EarningsCalculator() {
               <tbody>
                 {earnings.map(row => {
                   const cfg = CURRENCY_CONFIG[row.currency]
-                  const { value: npVal, unit: npUnit } = ghToDisplay(row.netPowerGh)
+                  // a coin in the split shows its network power after the move
+                  const moved = Math.abs(row.netShown - row.netPowerGh) > 0
+                  const { value: npVal, unit: npUnit } = ghToDisplay(row.netShown)
+                  const was = ghToDisplay(row.netPowerGh)
                   const prices = priceData?.prices as unknown as Record<string, number> ?? {}
                   const usdPerDay = cfg.inGame ? null : (prices[row.currency] ?? 0) * row.perDay
 
                   return (
                     <tr key={row.currency}
-                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.pct > 0 ? 'bg-indigo-500/10' : row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
+                      className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.role === 'to' ? 'bg-indigo-500/10' : row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
@@ -1627,7 +1509,9 @@ export default function EarningsCalculator() {
 
                       {visibleCols.includes('netPower') && (
                         <td className={`py-3 px-4 text-right ${show.sm ? '' : 'hidden'}`}>
-                          <span className="text-sm font-mono text-slate-300">{npVal.toFixed(3)} {npUnit}</span>
+                          <span className={`text-sm font-mono ${moved ? (row.role === 'to' ? 'text-indigo-300' : 'text-red-300') : 'text-slate-300'}`}
+                            title={moved ? `${was.value.toFixed(3)} ${was.unit} before the split` : undefined}>{npVal.toFixed(3)} {npUnit}</span>
+                          {moved && <span className="block font-mono text-[10px] text-slate-500 line-through">{was.value.toFixed(3)} {was.unit}</span>}
                         </td>
                       )}
                       {visibleCols.includes('blockReward') && (
@@ -1701,6 +1585,19 @@ export default function EarningsCalculator() {
               </tbody>
             </table>
           </div>
+          )}
+          {/* the split's total, so the difference shows even when each row only moves a little */}
+          {splitOn && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-700/50 px-4 py-3 text-sm">
+              <span className="font-semibold text-indigo-300">With this split</span>
+              <span className="text-slate-300">Moved power earns <b className="text-white"><Money usd={splitUsd} /></b>/day</span>
+              {splitNowUsd > 0 && <span className="text-slate-400">Now it earns <b className="text-slate-200"><Money usd={splitNowUsd} /></b>/day</span>}
+              {splitNowUsd > 0 && (
+                <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${splitUsd >= splitNowUsd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
+                  {splitUsd >= splitNowUsd ? '+' : '−'}<Money usd={Math.abs(splitUsd - splitNowUsd)} />/day
+                </span>
+              )}
+            </div>
           )}
 
         </Card>
@@ -1811,12 +1708,12 @@ export default function EarningsCalculator() {
                                         onError={event => { event.currentTarget.style.display = 'none' }}
                                       />
                                     <span className="w-10 shrink-0 text-xs font-semibold text-slate-300">{cfg?.symbol ?? change.currency.toUpperCase()}</span>
-                                    <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-slate-400 line-through">
-                                      {formatCrypto(change.previous, change.currency)}
+                                    <span className="min-w-0 flex-1 break-all text-right font-mono text-xs text-slate-400 line-through">
+                                      {exactAmount(change.previous)}
                                     </span>
                                     <span className="text-xs text-purple-300">→</span>
-                                    <span className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-white">
-                                      {formatCrypto(change.next, change.currency)}
+                                    <span className="min-w-0 flex-1 break-all font-mono text-xs font-semibold text-white">
+                                      {exactAmount(change.next)}
                                     </span>
                                     <span className={`shrink-0 rounded-md px-1.5 py-1 text-[10px] font-semibold ${
                                       percentage == null
