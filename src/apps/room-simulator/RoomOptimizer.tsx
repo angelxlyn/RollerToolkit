@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { InfoTip } from '../../components/InfoTip'
 import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import {
   ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
@@ -1437,10 +1436,6 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           <div>
             <p className={labelCls}>
               Inventory miners
-              <InfoTip title="How to copy your inventory">
-                <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b>, select all the cards (Ctrl+A) and paste them.</li>
-                <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-              </InfoTip>
               {clearBox(!!invText, () => setInvText(''), 'miners')}
             </p>
             <textarea
@@ -1454,10 +1449,6 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           <div>
             <p className={labelCls}>
               Inventory racks
-              <InfoTip title="How to copy your racks">
-                <li>On rollercoin.com open <b>Inventory → Racks</b>, select the list (Ctrl+A) and paste it here.</li>
-                <li>Bonus and picture come from the rack database by name.</li>
-              </InfoTip>
               {clearBox(!!rackText, () => setRackText(''), 'racks')}
             </p>
             <textarea value={rackText} onChange={e => setRackText(e.target.value)} placeholder="Paste your inventory racks" spellCheck={false} rows={1} className={pasteCls} />

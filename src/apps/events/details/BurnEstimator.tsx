@@ -9,7 +9,6 @@ import { RarityCorner } from '../../../components/RarityIcon'
 import { useMiners } from '../../../hooks/useMiners'
 import { parseInventoryText, parseHashrate, parseRoomJson, matchToRoom, type OwnedMiner } from '../../room-simulator/optimizer'
 import { UsernameFetch } from '../../../components/UsernameFetch'
-import { InfoTip } from '../../../components/InfoTip'
 import { Pager } from '../../../components/Pager'
 import { objectIdTime } from '../../../lib/addedOrder'
 
@@ -310,10 +309,7 @@ export default function BurnEstimator({ start, end, slots, burnMs, icon, onPoint
               <div>
                 <p className={labelCls}>
                   Inventory
-                  <InfoTip title="How to copy your inventory" align="right">
-                    <li>Easiest: on rollercoin.com open <b>Inventory → Miners</b> (or the burn page), select all the cards (Ctrl+A) and paste them.</li>
-                    <li>Exact data: press <b>F12</b> → <b>Network</b> → <b>Fetch/XHR</b>, filter <b>inventory</b>, click <b>Miners</b>, then copy the <b>Response</b> of <b>storage/inventory/miners…</b>.</li>
-                  </InfoTip>
+                  
                   {paste && (
                     <button type="button" onClick={() => setPasteSaved('')} title="Clear the pasted inventory" aria-label="Clear the pasted inventory"
                       className="ml-auto inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-red-500/10 hover:text-red-300">

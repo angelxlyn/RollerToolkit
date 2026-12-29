@@ -17,7 +17,7 @@ src/
     hamsters/              Expedition (survival chances, hamster list, sets)
   desktop/               the "operating system": windows, taskbar, icons, wallpaper
   admin/                 admin login + dashboard (/admin)
-  components/            shared building blocks (ui/, UsernameFetch, InfoTip)
+  components/            shared building blocks (ui/, UsernameFetch, Tutorial: the apps' guides)
   hooks/ lib/ context/ constants/ types/   shared logic and data
   assets/                wallpapers, desktop icons (see the README in each)
 supabase/schema.sql      the whole database (run once in a new Supabase project)

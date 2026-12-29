@@ -3,6 +3,7 @@ import { Minus, Square, Copy, X, AlertTriangle, RefreshCw } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APP_BY_ID, type AppId } from '../apps/registry'
 import { AppIcon } from './AppIcon'
+import { GuideButton } from '../components/Tutorial'
 import { deskSize, MIN_H, MIN_W, useWindowManager, type Rect, type WinState } from './windowStore'
 
 type Dir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
@@ -161,6 +162,7 @@ export const WindowFrame = memo(function WindowFrame({ win, active, compact }: {
         <h2 className={cn('flex-1 truncate font-display font-bold tracking-wide text-[15px]', active ? 'text-white' : 'text-purple-200/70')}>
           {app.title}
         </h2>
+        <GuideButton app={win.id} className="h-8 w-9 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white" />
         <button type="button" onClick={() => wm.minimize(win.id)} aria-label={`Minimize ${app.title}`} title="Minimize"
           className="h-8 w-9 flex items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white">
           <Minus className="h-4 w-4" />

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowLeftRight, ChevronLeft, LayoutGrid, Minus, Plus, X } from 'lucide-react'
 import { APPS, APP_BY_ID, isAppId, type AppId } from '../apps/registry'
 import { AppIcon } from '../desktop/AppIcon'
+import { GuideButton } from '../components/Tutorial'
 import { AppBody } from '../desktop/WindowFrame'
 import { WallpaperLayer } from '../desktop/Wallpaper'
 import { useWindowManager } from '../desktop/windowStore'
@@ -711,6 +712,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
             </button>
             <AppIcon id={w.id} size={22} />
             <h2 className="ml-1.5 flex-1 truncate font-display text-base font-bold">{APP_BY_ID[w.id].title}</h2>
+            <GuideButton app={w.id} className="grid h-10 w-10 place-items-center rounded-lg text-white/90 active:bg-white/15 [&>svg]:h-5 [&>svg]:w-5" />
             <button type="button" onClick={() => setSwitcher(true)} aria-label="Other apps" title="Other apps"
               className="grid h-10 w-10 place-items-center rounded-lg text-white/90 active:bg-white/15">
               <LayoutGrid className="h-5 w-5" />
