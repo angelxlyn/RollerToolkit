@@ -657,9 +657,9 @@ export default function EarningsCalculator() {
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
       // Power split: your power on the coins you mine now ("Remove from") is already inside their network power, so
-      // it comes out of it (that's the network power shown for them); power you move to a coin is added to its
-      // network. Every coin still shows what you'd earn there: a target with its %, any other with all of your power
-      // (on top of its network, once you've said where your power is now).
+      // it comes out of it (that's the network power shown for them), and what they show is all of your power as if
+      // already inside that smaller network; power you move to a coin is added to its network, so you earn less
+      // there than its plain number. Coins outside the split stay as they are (all of your power, as normally shown).
       const pct = split.to[currency] ?? 0
       const fromPct = split.from[currency] ?? 0
       const splitOn = Object.keys(split.from).length > 0 || Object.keys(split.to).length > 0
@@ -668,9 +668,10 @@ export default function EarningsCalculator() {
       // without a split, your power is already part of the network (never smaller than yours: a coin nobody mines
       // gives you the whole block)
       const inNetwork = (myPower: number) => Math.max(netPowerGh, myPower)
-      const hasFrom = Object.keys(split.from).length > 0
       const myPower = role === 'to' ? userPowerGh * pct / 100 : userPowerGh
-      const netAfter = role === 'to' || role === 'from' ? baseNet + myPower : hasFrom ? netPowerGh + myPower : inNetwork(myPower)
+      const netAfter = role === 'to' ? baseNet + myPower
+        : role === 'from' ? Math.max(baseNet, myPower)
+        : inNetwork(myPower)
       const share = netAfter > 0 ? myPower / netAfter : 0
       const fullShare = inNetwork(userPowerGh) > 0 ? userPowerGh / inNetwork(userPowerGh) : 0
       // what this coin's share of your power earns now, before the split (for the total under the table)
@@ -702,10 +703,10 @@ export default function EarningsCalculator() {
 
     if (sortBy === 'withdraw') {
       // fastest to reach the minimum withdrawal first; coins without one go last
-      rows.sort((a, b) => (a.withdrawDays ?? Infinity) - (b.withdrawDays ?? Infinity) || (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
+      rows.sort((a, b) => (a.withdrawDays ?? Infinity) - (b.withdrawDays ?? Infinity) || (b.usdPerDay ?? 0) - (a.usdPerDay ?? 0))
     } else {
-      // highest USD per day first (at full power, so a split doesn't reorder the table)
-      rows.sort((a, b) => (b.fullUsdPerDay ?? 0) - (a.fullUsdPerDay ?? 0))
+      // highest USD per day first, as shown (a power split moves a coin up or down)
+      rows.sort((a, b) => (b.usdPerDay ?? 0) - (a.usdPerDay ?? 0))
     }
 
     // in-game coins (RLT, RST, HMT) always last, also when sorted by USD
