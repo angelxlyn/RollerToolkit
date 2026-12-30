@@ -46,6 +46,8 @@ export interface StageDrag {
   startRack: (id: string) => void
   end: () => void
   dropMiner: (to: MinerSpot) => void
+  /** a miner dropped on a rack but not on one of its spots: the rack's first free spot */
+  dropMinerOnRack: (rackId: string) => void
   dropRack: (to: { col: number; row: number }) => void
 }
 
@@ -139,6 +141,10 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
                 } : undefined} />
               {/* dragging another rack: drop it here to swap places */}
               {drag?.kind === 'rack' && dropZone(`r${rack.id}`, () => drag.dropRack({ col, row }), { left: x - RACK_W / 2, top: y - h, width: RACK_W, height: h })}
+              {/* dragging a miner: anywhere on the rack (a little past its edges too) puts it on the first free spot;
+                  easier on a phone than hitting one shelf. The shelf spots on top still place it exactly. */}
+              {drag?.kind === 'miner' && dropZone(`a${rack.id}`, () => drag.dropMinerOnRack(rack.id),
+                { left: x - RACK_W / 2 - 6, top: y - h - 6, width: RACK_W + 12, height: h + 12 }, '!z-[39] !bg-transparent')}
               {/* dragging a miner: each shelf's two halves take it (a 2-cell miner takes the whole shelf) */}
               {drag?.kind === 'miner' && Array.from({ length: rack.rows }, (_, i) => {
                 const foot = y - 10 - SHELF * (rack.rows - 1 - i)
@@ -153,9 +159,10 @@ export function RoomStage({ room, racks, empty, background, appearanceId, editin
               {rack.bonus > 0 && (
                 <span className="absolute z-20 rounded bg-purple-600/90 px-[3px] text-[7px] font-bold leading-[10px] text-white" style={{ left: x - RACK_W / 2, top: y - h - 2 }}>+{rack.bonus}%</span>
               )}
+              {/* on touch screens (no hover) it's always shown, with a bigger area to tap around it */}
               {editing && (
                 <button type="button" onClick={() => onRemoveRack(rack.id)} title="Take this rack down (its miners go back to the inventory)"
-                  className="absolute z-30 grid h-[13px] w-[13px] place-items-center rounded-full border border-slate-500 bg-slate-900 text-slate-300 opacity-0 transition hover:border-red-400 hover:text-red-300 group-hover/rack:opacity-100"
+                  className="absolute z-30 grid h-[13px] w-[13px] place-items-center rounded-full border border-slate-500 bg-slate-900 text-slate-300 opacity-0 transition hover:border-red-400 hover:text-red-300 group-hover/rack:opacity-100 [@media(hover:none)]:opacity-100 before:absolute before:content-[''] [@media(hover:none)]:before:-inset-[10px]"
                   style={{ left: x + RACK_W / 2 - 10, top: y - h - 4 }}>
                   <X className="h-[9px] w-[9px]" />
                 </button>

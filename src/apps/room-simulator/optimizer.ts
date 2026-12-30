@@ -644,8 +644,9 @@ export interface Layout {
 
 // ── Sets ──
 // A set's level is reached by having `condition_amount` DIFFERENT miners of the set placed on
-// racks OF THAT SET (rarities only count when the set lists them). Every level reached adds its
-// reward: bonus % (added to the room's bonus %) and/or flat power.
+// a rack OF THAT SET (rarities only count when the set lists them). Each set rack counts on its own,
+// as RollerCoin does: two racks of a set with the same miners give the reward twice. Every level
+// reached adds its reward: bonus % (added to the room's bonus %) and/or flat power.
 export interface SetInfo {
   id: string; name: string
   levels: { condition_amount: number; bonus_power: number; percent_power: number }[] // percent_power: % x100
@@ -658,8 +659,8 @@ export interface SetCatalog {
   racks: Record<string, string>
 }
 export interface SetProgress {
-  id: string; name: string
-  unique: number               // different set miners in the room
+  id: string; name: string     // id: one per set rack (set id, plus the rack's number when a set has more than one)
+  unique: number               // different set miners on that rack
   percent: number; power: number // reward from the levels reached
   reached: number; levels: number
   next: { need: number; percent: number; power: number } | null
@@ -667,6 +668,11 @@ export interface SetProgress {
 // set by the page (and by the worker from its job) so every layout counts the sets
 let SET_CATALOG: SetCatalog | null = null
 export function setSetCatalog(c: SetCatalog | null) { SET_CATALOG = c }
+/** whether a miner at this rarity counts for its set (false only when the set lists its rarities and this isn't one) */
+export const rarityCountsForSet = (name: string, level: number, cat: SetCatalog | null = SET_CATALOG) => {
+  const e = cat?.miners[normName(name)]
+  return !e?.levels || e.levels.includes(level)
+}
 export const minerSetOf = (m: Pick<OwnedMiner, 'name' | 'level'>, cat: SetCatalog | null = SET_CATALOG) => {
   const e = cat?.miners[normName(m.name)]
   if (!e) return null
@@ -679,26 +685,34 @@ export const rackSetOf = (r: Pick<RoomRack, 'name' | 'imageId'>, cat: SetCatalog
   return id ? cat!.sets[id] ?? null : null
 }
 
-/** Set rewards for miners on racks: a miner counts only on a rack of its own set. */
+/** Set rewards for miners on racks: a miner counts only on a rack of its own set, and each set rack counts on its own. */
 export function setBonuses(onRacks: { rack: Pick<RoomRack, 'name' | 'imageId'>; miners: OwnedMiner[] }[], cat: SetCatalog | null = SET_CATALOG): { percent: number; power: number; sets: SetProgress[] } {
   if (!cat) return { percent: 0, power: 0, sets: [] }
-  const uniq = new Map<string, Set<string>>()
-  for (const { rack, miners } of onRacks) for (const m of miners) {
-    const set = minerSetOf(m, cat)
-    if (!set || rackSetOf(rack, cat)?.id !== set.id) continue
-    let u = uniq.get(set.id); if (!u) uniq.set(set.id, u = new Set())
-    u.add(normName(m.name))
+  // each set rack with its different set miners
+  const perRack: { setId: string; u: Set<string> }[] = []
+  for (const { rack, miners } of onRacks) {
+    const rs = rackSetOf(rack, cat)
+    if (!rs) continue
+    const u = new Set<string>()
+    for (const m of miners) if (minerSetOf(m, cat)?.id === rs.id) u.add(normName(m.name))
+    if (u.size) perRack.push({ setId: rs.id, u })
   }
+  const racksOfSet = new Map<string, number>()
+  for (const r of perRack) racksOfSet.set(r.setId, (racksOfSet.get(r.setId) ?? 0) + 1)
+  const seen = new Map<string, number>()
   let percent = 0, power = 0
   const sets: SetProgress[] = []
-  for (const [id, u] of uniq) {
+  for (const { setId: id, u } of perRack) {
     const set = cat.sets[id]
     const lv = [...set.levels].sort((a, b) => a.condition_amount - b.condition_amount)
     let p = 0, g = 0, reached = 0
     for (const l of lv) if (u.size >= l.condition_amount) { p += l.percent_power / 100; g += l.bonus_power; reached++ }
     const n = lv.find(l => u.size < l.condition_amount)
     percent += p; power += g
-    sets.push({ id, name: set.name, unique: u.size, percent: p, power: g, reached, levels: lv.length,
+    const k = (seen.get(id) ?? 0) + 1
+    seen.set(id, k)
+    const many = (racksOfSet.get(id) ?? 1) > 1
+    sets.push({ id: many ? `${id}:${k}` : id, name: many ? `${set.name} #${k}` : set.name, unique: u.size, percent: p, power: g, reached, levels: lv.length,
       next: n ? { need: n.condition_amount, percent: n.percent_power / 100, power: n.bonus_power } : null })
   }
   sets.sort((a, b) => b.reached - a.reached || b.unique - a.unique || a.name.localeCompare(b.name))
@@ -1375,14 +1389,14 @@ export function tidyRacks(racks: RackLayout[], allRacks: RoomRack[]): RackLayout
 }
 
 /**
- * Toward set levels: for each set with racks in the room, put its different miners (from the inventory
- * or other racks) on that set's racks one after another, into free spots or in place of the miner that
+ * Toward set levels: for each set rack in the room (each counts on its own), put the set's different miners
+ * (from the inventory or other racks, not ones already counting on another rack of the set) on it one after another, into free spots or in place of the miner that
  * gives least there. A level often needs several at once, so every step along the way is scored and the
  * best one is kept if it beats the room so far for the goal (and stays under the league limit).
  */
 function improveSets(start: Layout, racks: RoomRack[], all: OwnedMiner[], capGh: number, goal: OptimizeGoal): Layout {
-  const setIds = [...new Set(racks.map(r => rackSetOf(r)?.id).filter(Boolean) as string[])]
-  if (!setIds.length) return start
+  const setRacks = racks.filter(r => rackSetOf(r))
+  if (!setRacks.length) return start
   const copy = (l: Layout) => new Map(l.racks.map(r => [r.rack.id, r.rows.map(row => [...row])]))
   const cells = (row: OwnedMiner[]) => row.reduce((s, x) => s + Math.min(2, x.cells), 0)
   const value = (x: OwnedMiner) => goal === 'bonus' ? x.bonus * 1e15 + x.power : goal === 'raw' ? x.power : x.power + x.bonus * 1e6
@@ -1395,14 +1409,19 @@ function improveSets(start: Layout, racks: RoomRack[], all: OwnedMiner[], capGh:
   let cur = start
   for (let pass = 0; pass < 3; pass++) {
     let improved = false
-    for (const sid of setIds) {
+    for (const setRack of setRacks) {
       const rows = copy(cur)
-      const own = racks.filter(r => rackSetOf(r)?.id === sid && rows.has(r.id))
+      if (!rows.has(setRack.id)) continue
+      const sid = rackSetOf(setRack)!.id
+      const own = [setRack]
       const counts = (x: OwnedMiner) => minerSetOf(x)?.id === sid
-      const onOwn = new Set(own.flatMap(r => rows.get(r.id)!.flat().filter(counts).map(x => normName(x.name))))
-      // the strongest copy of each set miner not yet on the set's racks
+      const onOwn = new Set(rows.get(setRack.id)!.flat().filter(counts).map(x => normName(x.name)))
+      // set miners already counting on another rack of this set stay there
+      const elsewhere = new Set(racks.filter(r => r.id !== setRack.id && rackSetOf(r)?.id === sid && rows.has(r.id))
+        .flatMap(r => rows.get(r.id)!.flat().filter(counts).map(x => x.uid)))
+      // the strongest copy of each set miner not yet on this rack
       const byName = new Map<string, OwnedMiner>()
-      for (const x of all) if (counts(x) && !onOwn.has(normName(x.name))) {
+      for (const x of all) if (counts(x) && !onOwn.has(normName(x.name)) && !elsewhere.has(x.uid)) {
         const b = byName.get(normName(x.name)); if (!b || value(x) > value(b)) byName.set(normName(x.name), x)
       }
       const todo = [...byName.values()].sort((a, b) => value(b) - value(a))

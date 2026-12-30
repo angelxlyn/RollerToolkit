@@ -10,7 +10,7 @@ import { cn, RC } from '../../lib/utils'
 import {
   parseRoomJson, parseInventoryText, matchToRoom, parseHashrate, currentLayout, placeAsInRoom, layoutFromRows, optimizeLayout,
   diffLayouts, formatHashrate, fillerRacks, powerBreakdown, extraFromRcPower, rackPositions, roomGridCols, visualSpot, tidyRacks, roomVisualRows, ROOM_VISUAL_COLS, LEVEL_NAMES, ROOM_RACK_SLOTS, ROOM_NUMBERS, ROOM_GRID_ROWS,
-  freeRackSpots, setSetCatalog, minerSetOf, findDbRack, rackSetOf, logicalSpot, dragIsMiner, type RoomDrag,
+  freeRackSpots, setSetCatalog, minerSetOf, rarityCountsForSet, findDbRack, rackSetOf, logicalSpot, dragIsMiner, type RoomDrag,
   type SetCatalog,
   type OwnedMiner, type RoomRack, type RackLayout, type MoveLine, type OptimizeResult, type ExtraPower, type Layout, type OptimizeGoal, type DbRack,
 } from './optimizer'
@@ -220,7 +220,7 @@ function CssRackView({ layout, isNewMiner, bpCountedIds, imageFor, selected, onM
           onClick={onRemoveRack}
           title="Remove this rack (its miners go back to inventory)"
           aria-label={`Remove ${rack.name}`}
-          className="absolute -top-2 -right-1 z-10 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity"
+          className="absolute -top-2 -right-1 z-10 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 before:absolute before:content-[''] [@media(hover:none)]:before:-inset-[10px]"
         >
           <X className="h-2.5 w-2.5" />
         </button>
@@ -381,7 +381,7 @@ function RoomRackView(props: {
           onClick={onRemoveRack}
           title="Remove this rack (its miners go back to inventory)"
           aria-label={`Remove ${rack.name}`}
-          className="absolute z-30 right-0 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity"
+          className="absolute z-30 right-0 h-4 w-4 rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-red-300 hover:border-red-400 flex items-center justify-center opacity-0 group-hover/rack:opacity-100 focus:opacity-100 transition-opacity [@media(hover:none)]:opacity-100 before:absolute before:content-[''] [@media(hover:none)]:before:-inset-[10px]"
           style={{ top: U(Math.max(0, padTop - 6)) }}
         >
           <X className="h-2.5 w-2.5" />
@@ -1212,6 +1212,22 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     setWork({ ...work, rows, extra: fromDb ? [...added, moving] : added })
     blinkPlaced(moving.uid)
   }
+  /** a miner dropped on a rack but not on a spot: the first free spot from the top (it stays put if it's already on that rack) */
+  const dropMinerOnRack = (rackId: string) => {
+    const d = dragRef.current
+    const rack = work.racks.find(r => r.id === rackId)
+    if (!d || !dragIsMiner(d) || !rack) return endDrag()
+    const cells = d.kind === 'miner' ? Math.min(2, byUid.get(d.uid)?.cells ?? 1) : (dbMiners.find(x => x.id === d.id)?.cell === 1 ? 1 : 2)
+    const rows = work.rows[rackId] ?? []
+    if (d.kind === 'miner' && rows.some(r => r.includes(d.uid))) return endDrag()
+    const cellsOf = (u: string) => Math.min(2, byUid.get(u)?.cells ?? 1)
+    for (let i = 0; i < rack.rows; i++) {
+      const s = sidesOf(rows[i] ?? [], cellsOf)
+      if (cells >= 2 ? !s[0] && !s[1] : !s[0] || !s[1]) return dropMinerAt({ rackId, shelf: i, side: cells >= 2 || !s[0] ? 0 : 1 })
+    }
+    endDrag()
+    flash(`No free spot on ${rack.name}${cells >= 2 ? ' for a 2-cell miner' : ''}. Drop it on a miner there to swap.`)
+  }
   /** a rack dropped on a spot: an empty one takes it; on another rack, the two swap places */
   const dropRackAt = (at: { col: number; row: number }) => {
     const d = dragRef.current
@@ -1252,6 +1268,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     startRack: id => startDrag({ kind: 'rack', id }),
     end: endDrag,
     dropMiner: dropMinerAt,
+    dropMinerOnRack,
     dropRack: dropRackAt,
   }
   // dragged out of the room (a placed miner or a room rack): the inventory takes it back
@@ -1705,7 +1722,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           <ul className="space-y-1 text-xs">
             {layout.sets.map(st => (
               <li key={st.id} className="flex items-center justify-between gap-2" title={st.next ? `Next level at ${st.next.need} different miners: ${[st.next.percent && `+${st.next.percent}%`, st.next.power && `+${formatHashrate(st.next.power)}`].filter(Boolean).join(' · ')}` : 'Every level reached'}>
-                <span className="min-w-0 truncate text-slate-300">{st.name} <span className="text-slate-500">· {st.unique}{st.next ? `/${st.next.need}` : ''} miners · lvl {st.reached}/{st.levels}</span></span>
+                <span className="min-w-0 truncate text-slate-300">{st.name} <span className="text-slate-500">· {st.unique} miner{st.unique === 1 ? '' : 's'} · Lv {st.reached}</span></span>
                 <span className={cn('shrink-0 font-mono tabular-nums', st.reached ? 'text-fuchsia-300' : 'text-slate-600')}>
                   {st.reached ? [st.percent && `+${st.percent.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`, st.power && `+${formatHashrate(st.power)}`].filter(Boolean).join(' · ') : '—'}
                 </span>
@@ -1772,7 +1789,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   )
   const inventoryEl = (
         <RoomInventory editing={editing} source={source} setSource={setSource} setNames={setNames} minerSet={m => minerSetOf(m, setCatalog)?.name ?? null}
-          rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={d => (d.set_id && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
+          rackSet={r => findDbRack(r.name, null, dbRacks)?.set ?? null} dbMinerSet={(d, lvl) => (d.set_id && (lvl == null || rarityCountsForSet(d.name, lvl, setCatalog)) && setCatalog?.sets[d.set_id]?.name) || null} myMiners={myMinerGroups} myRacks={invRackGroups}
           dbMiners={dbMiners} dbRacks={dbRacks} imageFor={imageFor} onAddMiner={m => addMiner(m)} onAddDbMiner={addDbMiner} onAddRack={r => placeRack(r)} onAddDbRack={d => addDbRack(d)}
           editCount={invEditCount} onResetEdits={() => editInv(e => ({ ...e, miners: [], racks: [], removed: [] }))}
           onStepMiner={stepMiner} onStepRack={stepRack} onAddDbMinerToInv={addDbMinerToInv} onAddDbRackToInv={addDbRackToInv}

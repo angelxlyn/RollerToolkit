@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BookOpen, ChevronLeft, ChevronRight, CircleHelp, Monitor, Smartphone, X } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, CircleHelp, X } from 'lucide-react'
 import { APP_BY_ID, type AppId } from '../apps/registry'
-import { GUIDES, PhoneCtx } from './tutorials'
+import { GUIDES } from './tutorials'
 
 /**
  * Each app's guide: the ? button in the app's title bar (desktop window, phone header) opens it. Its topics are
@@ -10,15 +10,12 @@ import { GUIDES, PhoneCtx } from './tutorials'
  *
  * Screenshots: save them as src/assets/tutorials/<topic's shots name>-<step number>.webp (or .png / .jpg),
  * e.g. room-1.webp. A step without one shows its number instead on the site; on the local dev site it shows what
- * to capture and the file name to use. A phone version goes beside it with "-phone" added (room-1-phone.webp);
- * without one, the computer picture is used for phones too.
+ * to capture and the file name to use. Phone steps are written into each step, in brackets.
  */
 const SHOTS = Object.fromEntries(
   Object.entries(import.meta.glob('../assets/tutorials/*.{webp,png,jpg,jpeg,gif}', { eager: true, import: 'default' }) as Record<string, string>)
     .map(([path, url]) => [path.split('/').pop()!.replace(/\.\w+$/, '').toLowerCase(), url]),
 )
-/** a touch screen without a mouse: the steps start worded for a phone */
-const onPhone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
 
 /** the ? button for an app's title bar; nothing when the app has no guide */
 export function GuideButton({ app, className }: { app: AppId; className: string }) {
@@ -39,7 +36,6 @@ const stop = (e: { stopPropagation: () => void }) => e.stopPropagation()
 
 function GuideDialog({ app, onClose }: { app: AppId; onClose: () => void }) {
   const topics = GUIDES[app]!.topics
-  const [phone, setPhone] = useState(onPhone)
   const [topicIndex, setTopicIndex] = useState(0)
   const [step, setStep] = useState(0)
   const topic = topics[topicIndex]
@@ -58,13 +54,12 @@ function GuideDialog({ app, onClose }: { app: AppId; onClose: () => void }) {
   const swipe = useRef<number | null>(null)
   const current = topic.steps[step]
   const shotKey = `${topic.shots}-${step + 1}`
-  const src = (phone && SHOTS[`${shotKey}-phone`]) || SHOTS[shotKey]
+  const src = SHOTS[shotKey]
   const title = `How ${APP_BY_ID[app].title} works`
 
+  // the guide is drawn on the page itself, but React still passes its events up to the title bar it was opened
+  // from: stopped here, so selecting text doesn't drag (or double-click maximize) the window behind
   return createPortal(
-    <PhoneCtx.Provider value={phone}>
-    {/* the guide is drawn on the page itself, but React still passes its events up to the title bar it was opened
-        from: stopped here, so selecting text doesn't drag (or double-click maximize) the window behind */}
     <div className="fixed inset-0 z-[1100] flex select-text items-center justify-center p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={title}
       onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onMouseDown={stop} onDoubleClick={stop} onClick={stop}>
       <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
@@ -72,15 +67,6 @@ function GuideDialog({ app, onClose }: { app: AppId; onClose: () => void }) {
         <div className="flex items-center gap-3 border-b border-slate-700/50 p-4">
           <BookOpen className="h-5 w-5 shrink-0 text-purple-300" />
           <h3 className="min-w-0 flex-1 truncate font-display font-semibold text-white">{title}</h3>
-          {/* the same steps worded for a computer or a phone */}
-          <div className="flex overflow-hidden rounded-lg border border-slate-700 text-xs font-semibold">
-            {([[false, 'Computer', Monitor], [true, 'Phone', Smartphone]] as const).map(([p, label, Icon]) => (
-              <button key={label} type="button" onClick={() => setPhone(p)} aria-pressed={phone === p} title={label}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 transition ${phone === p ? 'choice-on' : 'text-slate-400 hover:text-white'}`}>
-                <Icon className="h-3.5 w-3.5" /><span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
-          </div>
           <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
         </div>
 
@@ -102,16 +88,13 @@ function GuideDialog({ app, onClose }: { app: AppId; onClose: () => void }) {
             swipe.current = null
             if (Math.abs(dx) > 40) go(step + (dx < 0 ? 1 : -1))
           }}>
-          {(topic.intro || (phone && topic.computerOnly)) && (
-            <p className={`text-xs ${phone && topic.computerOnly ? 'text-amber-300' : 'text-slate-400'}`}>
-              {phone && topic.computerOnly ? 'This one needs a computer. ' : ''}{topic.intro}
-            </p>
-          )}
+          {topic.intro && <p className="text-xs text-slate-400">{topic.intro}</p>}
           {/* the picture, kept the same size from step to step so the buttons don't jump */}
-          <div className="grid aspect-video w-full place-items-center overflow-hidden rounded-xl border border-slate-700/60 bg-black/30">
+          <div className="relative grid aspect-video w-full place-items-center overflow-hidden rounded-xl border border-slate-700/60 bg-black/30">
             {src ? (
-              <a href={src} target="_blank" rel="noopener noreferrer" title="Open the full picture" className="grid h-full w-full place-items-center">
-                <img src={src} alt={current.shot ?? ''} className="max-h-full max-w-full object-contain" />
+              <a href={src} target="_blank" rel="noopener noreferrer" title="Open the full picture" className="absolute inset-0 p-1">
+                {/* the whole picture fits the frame, tall narrow ones too (not cut off) */}
+                <img src={src} alt={current.shot ?? ''} className="h-full w-full object-contain" />
               </a>
             ) : import.meta.env.DEV && current.shot ? (
               // only on the local dev site: what picture this step still needs
@@ -155,8 +138,7 @@ function GuideDialog({ app, onClose }: { app: AppId; onClose: () => void }) {
           )}
         </div>
       </div>
-    </div>
-    </PhoneCtx.Provider>,
+    </div>,
     document.body,
   )
 }

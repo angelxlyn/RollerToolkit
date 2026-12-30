@@ -153,7 +153,7 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   drag?: { start: (d: RoomDrag) => void; end: () => void; fromRoom: boolean; dropHere: () => void; current: RoomDrag | null }
   /** sets, for the Set filter: every set's name, and the set (name) of an item or null */
   setNames: string[]
-  minerSet: (m: OwnedMiner) => string | null; rackSet: (r: RoomRack) => string | null; dbMinerSet: (d: Miner) => string | null
+  minerSet: (m: OwnedMiner) => string | null; rackSet: (r: RoomRack) => string | null; dbMinerSet: (d: Miner, level?: number) => string | null
 }) {
   const [tab, setTab] = useState<'racks' | 'miners'>('miners')
   const [invEditing, setInvEditing] = useState(false)
@@ -273,7 +273,8 @@ export function RoomInventory({ editing, source, setSource, setNames, minerSet, 
   const dbM = useMemo(() => !all ? [] : order(
     dbMiners.filter(d => (!q || d.name.toLowerCase().includes(q)) && (!cells.size || cells.has(d.cell === 1 ? 1 : 2)) && inSet(dbMinerSet(d)) && inSell(d.sellable))
       // a miner's rarities newest first: Unreal (the latest merge) down to Common
-      .flatMap(d => rarities(d).reverse().map(([k, lvl]) => ({ d, k, lvl, power: d[k]!.power!, bonus: d[k]!.bonus ?? 0 }))),
+      // with a set filter, only the rarities that count for the set (some sets take just one rarity)
+      .flatMap(d => rarities(d).reverse().filter(([, lvl]) => !setF || inSet(dbMinerSet(d, lvl))).map(([k, lvl]) => ({ d, k, lvl, power: d[k]!.power!, bonus: d[k]!.bonus ?? 0 }))),
     x => x.power, x => x.bonus), [all, dbMiners, q, cells, rars, pMin, pMax, unit, bMin, bMax, sort, setF, dbMinerSet, sell]) // eslint-disable-line react-hooks/exhaustive-deps
   // newest first like the admin list: the release date, else when RollerCoin created the rack (its id)
   const dbRacksNewest = useMemo(() => [...dbRacks].sort((a, b) => addedTime(b.id ?? '', b.released) - addedTime(a.id ?? '', a.released) || a.name.localeCompare(b.name)), [dbRacks])

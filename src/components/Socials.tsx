@@ -33,7 +33,8 @@ export const SOCIALS: { label: string; site: string; url: string; icon: ReactNod
   { label: '@itsseraphynx', site: 'X', url: 'https://x.com/itsseraphynx', icon: <XLogo />, color: '#e7e9ea' },
   { label: '@itsseraphyn', site: 'Instagram', url: 'https://www.instagram.com/itsseraphyn/', icon: <Instagram className="h-4 w-4" />, color: '#f06292' },
   { label: '@itsseraphyn', site: 'Discord', url: 'https://discord.com/users/1163354209639477259', icon: <DiscordLogo />, color: '#8f99ff' },
-  { label: '@itsseraphyn', site: 'Telegram', url: 'https://t.me/itsseraphyn', icon: <TelegramLogo />, color: '#2aabee' },
+  // Telegram is left off (no link: not shown in About or Support); its link was https://t.me/itsseraphyn
+  { label: '@itsseraphyn', site: 'Telegram', url: '', icon: <TelegramLogo />, color: '#2aabee' },
   { label: 'TikTok', site: 'TikTok', url: '', icon: <TikTokLogo />, color: '#25f4ee' },
 ].filter(sc => sc.url)
 

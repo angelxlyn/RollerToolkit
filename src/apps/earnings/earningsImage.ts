@@ -13,7 +13,7 @@ export interface ImageCell {
 
 export interface ImageRow {
   symbol: string
-  label: string
+  label?: string   // full name (not drawn; the table shows only the symbol)
   icon?: string
   cells: ImageCell[]
 }
@@ -112,10 +112,7 @@ export async function renderEarningsImage(input: ImageInput): Promise<Blob> {
     else coinBadge(ctx, r.symbol, PAD + 10, y + 26)
     ctx.fillStyle = '#ffffff'
     ctx.font = font(14, 500)
-    ctx.fillText(r.symbol, PAD + 30, y + 23)
-    ctx.fillStyle = '#64748b'
-    ctx.font = font(12)
-    ctx.fillText(r.label, PAD + 30, y + 39)
+    ctx.fillText(r.symbol, PAD + 30, y + 31)   // symbol only, like the table (no full name under it)
 
     ctx.textAlign = 'right'
     r.cells.forEach((cell, i) => {

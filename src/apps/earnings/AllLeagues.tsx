@@ -1,5 +1,5 @@
 import { CURRENCY_CONFIG } from '../../constants'
-import { RC } from '../../lib/utils'
+import { RC, subZeros } from '../../lib/utils'
 import { Money } from '../../lib/fiat'
 import { leagueImageUrl } from '../../lib/leagues'
 import type { BlockRewardRow, CurrencyKey } from '../../types'
@@ -9,7 +9,7 @@ import type { BlockRewardRow, CurrencyKey } from '../../types'
  * A tab of the Earnings Calculator (from the saved block settings, so it doesn't depend on whose power is typed).
  */
 const COINS: CurrencyKey[] = ['btc', 'eth', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt']
-const amount = (v: number) => v.toLocaleString(undefined, { maximumSignificantDigits: 6 })
+const amount = (v: number) => subZeros(v.toLocaleString('en-US', { maximumSignificantDigits: 6 }))
 
 export function AllLeagues({ rewards, prices, leagueIds, current, onPick }: {
   rewards: BlockRewardRow[]

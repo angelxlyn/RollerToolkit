@@ -25,8 +25,23 @@ function trimZeros(text: string): string {
 }
 const isZero = (text: string) => /^0\.0+$/.test(text)
 
-// Format crypto amounts with smart decimal places (zeros at the end left off)
+/**
+ * Long runs of zeros after the point written with a small count, like crypto sites do: 0.00000036 -> 0.0₆36
+ * (the small number is how many zeros come after the point). Four or more zeros only; anything else is left as it is.
+ */
+export function subZeros(text: string): string {
+    const m = text.match(/^(<?)0\.(0{4,})(\d+)$/)
+    if (!m) return text
+    const sub = String(m[2].length).replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[Number(d)])
+    return `${m[1]}0.0${sub}${m[3]}`
+}
+
+// Format crypto amounts with smart decimal places (zeros at the end left off; long runs of zeros as 0.0₆36)
 export function formatCrypto(amount: number, symbol: string): string {
+    return subZeros(formatCryptoPlain(amount, symbol))
+}
+/** formatCrypto without the small zero count (for places that need plain digits) */
+export function formatCryptoPlain(amount: number, symbol: string): string {
     const upperSymbol = symbol.toUpperCase()
     let places = 4                                                         // default
     if (['RLT', 'RST', 'HMT'].includes(upperSymbol)) places = amount < 1 ? 4 : 2   // in-game currencies
