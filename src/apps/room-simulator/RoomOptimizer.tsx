@@ -1511,7 +1511,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const bgFolder = bgId ? appearances.find(a => a.id === bgId)?.folder ?? APPEARANCE_FOLDERS[bgId] ?? null : null
 
   const roomCard = (
-    <Card padding="none" className="min-w-0 overflow-hidden">
+    <Card padding="none" className="relative min-w-0 overflow-hidden">
       {/* Room numbers, the room's racks and power, edit: one row (the background is in the Optimize card) */}
       <div className="flex items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-700/50 bg-tint-151126">
         {mode !== 'narrow' && <span className="font-display font-semibold text-slate-400 mr-1">Rooms:</span>}
@@ -1571,9 +1571,9 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
           </span>
         </div>
       )}
-      {/* Done with changes: keep them (the new Reset point) or put the room back as it was */}
+      {/* Done with changes: keep them (the new Reset point) or put the room back as it was. Over the room card only */}
       {askSave && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Save your changes?">
+        <div className="absolute inset-0 z-50 grid place-items-center overflow-y-auto bg-black/60 p-4 backdrop-blur-[1px]" role="dialog" aria-modal="true" aria-label="Save your changes?">
           <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-tint-1a1528 p-5 shadow-2xl">
             <h3 className="font-display text-lg font-bold text-white">Save your changes?</h3>
             <p className="mt-1 text-sm text-slate-400">Saved changes stay in the room, and Reset will bring you back to this layout. Discarding puts the room back as it was when you started editing.</p>

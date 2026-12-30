@@ -387,7 +387,9 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
     }
     if (power == null || cells == null || bonus == null) {
       if (db) {
-        const r = RARITY_KEYS.find(k => db[k]?.power != null)
+        // the rarity whose power matches the paste (so a missing bonus is that rarity's), else the first one
+        const lv = levelFromDb(power)
+        const r = lv != null ? RARITY_KEYS[lv] : RARITY_KEYS.find(k => db[k]?.power != null)
         if (power == null && r) { power = db[r].power ?? undefined; fromDatabase = true }
         if (bonus == null && r) bonus = db[r].bonus ?? 0
         if (cells == null) cells = db.cell
@@ -448,7 +450,8 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
     if (hr != null && /[gtpez]h\/s/i.test(line)) {
       if (cur) {
         cur.power = hr
-        const b = line.split('|')[1]?.replace(',', '.').match(/([\d.]+)\s*%/)
+        // the bonus after the power: "300.000 Ph/s | 10%", or on a phone copy without the bar: "95.000 Ph/s30%"
+        const b = line.replace(',', '.').match(/h\/s\s*\|?\s*([\d.]+)\s*%/i)
         if (b) cur.bonus = parseFloat(b[1])
       }
       continue
