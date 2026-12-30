@@ -58,6 +58,8 @@ export interface ParseResult {
   miners: OwnedMiner[]
   racks: RoomRack[]
   warnings: string[]
+  /** lines that can't be right (a power the miner doesn't have): left out, shown as errors */
+  errors?: string[]
   /** Room numbers (1-based) the player owns, when the room data says so */
   ownedRooms?: number[]
   /** the room's look (RollerCoin appearance id), when the room data has it */
@@ -345,6 +347,7 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
     if (fromJson) return fromJson
   }
   const warnings: string[] = []
+  const errors: string[] = []
   const miners: OwnedMiner[] = []
   const racks: RoomRack[] = []
   const nextUid = uidMaker('i')
@@ -352,19 +355,21 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
 
   // racks look like miners on the page: name, "Set", set name, "Size:", "8 Cells", "Quantity:", 3, "Racks details"
-  type Draft = { name: string; cells?: number; power?: number; bonus?: number; qty?: number; rack?: boolean; set?: string }
+  // num: the number just above the name. For a miner it's its rarity level (none = Common, 1 = Uncommon, 2 = Rare … 5 = Unreal),
+  // not how many: that's the "Quantity:" line. For a rack (no rarity) it's how many.
+  type Draft = { name: string; cells?: number; power?: number; bonus?: number; qty?: number; num?: number; rack?: boolean; set?: string }
   let cur: Draft | null = null
   let expect: 'size' | 'power' | 'bonus' | 'qty' | 'set' | null = null
-  let pendingQty: number | null = null   // grid cards: the count above the name
+  let pendingQty: number | null = null   // the number above the name (see Draft.num)
 
   const hasStats = (d: Draft) => d.power != null || d.cells != null || d.bonus != null || d.qty != null
   const flushRack = (d: Draft) => {
     const db = findDbRack(d.name, d.set, dbRacks)
-    if (!db && d.cells == null && d.qty == null) return   // stray text (a set name, a label), not a rack
+    if (!db && d.cells == null && d.qty == null && d.num == null) return   // stray text (a set name, a label), not a rack
     const cells = d.cells ?? db?.slots ?? 8
     const name = db?.name ?? d.name.replace(RACK_TIER, '')
     if (!db) warnings.push(`${d.name}: not in the rack database, so its bonus is 0%`)
-    for (let i = 0; i < Math.max(1, d.qty ?? 1); i++) {
+    for (let i = 0; i < Math.max(1, d.qty ?? d.num ?? 1); i++) {
       racks.push({ id: nextRack(), name, rows: Math.max(1, Math.round(cells / 2)), bonus: db?.bonus ?? 0, fromDatabase: !!db, imageId: db?.id, inventory: true })
     }
   }
@@ -385,10 +390,20 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
       const i = RARITY_KEYS.findIndex(k => db[k]?.power != null && Math.abs((db[k].power as number) - p) <= Math.max(1, p * 1e-6))
       return i >= 0 ? i : null
     }
+    // a known miner with a power none of its rarities has (typed by hand, not copied): not a real miner, left out.
+    // Loose match, since the page rounds to 3 decimals (1.2345 Eh/s shows as 1.235 Eh/s)
+    if (db && cur.power != null && !RARITY_KEYS.some(k => db[k]?.power != null && Math.abs((db[k].power as number) - cur!.power!) <= cur!.power! * 1e-3)) {
+      errors.push(`${cur.name}: ${formatHashrate(cur.power)} isn't a real power for this miner (none of its rarities has it), so it was left out. Copy it from RollerCoin instead of typing it.`)
+      cur = null
+      return
+    }
+    // the rarity: the one whose pasted power matches the database, else the number above the name
+    const numLevel = cur.num != null && cur.num <= 5 && (!db || db[RARITY_KEYS[cur.num]]?.power != null) ? cur.num : null
+    const level = levelFromDb(power) ?? numLevel
     if (power == null || cells == null || bonus == null) {
       if (db) {
-        // the rarity whose power matches the paste (so a missing bonus is that rarity's), else the first one
-        const lv = levelFromDb(power)
+        // a missing value comes from that rarity, else the first one
+        const lv = level
         const r = lv != null ? RARITY_KEYS[lv] : RARITY_KEYS.find(k => db[k]?.power != null)
         if (power == null && r) { power = db[r].power ?? undefined; fromDatabase = true }
         if (bonus == null && r) bonus = db[r].bonus ?? 0
@@ -407,7 +422,7 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
           cells: cells === 1 ? 1 : 2,
           power,
           bonus: bonus ?? 0,
-          level: levelFromDb(power),
+          level,
           source: 'inventory',
           fromDatabase,
           imageId: db?.id,
@@ -464,13 +479,13 @@ export function parseInventoryText(text: string, dbMiners: Miner[] = [], dbRacks
 
     // A new name: finish the previous miner. If the previous "name" never got
     // any stats, it was stray text, so just replace it.
-    if (cur && !hasStats(cur) && !(kind === 'racks' && cur.qty != null)) { cur.name = line; if (pendingQty != null) cur.qty = pendingQty }
-    else { flush(); cur = { name: line, qty: pendingQty ?? undefined, rack: kind === 'racks' || undefined } }
+    if (cur && !hasStats(cur) && !(kind === 'racks' && cur.num != null)) { cur.name = line; if (pendingQty != null) cur.num = pendingQty }
+    else { flush(); cur = { name: line, num: pendingQty ?? undefined, rack: kind === 'racks' || undefined } }
     pendingQty = null
   }
   flush()
 
-  return { miners, racks, warnings }
+  return { miners, racks, warnings, errors }
 }
 
 // ── Optimizer ────────────────────────────────────────────────

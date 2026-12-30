@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { RarityIcon, RarityCorner } from '../../components/RarityIcon'
 import {
-  ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, Info,
+  ClipboardPaste, Sparkles, ArrowDownToLine, ArrowUpFromLine, AlertTriangle, XCircle, Info,
   Plus, X, Target, RotateCcw, Undo2, Redo2, ChevronDown, ChevronUp, Package, MousePointerClick, Zap, Eraser, Pencil, Check, Search, Image as ImageIcon,
 } from 'lucide-react'
 import { Card }   from '../../components/ui/Card'
@@ -812,6 +812,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
   const sig = useMemo(() => hashOf(`${roomText}\u0000${invText}\u0000${rackText}`), [roomText, invText, rackText])
   const pasted = useMemo(() => {
     const warnings: string[] = []
+    const errors: string[] = []
     let room = { miners: [] as OwnedMiner[], racks: [] as RoomRack[], ownedRooms: undefined as number[] | undefined }
     let inventory: OwnedMiner[] = []
     let invRacks: RoomRack[] = []
@@ -826,8 +827,8 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     if (invText.trim()) {
       const r = parseInventoryText(invText, dbMiners, dbRacks, 'miners')
       // the same miner in the room and the inventory counts as one model (its bonus once), despite rounded power
-      inventory = matchToRoom(room.miners, r.miners); invRacks = r.racks; warnings.push(...r.warnings)
-      if (r.miners.length === 0) warnings.push('No miners were recognised in the inventory miners text.')
+      inventory = matchToRoom(room.miners, r.miners); invRacks = r.racks; warnings.push(...r.warnings); errors.push(...(r.errors ?? []))
+      if (r.miners.length === 0 && !r.errors?.length) warnings.push('No miners were recognised in the inventory miners text.')
     }
     if (rackText.trim()) {
       const r = parseInventoryText(rackText, dbMiners, dbRacks, 'racks')
@@ -836,7 +837,7 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
     }
     const all = [...room.miners, ...inventory]
     return {
-      room, inventory, invRacks, appearanceId, all, warnings, error,
+      room, inventory, invRacks, appearanceId, all, warnings, errors, error,
       byUid: new Map(all.map(m => [m.uid, m])),
       original: currentLayout(room.racks, room.miners),
       originalUids: new Set(room.miners.filter(m => m.rackId).map(m => m.uid)),
@@ -1473,12 +1474,16 @@ export function RoomOptimizer({ dbMiners, dbRacks, setCatalog = null }: { dbMine
         </div>
       )}
 
-      {(input.error || input.warnings.length > 0 || input.dbFilled > 0) && (
+      {(input.error || input.errors.length > 0 || input.warnings.length > 0 || input.dbFilled > 0) && (
         <div className="px-4 pb-3 space-y-1 text-xs">
           {input.error && <p className="text-amber-300 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{input.error}</p>}
           {input.dbFilled > 0 && (
             <p className="text-slate-400 flex items-start gap-1.5"><Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-purple-400" />{input.dbFilled} inventory miner(s) had no power in the paste and used the miner database.</p>
           )}
+          {/* miners that can't be right (typed with a power that doesn't exist): left out */}
+          {input.errors.map((w, i) => (
+            <p key={`e${i}`} role="alert" className="text-red-300 flex items-start gap-1.5"><XCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-400" />{w}</p>
+          ))}
           {input.warnings.map((w, i) => (
             <p key={i} className="text-amber-300/90 flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />{w}</p>
           ))}
