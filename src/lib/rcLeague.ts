@@ -82,6 +82,10 @@ export function useRcLeague(league: string) {
   const [collectedAt, setCollectedAt] = useState(0)
   /** ask the server to collect; when it did, load the new stats */
   const collect = useRef<(now?: boolean) => void>(() => {})
+  // the league on screen now: a collection that started for another league (before a username fetch changed it)
+  // must not put that league's stats here when it finishes
+  const current = useRef(league)
+  current.current = league
 
   const load = useCallback(async (force = false) => {
     if (!league) {
@@ -127,9 +131,17 @@ export function useRcLeague(league: string) {
     setCollectingNow(true)
     p.then(async ok => {
       if (ok) setCollectedAt(Date.now())
-      if (ok && league) { try { setData(await fetchRcLeague(league)) } catch { /* keep what's shown */ } }
+      const on = current.current
+      if (ok && on) {
+        try {
+          const fresh = await fetchRcLeague(on)
+          if (current.current === on) setData(fresh)   // still the league on screen
+        } catch { /* keep what's shown */ }
+      }
     }).finally(() => setCollectingNow(false))
   }
 
-  return { data, loading: loading || collectingNow, collecting: collectingNow, collectedAt, error, refresh: () => load(true) }
+  // never another league's stats under this league's name (a late answer for the league shown before)
+  const shown = data && data.league && data.league.toUpperCase() !== league.toUpperCase() ? null : data
+  return { data: shown, loading: loading || collectingNow, collecting: collectingNow, collectedAt, error, refresh: () => load(true) }
 }
