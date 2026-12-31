@@ -170,19 +170,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
   const league = String(req.query.league ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
-  const leagueId = (await loadLeagueIds(createServiceSupabase()))[league]   // the leagues table (admin / Leagues sheet)
+  // the league's id (the leagues table: admin / Leagues sheet) and its saved stats, read side by side (each read from
+  // here costs ~0.75 s)
+  const stored = req.query.stored === '1'
+  const [ids, saved] = await Promise.all([loadLeagueIds(createServiceSupabase()), liveSnapshot(league, '', stored)])
+  const leagueId = ids[league]
   if (!leagueId) return res.status(400).json({ error: `Unknown league "${req.query.league ?? ''}".` })
 
   // ?stored=1: only what's saved, however old; never asks RollerCoin (an open Earnings page checks this now and then,
   // to follow stats other visits collected)
-  if (req.query.stored === '1') {
-    const saved = await liveSnapshot(league, leagueId, true)
+  if (stored) {
     res.setHeader('Cache-Control', 'no-store')
-    return saved ? res.status(200).json(saved) : res.status(404).json({ error: 'No saved stats for this league.' })
+    return saved ? res.status(200).json({ ...saved, leagueId }) : res.status(404).json({ error: 'No saved stats for this league.' })
   }
 
   // the newest live stats an admin uploaded, if recent enough
-  const live = await liveSnapshot(league, leagueId)
+  const live = saved && { ...saved, leagueId }
   if (live) {
     res.setHeader('Cache-Control', 'no-store')
     return res.status(200).json(live)

@@ -15,7 +15,7 @@ import { createServiceSupabase } from './_supabase.js'
 import { RC, mapLimit } from './_rollercoin.js'
 import { parseBonusQuest } from './_quests.js'
 // the currency list (RollerCoin code → our key and scale), and block rewards / times
-import { loadCurrencies, liveCodesOf, readBlocks, saveBlocks, loadLeagueIds } from '../_gameData.js'
+import { loadCurrencies, liveCodesOf, readBlocks, saveBlocks, saveBlockPairs, loadLeagueIds } from '../_gameData.js'
 
 const EVERY_MS = 5 * 60 * 1000       // collect league stats at most this often
 const LOCK_MS = 3 * 60 * 1000        // a run that died keeps the lock this long at most
@@ -198,6 +198,9 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
     await sb.from('rc_collector').update({ ...fields, lock_until: null, updated_at: new Date().toISOString() }).eq('id', 1).eq('run_id', runId)
   }
 
+  // what the run needs from the database, read while it logs in (each read from here costs ~0.75 s, so side by side)
+  const prep = Promise.all([loadCurrencies(sb), loadLeagueIds(sb), readBlocks(sb).catch(() => null)])
+
   // 1. a login
   const t = await collectorToken()
   if ('error' in t) {
@@ -210,8 +213,9 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   const capturedAt = new Date().toISOString()
   const leagues: Record<string, Record<string, Live>> = {}
   const failed: string[] = []
-  const codes = liveCodesOf(await loadCurrencies(sb))
-  await mapLimit(Object.entries(await loadLeagueIds(sb)), 6, async ([name, id]) => {
+  const [list, leagueIds, blocks] = await prep
+  const codes = liveCodesOf(list)
+  await mapLimit(Object.entries(leagueIds), 6, async ([name, id]) => {
     try {
       const r = await rcRequest(`/api/league/league-power-distribution-info?league_id=${encodeURIComponent(id)}`, { token: access })
       const rows = Array.isArray(r.json?.data) ? r.json.data : []
@@ -228,11 +232,12 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   // 3. save them like an admin upload: live stats, plus the same rewards / block times (and a note when a reward changed)
   const nowIso = new Date().toISOString()
   let rewardsChanged = false
-  await sb.from('league_live_stats').upsert(
+  // started now (a Supabase query only runs once something waits for it), and waited for once
+  const liveSaved = Promise.resolve(sb.from('league_live_stats').upsert(
     Object.entries(leagues).map(([league, currencies]) => ({ league, currencies, captured_at: capturedAt, updated_at: nowIso, basis: 'live' })),
-    { onConflict: 'league' })
+    { onConflict: 'league' }))
   try {
-    const before = (await readBlocks(sb)).rewards
+    const before = blocks?.rewards ?? (await readBlocks(sb)).rewards
     const old = new Map(Object.entries(before).map(([league, values]) => [league.toUpperCase(), values as Record<string, unknown>]))
     const changes: { league: string; currency: string; previous: number; next: number }[] = []
     const rewardsOut: Record<string, Record<string, number>> = {}, timesOut: Record<string, Record<string, number>> = {}
@@ -248,9 +253,9 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
       }
       rewardsOut[league] = rewards; timesOut[league] = times
     }
-    // every league's rows saved at once (a row per league and currency)
-    await saveBlocks(sb, 'rewards', rewardsOut, nowIso)
-    await saveBlocks(sb, 'times', timesOut, nowIso)
+    // every league's rewards and times in one write, side by side with the live stats
+    if (blocks) await Promise.all([liveSaved, saveBlockPairs(sb, blocks.leagues, list, rewardsOut, timesOut, blocks.times, nowIso)])
+    else { await liveSaved; await saveBlocks(sb, 'rewards', rewardsOut, nowIso); await saveBlocks(sb, 'times', timesOut, nowIso) }
     rewardsChanged = changes.length > 0
     // only a real reward change is worth a history line (the calculator shows those to users)
     if (changes.length) {
@@ -259,7 +264,7 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
         changes: { captured_at: capturedAt, reward_changes: changes, block_rewards: rewardsOut, block_times: timesOut }, changed_by: 'collector',
       })
     }
-  } catch { /* the live stats are saved; rewards / times catch up next run */ }
+  } catch { await liveSaved; /* the live stats are saved; rewards / times catch up next run */ }
 
   const missing = failed.length ? `Missing: ${failed.join(', ')}` : null
   await finish({ status: 'ok', last_ok_at: capturedAt, last_error: missing, leagues_ok: count })

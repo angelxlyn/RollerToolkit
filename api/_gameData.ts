@@ -26,10 +26,10 @@ export const BUILT_IN: ServerCurrency[] = [
   { key: 'usdt', rc: 'USDT_SMALL', scale: 1e6 },
 ]
 
-/** the currency list, in its sort order (read again after a minute) */
+/** the currency list, in its sort order (kept 5 minutes: each database read from a server function costs ~0.75 s) */
 let cached: { at: number; list: ServerCurrency[] } | null = null
 export async function loadCurrencies(sb: any): Promise<ServerCurrency[]> {
-  if (cached && Date.now() - cached.at < 60_000) return cached.list
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.list
   try {
     const { data, error } = await sb.from('currencies').select('*').order('sort_order', { ascending: true })
     if (!error && data?.length) {
@@ -48,6 +48,29 @@ export async function loadCurrencies(sb: any): Promise<ServerCurrency[]> {
 /** RollerCoin currency code → our key and scale */
 export const liveCodesOf = (list: ServerCurrency[]): Record<string, { key: string; scale: number }> =>
   Object.fromEntries(list.filter(c => c.rc).map(c => [c.rc, { key: c.key, scale: c.scale }]))
+
+/**
+ * The collector's save: block rewards and times together in one write, for leagues and currency list it already has
+ * (no extra reads). A currency without a new block time keeps the one it had (prevTimes).
+ */
+export async function saveBlockPairs(sb: any, leagues: LeagueInfo[], list: ServerCurrency[],
+  rewards: Record<string, Record<string, number>>, times: Record<string, Record<string, number>>,
+  prevTimes: Record<string, Record<string, number | null>>, nowIso: string) {
+  const idOf = new Map(leagues.map(l => [l.name.toUpperCase(), l.id]))
+  const known = new Set(list.map(cur => cur.key))
+  const rows = Object.entries(rewards).flatMap(([league, values]) => {
+    const leagueId = idOf.get(league.toUpperCase())
+    if (!leagueId) return []
+    return Object.entries(values).filter(([k, v]) => known.has(k) && Number.isFinite(v)).map(([currency, v]) => ({
+      league_id: leagueId, currency_id: currency, block_reward: v,
+      block_time_seconds: times[league]?.[currency] ?? prevTimes[league]?.[currency] ?? null, updated_at: nowIso,
+    }))
+  })
+  if (!rows.length) return 0
+  const { error } = await sb.from('league_currency_data').upsert(rows, { onConflict: 'league_id,currency_id' })
+  if (error) throw new Error(error.message)
+  return rows.length
+}
 
 /** a sheet column's letters (1 = A, 27 = AA) */
 export function columnLetter(n: number): string {
@@ -112,7 +135,7 @@ export const CURRENCY_SHEET_COLUMNS = [
 /** league name → RollerCoin's league id (the leagues table's id: the same id gives its stats and its icon) */
 let leagueCache: { at: number; ids: Record<string, string> } | null = null
 export async function loadLeagueIds(sb: any): Promise<Record<string, string>> {
-  if (leagueCache && Date.now() - leagueCache.at < 60_000) return leagueCache.ids
+  if (leagueCache && Date.now() - leagueCache.at < 5 * 60_000) return leagueCache.ids   // kept 5 minutes, like the currencies
   try {
     const { data, error } = await sb.from('leagues').select('id, name, sort_order').order('sort_order', { ascending: true })
     if (!error && data?.length) {
