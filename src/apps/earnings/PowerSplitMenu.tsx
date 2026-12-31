@@ -196,7 +196,7 @@ export function PowerSplitMenu({ options, split, onChange }: {
           setOpen(o => !o)
         }}
         className={`relative p-1.5 transition-colors ${active ? 'text-indigo-300 hover:text-indigo-200' : 'text-slate-400 hover:text-white'}`}
-        title="Simulate a power split"
+        title="Power Split"
       >
         <PieChart className="h-5 w-5" />
         {active && <span className="absolute top-0.5 right-0.5 h-2 w-2 rounded-full bg-indigo-400" />}
@@ -205,20 +205,20 @@ export function PowerSplitMenu({ options, split, onChange }: {
       {open && (
         <div style={{ left: place.left, width: place.width }} className="absolute top-full mt-2 z-40 rounded-xl border border-slate-700 bg-tint-1a1328 p-3 shadow-2xl">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-semibold text-white">Simulate a power split</span>
+            <span className="text-sm font-semibold text-white">Power Split</span>
             {active && (
               <button type="button" onClick={clear} title="Clear" aria-label="Clear" className="rounded p-1 text-slate-500 hover:text-red-400"><Eraser className="h-4 w-4" /></button>
             )}
           </div>
 
-          <p className="text-xs font-semibold text-slate-300 mb-0.5">Remove from</p>
-          <p className="text-[11px] text-slate-500 mb-1.5">What you mine now. Your power is already in its network power.</p>
+          <p className="text-xs font-semibold text-slate-300 mb-0.5">Currently Mining <span className="font-normal text-slate-500">(Power to Remove)</span></p>
+          <p className="text-[11px] text-slate-500 mb-1.5">What you mine now. Your power is already in its network power. Your saved balances grow at this split.</p>
           <CoinRows rows={fromList} options={options} onChange={setFrom} />
 
           <div className="my-3 border-t border-slate-800" />
 
-          <p className="text-xs font-semibold text-slate-300 mb-0.5">Move to</p>
-          <p className="text-[11px] text-slate-500 mb-1.5">Where your power goes. It's added to that coin's network power.</p>
+          <p className="text-xs font-semibold text-slate-300 mb-0.5">Switch To <span className="font-normal text-slate-500">(Power to Add)</span></p>
+          <p className="text-[11px] text-slate-500 mb-1.5">Where your power would go. It's added to that coin's network power.</p>
           <CoinRows rows={toList} options={options} onChange={setTo} />
         </div>
       )}

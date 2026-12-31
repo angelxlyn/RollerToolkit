@@ -345,6 +345,7 @@ function CollapsibleSection({ title, icon, defaultOpen = false, children }: {
 /** a coin price: cents for big prices, more digits for small ones ($97,123.45 · $0.2104 · $0.00001234) */
 const formatPrice = (v: number) => `$${v.toLocaleString('en-US', v >= 100 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 4 })}`
 
+
 export default function EarningsCalculator() {
   // the window can be narrow on a wide screen: squeeze the controls by the window's width, not the screen's
   const [box, boxW] = useElementWidth<HTMLDivElement>()
@@ -367,7 +368,10 @@ export default function EarningsCalculator() {
   useEffect(() => {
     if (!leagues.length) return
     const current = leagueByName.get(selectedLeague.toUpperCase())
-    if (!current) setSelectedLeague(leagues[0].name)
+    // no league yet: a username fetched before the leagues loaded waits for its league (else the first league won,
+    // and Fetch right after opening left you on Bronze I with your power)
+    const waiting = pendingProfileLeagueRef.current ? leagueByName.get(pendingProfileLeagueRef.current) : undefined
+    if (!current) setSelectedLeague(waiting?.name ?? leagues[0].name)
     else if (current.name !== selectedLeague) setSelectedLeague(current.name)
   }, [leagues, leagueByName, selectedLeague])
   const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false)
@@ -417,7 +421,18 @@ export default function EarningsCalculator() {
   // new live stats collected (opening, refresh or a username fetch): every league's rewards and block times changed too
   useEffect(() => { if (live.collectedAt) refetchSettings() }, [live.collectedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [showPaste, setShowPaste] = useState(false)
+  const [showPaste, setShowPasteState] = useState(false)
+  // the league the player chose in the paste window ("Applying to"), over the one found in the paste; cleared on close
+  const [pasteLeagueChoice, setPasteLeagueChoice] = useState<string | null>(null)
+  const setShowPaste = (v: boolean) => { setShowPasteState(v); if (!v) { setPasteLeagueChoice(null); setPasteLeagueOpen(false) } }
+  const [pasteLeagueOpen, setPasteLeagueOpen] = useState(false)
+  const pasteLeagueRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!pasteLeagueOpen) return
+    const close = (e: MouseEvent) => { if (!pasteLeagueRef.current?.contains(e.target as Node)) setPasteLeagueOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [pasteLeagueOpen])
   const [showSettings, setShowSettings] = useState(false)
   const [pasteText, setPasteText] = useState('')
   const [pasteResult, setPasteResult] = useState<Record<string, PastedCurrencyData>>({})
@@ -446,8 +461,13 @@ export default function EarningsCalculator() {
   const [started, setStarted] = useState(false)
 
   // Username lookup: set league + current power from the player's public profile
+  // the latest leagues and league for a lookup's answer: Fetch pressed while the page was still loading answered with
+  // the render it was pressed in (no leagues yet), so the league was never set and you stayed on Bronze I
+  const latest = React.useRef({ leagueByName, selectedLeague })
+  latest.current = { leagueByName, selectedLeague }
   const applyProfile = (data: RcUserLookup) => {
     setStarted(true)
+    const { leagueByName, selectedLeague } = latest.current
     const title = data.profile.leagueTitle?.toUpperCase()
     const profileLeague = title ? leagueByName.get(title)?.name : undefined
     pendingProfileLeagueRef.current = profileLeague ? null : title ?? null
@@ -459,7 +479,7 @@ export default function EarningsCalculator() {
     setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
     setUnit(u)
     setFetchedName(data.profile.name || data.profileName)
-    setProfileReal({ league: profileLeague ?? selectedLeague, powerGh: data.power.current_power,
+    setProfileReal({ league: profileLeague ?? title ?? selectedLeague, powerGh: data.power.current_power,
       account: { id: data.userId || data.profileName, name: data.profile.name || data.profileName, username: data.profileName } })
     setCollectAfterFetch(true)   // and get new live stats for that league, if the saved ones are old
   }
@@ -592,6 +612,16 @@ export default function EarningsCalculator() {
     setPasteTime(null)
   }, [selectedLeague, selectedLeagueMinPowerGh])
 
+  // which league pasted stats are for: RollerCoin's league page (a whole-page copy) lists every league, so searching the
+  // text for any league name went wrong (a Diamond III paste was saved as Platinum III). The league shown is the line
+  // just before "My Power"; without that (only the stats copied), the league picked. The window's "Applying to" shows it
+  const pasteLeagueFound = (() => {
+    const lines = pasteText.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    const at = lines.findIndex(l => /^my power$/i.test(l))
+    return (at > 0 ? leagues.find(l => l.name.toUpperCase() === lines[at - 1].toUpperCase())?.name : undefined) ?? selectedLeague
+  })()
+  const pasteLeagueTarget = pasteLeagueChoice ?? pasteLeagueFound
+
   const handleApplyPaste = () => {
     const { parsed, count, errors } = parsePaste(pasteText)
     setPasteErrors(errors)
@@ -601,12 +631,14 @@ export default function EarningsCalculator() {
     }
 
     // Attempt to detect league from paste text to auto-select it
-    const textUpper = pasteText.toUpperCase()
-    const detectedLeague = [...leagues]
-      .sort((a, b) => b.name.length - a.name.length)
-      .find(league => textUpper.includes(league.name.toUpperCase()))?.name ?? selectedLeague
+    // which league the stats are for: RollerCoin's league page (a whole-page copy) lists every league, so searching the
+    // text for any league name went wrong (a Diamond III paste was saved as Platinum III). The league shown is the line
+    // just before "My Power"; without that (only the stats copied), the league the window says it applies to
+    const detectedLeague = pasteLeagueTarget
 
-    skipPasteClearRef.current = true   // prevent useEffect from resetting overrides/paste
+    // prevent the league-change effect from resetting overrides/paste (only when the league really changes: otherwise the
+    // effect doesn't run, and the flag stayed on to skip the next real change, keeping a pasted league's stats)
+    if (detectedLeague !== selectedLeague) skipPasteClearRef.current = true
     setSelectedLeague(detectedLeague)
     setStarted(true)
 
@@ -671,7 +703,7 @@ export default function EarningsCalculator() {
       if (reward == null || blockTime == null || !(blockTime > 0)) continue
       const netPowerGh = pasted?.networkPowerGh ?? fromRc?.networkPowerGh ?? 0
 
-      // Power split: your power on the coins you mine now ("Remove from") is already inside their network power, so
+      // Power split: your power on the coins you mine now ("Currently Mining") is already inside their network power, so
       // it comes out of it (that's the network power shown for them), and what they show is all of your power as if
       // already inside that smaller network; power you move to a coin is added to its network, so you earn less
       // there than its plain number. Coins outside the split stay as they are (all of your power, as normally shown).
@@ -679,6 +711,10 @@ export default function EarningsCalculator() {
       const fromPct = split.from[currency] ?? 0
       const splitOn = Object.keys(split.from).length > 0 || Object.keys(split.to).length > 0
       const fromAny = Object.values(split.from).some(v => (v ?? 0) > 0)
+      // only "Currently Mining" filled in (nothing to switch to): checking what you earn now with your split. Each of those
+      // coins keeps its all-your-power row like the rest, with a second row under it for your split (its % of your power
+      // against its network, which already holds it)
+      const checkOnly = fromAny && !Object.values(split.to).some(v => (v ?? 0) > 0)
       const role: 'to' | 'from' | 'other' | null = !splitOn ? null : pct > 0 ? 'to' : fromPct > 0 ? 'from' : 'other'
       const baseNet = Math.max(0, netPowerGh - userPowerGh * fromPct / 100)
       // without a split, your power is already part of the network (never smaller than yours: a coin nobody mines
@@ -686,7 +722,7 @@ export default function EarningsCalculator() {
       const inNetwork = (myPower: number) => Math.max(netPowerGh, myPower)
       const myPower = role === 'to' ? userPowerGh * pct / 100 : userPowerGh
       const netAfter = role === 'to' ? baseNet + myPower
-        : role === 'from' ? Math.max(baseNet, myPower)
+        : role === 'from' ? (checkOnly ? inNetwork(myPower) : Math.max(baseNet, myPower))
         : inNetwork(myPower)
       const share = netAfter > 0 ? myPower / netAfter : 0
       const fullShare = inNetwork(userPowerGh) > 0 ? userPowerGh / inNetwork(userPowerGh) : 0
@@ -709,9 +745,13 @@ export default function EarningsCalculator() {
       const withdrawDays = minWithdraw != null && perDay > 0 ? minWithdraw / perDay : null
 
       rows.push({
-        currency, reward, blockTime, netPowerGh, netShown: role === 'from' ? baseNet : role === 'to' ? netAfter : netPowerGh, role, nowUsdPerDay,
+        currency, reward, blockTime, netPowerGh, netShown: role === 'from' ? (checkOnly ? netPowerGh : baseNet) : role === 'to' ? netAfter : netPowerGh, checkOnly,
+        // a "Currently Mining" coin while checking your split: its % of your power, and your split's part of the row's
+        // values (for its second row)
+        splitPct: role === 'from' && checkOnly ? fromPct : null,
+        splitRatio: role === 'from' && checkOnly && fullShare > 0 ? nowShare / fullShare : 0, role, nowUsdPerDay,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
-        // what the saved balances grow at: how your power is split now (the split's "Remove from" side, the coins you mine),
+        // what the saved balances grow at: how your power is split now (the split's "Currently Mining" side, the coins you mine),
         // or all of your power on each coin without one. Moving power to other coins is only a test, so it's left out
         realPerDay: (fromAny ? nowShare : fullShare) * reward * blocksPerDay,
         autoReward, autoBlockTime,
@@ -755,6 +795,7 @@ export default function EarningsCalculator() {
   const splitOn = earnings.some(r => r.role)
   const splitUsd = earnings.filter(r => r.role === 'to').reduce((sum, r) => sum + (r.usdPerDay ?? 0), 0)
   const splitNowUsd = earnings.filter(r => r.role === 'from').reduce((sum, r) => sum + (r.nowUsdPerDay ?? 0), 0)
+  const splitCheckOnly = earnings.some(r => r.checkOnly)
 
   const takeScreenshot = async () => {
     setShotBusy(true); setShotMsg(null)
@@ -806,7 +847,7 @@ export default function EarningsCalculator() {
   const isLoading = leaguesLoading || (settingsLoading && !live.data && !live.loading)
   // your real earnings: fetched by username, your own league and power (not a typed power or another league), RollerCoin's
   // block rewards (not manual ones), all of your power (a power split is only a test). null while trying something else
-  const isReal = inputMode === 'auto' && !!profileReal && sameAccount(fetchedAccount, owner) && selectedLeague === profileReal.league && blockMode === 'auto'
+  const isReal = inputMode === 'auto' && !!profileReal && sameAccount(fetchedAccount, owner) && selectedLeague.toUpperCase() === profileReal.league.toUpperCase() && blockMode === 'auto'
     && Math.abs(userPowerGh - profileReal.powerGh) <= Math.max(1, profileReal.powerGh * 1e-3)
   const realRates: Partial<Record<CurrencyKey, number>> | null = isReal ? Object.fromEntries(earnings.map(r => [r.currency, r.realPerDay])) : null
   // those changed (new league stats, your power or league after a fetch) and have settled: the saved balances bank what
@@ -851,7 +892,7 @@ export default function EarningsCalculator() {
         <div className="flex items-center gap-2 h-[42px]">
           <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-green-900/20 border border-green-700/30 rounded-xl overflow-hidden">
             <CheckCircle className="h-4 w-4 text-green-400 shrink-0" />
-            <span className="text-xs text-green-400 font-medium truncate">{pasteCount} currencies · {pasteLeague}</span>
+            <span className="text-xs text-green-400 font-medium truncate">{pasteCount} {pasteCount === 1 ? 'currency' : 'currencies'} · {pasteLeague}</span>
           </div>
           <button onClick={() => setShowPaste(true)} title="Re-paste" className="text-slate-400 hover:text-purple-400 transition-colors p-1.5 rounded-lg hover:bg-slate-700/50">
             <Edit3 className="h-4 w-4" />
@@ -1071,22 +1112,37 @@ export default function EarningsCalculator() {
               <div className="p-5 border-b border-slate-700/50 flex items-center justify-between">
                 <div>
                   <h3 className="font-display font-semibold text-white">Paste League Stats</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">Copy all text from RollerCoin\'s league page and paste below</p>
+                  <p className="text-xs text-slate-400 mt-0.5">Copy all text from <a href="https://rollercoin.com/game/league" target="_blank" rel="noopener noreferrer" className="font-semibold text-purple-300 underline decoration-purple-400/50 underline-offset-2 hover:text-purple-200">RollerCoin&apos;s league page</a> and paste below</p>
                 </div>
                 <button onClick={() => setShowPaste(false)} className="text-slate-400 hover:text-white"><X className="h-5 w-5" /></button>
               </div>
               <div className="p-5 space-y-4">
-                <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-800/50 rounded-lg">
-                  <span className="text-xs text-slate-400">Applying to:</span>
-                  {selectedLeagueImage ? (
-                    <img
-                      src={selectedLeagueImage}
-                      alt=""
-                      className="h-6 w-6 object-contain shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                  ) : null}
-                  <span className="text-xs font-semibold text-purple-400">{selectedLeague}</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm text-slate-400">Applying to:</span>
+                  {leagueImageUrl(leagueByName.get(pasteLeagueTarget.toUpperCase())?.id) && (
+                    <img src={leagueImageUrl(leagueByName.get(pasteLeagueTarget.toUpperCase())?.id)!} alt="" className="h-7 w-7 object-contain shrink-0" referrerPolicy="no-referrer" />
+                  )}
+                  {/* changeable, in case the right league wasn't picked (or found in the paste) */}
+                  {/* a short list that scrolls (a plain dropdown listed all 22 leagues down the screen) */}
+                  <div ref={pasteLeagueRef} className="relative">
+                    <button type="button" onClick={() => setPasteLeagueOpen(o => !o)} aria-haspopup="listbox" aria-expanded={pasteLeagueOpen} aria-label="League these stats are for"
+                      className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-tint-0f0b17 py-1 pl-2.5 pr-2 text-sm font-semibold text-purple-300 hover:border-slate-500">
+                      {pasteLeagueTarget}<ChevronDown className={`h-4 w-4 transition ${pasteLeagueOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {pasteLeagueOpen && (
+                      <div role="listbox" className="absolute left-0 top-full z-50 mt-1 max-h-52 w-max min-w-full overflow-y-auto rounded-lg border border-slate-700 bg-tint-1a1328 p-1 shadow-2xl [scrollbar-width:thin]">
+                        {leagues.map(l => (
+                          <button key={l.name} type="button" role="option" aria-selected={l.name === pasteLeagueTarget}
+                            ref={l.name === pasteLeagueTarget ? el => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                            onClick={() => { setPasteLeagueChoice(l.name); setPasteLeagueOpen(false) }}
+                            className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left text-sm ${l.name === pasteLeagueTarget ? 'bg-purple-500/20 text-purple-200' : 'text-slate-200 hover:bg-white/[0.06]'}`}>
+                            {leagueImageUrl(l.id) && <img src={leagueImageUrl(l.id)!} alt="" className="h-5 w-5 object-contain" referrerPolicy="no-referrer" />}{l.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {!pasteLeagueChoice && pasteLeagueFound !== selectedLeague && <span className="text-[11px] text-slate-500">(the league on the page you copied)</span>}
                 </div>
                 <textarea
                   value={pasteText}
@@ -1516,8 +1572,16 @@ export default function EarningsCalculator() {
                   const prices = priceData?.prices as unknown as Record<string, number> ?? {}
                   const usdPerDay = cfg.inGame ? null : (prices[row.currency] ?? 0) * row.perDay
 
+                  const sr = row.splitRatio, splitDays = row.minWithdraw != null && row.perDay * sr > 0 ? row.minWithdraw / (row.perDay * sr) : null
+                  const splitCell = (coin: number, usd: number | null, cls = '') => (
+                    <td className={`py-2 px-4 text-right ${cls}`}>
+                      <p className="text-sm text-indigo-200 font-mono">{formatCrypto(coin * sr, row.currency)}</p>
+                      {usd != null && <p className="text-xs text-green-400/90 font-medium"><Money usd={usd * sr} /></p>}
+                    </td>
+                  )
                   return (
-                    <tr key={row.currency}
+                    <React.Fragment key={row.currency}>
+                    <tr
                       className={`border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors ${row.role === 'to' ? 'bg-indigo-500/10' : row.hasOverride ? 'bg-purple-900/5' : row.fromPaste ? 'bg-green-900/5' : ''}`}
                     >
                       <td className="py-3 px-4">
@@ -1612,6 +1676,34 @@ export default function EarningsCalculator() {
                         ) : <span className="text-sm text-slate-600">—</span>}
                       </td>
                     </tr>
+                    {/* checking your split: a second row for your part of this coin */}
+                    {row.splitPct != null && (
+                      <tr className="border-b border-slate-700/30 bg-indigo-500/10">
+                        <td className="py-2 px-4">
+                          <span className="flex items-center gap-1.5 pl-7 text-xs font-semibold text-indigo-300" title={`What you earn with ${+row.splitPct.toFixed(1)}% of your power on ${cfg.symbol}`}>
+                            ↳ {+row.splitPct.toFixed(1)}% of your power
+                          </span>
+                        </td>
+                        {visibleCols.includes('netPower') && <td className={`py-2 px-4 ${show.sm ? '' : 'hidden'}`} />}
+                        {visibleCols.includes('blockReward') && <td className={`py-2 px-4 ${show.md ? '' : 'hidden'}`} />}
+                        {visibleCols.includes('blockTime') && <td className={`py-2 px-4 ${show.sm ? '' : 'hidden'}`} />}
+                        {colOn('perBlock') && splitCell(row.perBlock, usdPerDay != null ? (prices[row.currency] ?? 0) * row.perBlock : null)}
+                        {colOn('perDay') && splitCell(row.perDay, usdPerDay)}
+                        {colOn('perWeek') && splitCell(row.perWeek, usdPerDay != null ? usdPerDay * 7 : null, switching || show.sm ? '' : 'hidden')}
+                        {colOn('perMonth') && splitCell(row.perMonth, usdPerDay != null ? usdPerDay * 30 : null, switching || show.md ? '' : 'hidden')}
+                        {colOn('perYear') && splitCell(row.perYear, usdPerDay != null ? usdPerDay * 365 : null, switching || show.lg ? '' : 'hidden')}
+                        {colOn('perCustom') && splitCell(row.perCustom, usdPerDay != null ? usdPerDay * customDays : null)}
+                        <td className="py-2 px-4 text-right">
+                          {splitDays != null ? (
+                            <div>
+                              <p className="text-sm font-mono text-indigo-200">{formatEta(splitDays)}</p>
+                              <p className="text-xs text-slate-500">{etaDate(splitDays)}</p>
+                            </div>
+                          ) : <span className="text-sm text-slate-600">—</span>}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   )
                 })}
               </tbody>
@@ -1622,9 +1714,12 @@ export default function EarningsCalculator() {
           {splitOn && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-700/50 px-4 py-3 text-sm">
               <span className="font-semibold text-indigo-300">With this split</span>
+              {/* only "Currently Mining": what your split earns now (the rows above show each coin's part) */}
+              {splitCheckOnly ? <span className="text-slate-300">Your split earns <b className="text-white"><Money usd={splitNowUsd} /></b>/day</span> : <>
               <span className="text-slate-300">Moved power earns <b className="text-white"><Money usd={splitUsd} /></b>/day</span>
               {splitNowUsd > 0 && <span className="text-slate-400">Now it earns <b className="text-slate-200"><Money usd={splitNowUsd} /></b>/day</span>}
-              {splitNowUsd > 0 && (
+              </>}
+              {!splitCheckOnly && splitNowUsd > 0 && (
                 <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${splitUsd >= splitNowUsd ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
                   {splitUsd >= splitNowUsd ? '+' : '−'}<Money usd={Math.abs(splitUsd - splitNowUsd)} />/day
                 </span>

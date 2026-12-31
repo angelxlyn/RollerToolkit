@@ -32,8 +32,8 @@ const Click = ({ cap = false }: { cap?: boolean }) => <>{cap ? 'Click' : 'click'
 const F12 = <><b>F12</b> (or right-click the page → <b>Inspect</b>)</>
 
 /** a link that opens on RollerCoin in a new tab */
-const RcLink = ({ href }: { href: string }) => (
-  <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-purple-300 underline decoration-purple-400/50 underline-offset-2 hover:text-purple-200">{href.replace('https://', '')}</a>
+const RcLink = ({ href, children }: { href: string; children?: ReactNode }) => (
+  <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-semibold text-purple-300 underline decoration-purple-400/50 underline-offset-2 hover:text-purple-200">{children ?? href.replace('https://', '')}</a>
 )
 
 /** open the storage on a tab, and show 48 per page so it loads faster (a phone has no such menu) */
@@ -60,7 +60,7 @@ const INVENTORY: GuideTopic = {
   steps: inventorySteps,
 }
 const PARTS: GuideTopic = {
-  key: 'parts', title: 'Owned parts', shots: 'inventory-parts',
+  key: 'parts', title: 'Owned Parts', shots: 'inventory-parts',
   steps: [
     { text: <>On rollercoin.com, open <b>Storage</b> and go to your <b>parts</b>.</>, shot: 'the Storage page showing your parts' },
     { text: <>Select the list (rarity, part and quantity): <CopyAll what="the list" />.</>, shot: 'the parts list selected' },
@@ -68,22 +68,19 @@ const PARTS: GuideTopic = {
   ],
 }
 const LEAGUE: GuideTopic = {
-  key: 'league', title: 'League stats', shots: 'league-easy',
+  key: 'league', title: 'League Stats', shots: 'league-easy',
   intro: 'Updates the network power and reward per block for the league you picked.',
   steps: [
-    { text: <>On rollercoin.com, open the league page that shows each coin&apos;s <b>power</b>, <b>per block</b> and <b>block time</b>.</>, shot: 'the league page with the coin list' },
-    { text: <>Copy all the text: <CopyAll />.</>, shot: 'the page text selected' },
+    { text: <>Open <RcLink href="https://rollercoin.com/game/league" />, go to the <b>League Power</b> tab, and copy all the text: <CopyAll />.</>, shot: 'the League Power tab with the text selected' },
     { text: <>Come back here, open <b>Paste League Stats</b>, check the league under &quot;Applying to&quot;, then <PasteIt />.</>, shot: 'the Paste League Stats window with the text pasted' },
   ],
 }
 const LEAGUE_EXACT: GuideTopic = {
-  key: 'league-exact', title: 'League stats (DevTools)', shots: 'league-exact',
+  key: 'league-exact', title: 'League Stats (DevTools)', shots: 'league-exact',
   intro: 'The exact numbers RollerCoin uses. Needs a computer (DevTools isn\'t on phones).',
   steps: [
-    { text: <>On rollercoin.com, press {F12}, open the <b>Network</b> tab and choose <b>Fetch/XHR</b>.</>, shot: 'DevTools on the Network tab with Fetch/XHR selected' },
-    { text: <>Type <b>power-distribution</b> in the Filter box and open the league page (refresh if nothing shows).</>, shot: 'the power-distribution request listed' },
-    { text: <>Click the <b>league-power-distribution-info</b> request and open its <b>Response</b> tab.</>, shot: 'the request selected with the Response tab open' },
-    { text: <>Click inside the response, press <b>Ctrl+A</b> then <b>Ctrl+C</b>, and paste it in <b>Paste League Stats</b>.</> },
+    { text: <>Open <RcLink href="https://rollercoin.com/game/league" />, press {F12}, and on the <b>Network</b> tab choose <b>Fetch/XHR</b> and type <b>league-power</b> in the Filter box. Then click RollerCoin&apos;s <b>League Power</b> tab, click the <b>league-power-distribution-info</b> request that shows up, open its <b>Response</b> tab, click inside it and press <b>Ctrl+A</b> then <b>Ctrl+C</b>.</>, shot: 'DevTools with the league-power-distribution-info Response open' },
+    { text: <>Come back here, open <b>Paste League Stats</b> (the paste button beside the league stats) and <PasteIt />.</> },
   ],
 }
 
@@ -95,10 +92,11 @@ export const GUIDES: Partial<Record<AppId, Guide>> = {
       {
         key: 'how', title: 'Getting Started', shots: 'earnings-how',
         steps: [
-          { text: <>Type your RollerCoin <b>username</b> to load your power and league, or switch to <b>Power</b> and type it yourself.</>, shot: 'the Username / Power box' },
-          { text: <>Pick the coins you mine. Each coin&apos;s reward comes from your share of your league&apos;s power, every block.</>, shot: 'the coin list' },
-          { text: <>See the results in the tabs: <b>Earnings</b>, <b>Withdrawal Timer</b>, <b>Goal</b>, <b>Rank Up</b> and <b>All Leagues</b>.</>, shot: 'the result tabs' },
-          { text: <>League numbers update on their own. For the very latest, use <b>Paste League Stats</b> (see the League stats tab).</> },
+          { text: <>Type your RollerCoin <RcLink href="https://rollercoin.com/profile/personal-profile">username</RcLink> (the name at the end of your profile link) to load your power and league, or switch to <b>Power</b> and type it yourself.</>, shot: 'your profile link, then the Username / Power box' },
+          { text: <>Each coin shows what you&apos;d earn with all your power on it: per block, day, week and month, and when you can withdraw. The reward is your share of your league&apos;s power, every block.</>, shot: 'the earnings table' },
+          { text: <>Mining more than one coin? Open <b>Power Split</b> (the pie button) and put your split under <b>Currently Mining</b>. To try moving power, add coins under <b>Switch To</b>.</>, shot: 'the Power Split menu' },
+          { text: <>The <b>gear</b> sets the price source, your currency and which columns the table shows.</>, shot: 'the settings window' },
+          { text: <>League stats (network power and reward per block) update on their own, at most every 5 minutes while Earnings is in use. You can also paste them yourself (see the League Stats tab).</>, shot: 'the League Network Power box' },
         ],
       },
       LEAGUE, LEAGUE_EXACT,
