@@ -5,19 +5,17 @@ import { formatCrypto, RC } from '../../lib/utils'
 import { useMoney, Money } from '../../lib/fiat'
 import { formatEta, etaDate } from '../../lib/eta'
 import type { CurrencyKey } from '../../types'
+import { LS_BALANCES, type Saved, read, num, CHANGED, balanceNow, setOwner, sameAccount, accountLabel, type Account } from './balances'
 
 /**
  * Withdrawal timer: type your balance for a coin and see how long until it reaches the minimum
  * withdrawal at these earnings. The balance keeps growing from when it was typed (like the Goal widget),
- * and is kept in this browser.
+ * and is kept in this browser. When the earnings change (new league stats, another league or power), what was earned
+ * so far is added to the balance at the old rate, so past time always counts at the rate it really had.
  */
 
-const LS_BALANCES = 'rollertoolkit_withdraw_balances'   // { [coin]: { v: "0.0012", at: ms } }
 const LS_TARGETS = 'rollertoolkit_goal_targets'         // Goal tab: { [coin]: "0.05" }
 const LS_TARGET_USD = 'rollertoolkit_goal_targets_usd'  // Goal tab: the coins whose target is typed in USD: { [coin]: true }
-type Saved = Record<string, { v: string; at: number }>
-const read = (): Saved => { try { return JSON.parse(localStorage.getItem(LS_BALANCES) || '{}') } catch { return {} } }
-const num = (s: string) => { const x = parseFloat(String(s).replace(/,/g, '')); return Number.isFinite(x) && x > 0 ? x : 0 }
 
 /** a coin amount without the zeros that add nothing (5.0000 → 5, 0.014000 → 0.014) */
 const amount = (v: number, coin: string) => { const t = formatCrypto(v, coin); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t }
@@ -29,10 +27,17 @@ export interface TimerRow { currency: CurrencyKey; perDay: number; minWithdraw: 
  * mode 'goal': the same, but up to a target you type per coin, in the coin or in USD (worked out at today's price);
  * the balances are shared.
  */
-export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: TimerRow[]; prices: Record<string, number>; mode?: 'withdraw' | 'goal' }) {
+export function WithdrawalTimer({ rows, prices, mode = 'withdraw', realRates = null, owner = null, fetched = null }: {
+  rows: TimerRow[]; prices: Record<string, number>; mode?: 'withdraw' | 'goal'
+  /** whose account the balances are, and the username fetched now */
+  owner?: Account | null; fetched?: Account | null
+  /** your real earnings per day (fetched league and power, no power split); null while trying something else */
+  realRates?: Partial<Record<CurrencyKey, number>> | null
+}) {
   const money = useMoney()   // amounts in the player's chosen currency
   const goal = mode === 'goal'
   const [saved, setSaved] = useState<Saved>(read)
+  useEffect(() => { const f = () => setSaved(read()); window.addEventListener(CHANGED, f); return () => window.removeEventListener(CHANGED, f) }, [])
   const [targets, setTargets] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(LS_TARGETS) || '{}') } catch { return {} } })
   const setTarget = (coin: string, v: string) => setTargets(prev => {
     const next = { ...prev }
@@ -53,7 +58,10 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
 
   const setBalance = (coin: string, v: string) => setSaved(prev => {
     const next = { ...prev }
-    if (v.trim()) next[coin] = { v, at: Date.now() }; else delete next[coin]
+    // the rate it grows at from now: your real earnings (none while testing or earning nothing: the next real ones set it)
+    const rate = realRates?.[coin as CurrencyKey] || undefined
+    if (v.trim()) next[coin] = { v, at: Date.now(), rate }; else delete next[coin]
+    if (v.trim() && !owner && fetched) setOwner(fetched)   // the account fetched now is yours
     try { localStorage.setItem(LS_BALANCES, JSON.stringify(next)) } catch { /* ignore */ }
     return next
   })
@@ -61,9 +69,7 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
   // the withdrawal timer: the coin that can be withdrawn soonest first (ready ones first, then by time left; coins
   // earning nothing last)
   const daysLeft = (r: TimerRow) => {
-    const s = saved[r.currency]
-    const typed = s ? num(s.v) : 0
-    const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
+    const have = balanceNow(saved[r.currency], realRates?.[r.currency] ?? r.perDay)
     const left = Math.max(0, (r.minWithdraw ?? 0) - have)
     return left <= 0 ? 0 : r.perDay > 0 ? left / r.perDay : Infinity
   }
@@ -71,15 +77,28 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
 
   const inputCls = 'w-full h-10 bg-tint-0f0b17 border border-slate-700 rounded-lg px-2.5 text-sm font-mono text-slate-100 focus:outline-none placeholder:text-slate-600'
 
+  const anyBalance = Object.values(saved).some(x => num(x.v) > 0)
   return (
-    // a tab of the Earnings Calculator's results card: one card per coin
+    // a tab of the Earnings Calculator's results card: whose earnings the balances follow, then one card per coin
+    <div>
+    {anyBalance && (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 sm:px-4 pt-3 text-xs text-slate-400">
+        {owner
+          ? <span>Balances grow with <b className="text-slate-200">{accountLabel(owner)}</b>&apos;s earnings (their own league and power).</span>
+          : <span>Balances will grow with the next username you fetch.</span>}
+        {/* another account fetched now: make it yours (e.g. you play on a new one) */}
+        {fetched && !sameAccount(fetched, owner) && (
+          <button type="button" onClick={() => setOwner(fetched)} className="font-semibold text-purple-300 hover:text-white">Use {accountLabel(fetched)} instead</button>
+        )}
+      </p>
+    )}
     <div className="grid gap-4 p-3 sm:p-4 grid-cols-[repeat(auto-fill,minmax(250px,1fr))]">
       {list.map(r => {
         const cfg = CURRENCY_CONFIG[r.currency]
         const s = saved[r.currency]
         const typed = s ? num(s.v) : 0
-        // balance now = what was typed + earnings since then
-        const have = typed + (s && typed > 0 ? r.perDay * Math.max(0, (Date.now() - s.at) / 86400000) : 0)
+        // balance now = what was saved + earnings since then (at the rate since then)
+        const have = balanceNow(s, realRates?.[r.currency] ?? r.perDay)
         const price = cfg.inGame ? 0 : prices[r.currency] ?? 0
         // a target in USD counts in coins at today's price (in-game coins have no price: always in coins)
         const usdTarget = goal && !!inUsd[r.currency] && !cfg.inGame
@@ -165,6 +184,7 @@ export function WithdrawalTimer({ rows, prices, mode = 'withdraw' }: { rows: Tim
           </div>
         )
       })}
+    </div>
     </div>
   )
 }

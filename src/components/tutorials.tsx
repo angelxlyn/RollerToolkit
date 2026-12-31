@@ -124,10 +124,12 @@ export const GUIDES: Partial<Record<AppId, Guide>> = {
         key: 'edit-room', title: 'Edit Room', shots: 'simulator-edit',
         steps: [
           { text: <><Click cap /> the <b>pencil</b> at the top right of the room to start editing.</>, shot: 'the pencil button on the room' },
-          { text: <><Click cap /> a miner in the room to take it off. <Click cap /> a miner or rack in the inventory below to put it in the first free spot.</>, shot: 'a miner being added from the inventory' },
-          { text: <>Or drag: onto a rack to put it on its first free spot, onto a shelf spot to place it exactly, onto another miner or rack to swap them, or out of the room to put it back in the inventory<Phone>press and hold a moment, then drag</Phone>.</>, shot: 'a miner being dragged to a spot' },
-          { text: <>The <b>×</b> on a rack removes it (its miners go back to the inventory). <b>Clear all</b> takes every miner off, and <b>Undo</b> / <b>Redo</b> (Ctrl+Z / Ctrl+Y) fix mistakes.</>, shot: 'the rack × and the Undo / Redo buttons' },
-          { text: <><Click cap /> the <b>✓</b> when you&apos;re done, then <b>Save</b> to keep the changes or <b>Discard</b> to put the room back.</>, shot: 'the Save your changes box' },
+          { text: <>
+            <b>Click:</b> a miner in the room to take it off, or a miner or rack in the inventory to put it in the first free spot.<br />
+            <b>Drag:</b> onto a rack to put it on its first free spot, onto a shelf spot to place it exactly, onto another miner or rack to swap them, or out of the room to put it back in the inventory<Phone>press and hold a moment, then drag</Phone>.
+          </>, shot: 'clicking and dragging miners' },
+          { text: <>The <b>×</b> on a rack removes it (its miners go back to the inventory). <b>Clear all</b> takes every miner off, and <b>Undo</b> (Ctrl+Z) / <b>Redo</b> (Ctrl+Y) fix mistakes.</>, shot: 'the rack × and the Undo / Redo buttons' },
+          { text: <><Click cap /> the <b>✓ Done</b> when you&apos;re done, then <b>Save</b> to keep the changes or <b>Discard</b> to put the room back.</>, shot: 'the Save your changes box' },
         ],
       },
       {

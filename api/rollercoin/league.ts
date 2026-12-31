@@ -94,7 +94,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // the evening updates (11 PM UTC+8). New miners: until a run finds some (RollerCoin can be late), then done for the day
         const sb = createServiceSupabase()
         const { data: c } = await sb.from('rc_collector').select('miners_at').eq('id', 1).maybeSingle()
-        const minersDone = c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
+        // RollerCoin often lists a new miner's merge rarities later than the miner itself: while a miner added in the last
+        // two weeks has a recipe for a rarity it has no power for yet, the run isn't done (the next tries look again)
+        const { data: recent } = await sb.from('miners').select('recipes, uncommon_power, rare_power, epic_power, legendary_power, unreal_power')
+          .gte('created_at', new Date(Date.now() - 14 * 86400 * 1000).toISOString()).is('deleted_at', null)
+        const waiting = (recent ?? []).some((m: any) => m.recipes && ['uncommon', 'rare', 'epic', 'legendary', 'unreal'].some(r => m.recipes[r] && m[`${r}_power`] == null))
+        const minersDone = !waiting && c?.miners_at && Date.now() - new Date(c.miners_at).getTime() < 2 * 3600 * 1000
         const miners = minersDone ? { skipped: 'already got today\'s new miners' } : await collectNewMiners()
         if ('added' in miners && miners.ok && (miners.added.length || miners.filled.length)) await sb.from('rc_collector').update({ miners_at: new Date().toISOString() }).eq('id', 1)
         // new merge recipes (after the miners, so a new miner's recipes find it): until a run finds some, then done
@@ -167,6 +172,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const league = String(req.query.league ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
   const leagueId = LEAGUE_IDS[league]
   if (!leagueId) return res.status(400).json({ error: `Unknown league "${req.query.league ?? ''}".` })
+
+  // ?stored=1: only what's saved, however old; never asks RollerCoin (an open Earnings page checks this now and then,
+  // to follow stats other visits collected)
+  if (req.query.stored === '1') {
+    const saved = await liveSnapshot(league, leagueId, true)
+    res.setHeader('Cache-Control', 'no-store')
+    return saved ? res.status(200).json(saved) : res.status(404).json({ error: 'No saved stats for this league.' })
+  }
 
   // the newest live stats an admin uploaded, if recent enough
   const live = await liveSnapshot(league, leagueId)

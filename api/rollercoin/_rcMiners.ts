@@ -58,6 +58,8 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 export interface MinerRun {
   ok: boolean; added: string[]; filled: string[]; pages: number; skipped?: string[]; reason?: string
+  /** Check all: recent miners with a merge recipe for a rarity RollerCoin's Collection still didn't list */
+  waiting?: string[]
   newMerges?: number   // new merge rarities (Uncommon to Unreal) saved: each has a recipe, for the recipe run's page count
 }
 const MERGE_RARITIES = ['uncommon', 'rare', 'epic', 'legendary', 'unreal']
@@ -82,6 +84,18 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
   for (const m of saved) for (const r of RARITIES) if (m[`${r}_market_id`]) byMarket.set(String(m[`${r}_market_id`]), m)
   const known = (f: Found) => byId.get(f.id) ?? Object.values(f.rarities).map(v => v?.market_id && byMarket.get(v.market_id)).find(Boolean)
 
+  // miners added in the last 30 days with a merge recipe for a rarity they have no power for (RollerCoin listed the
+  // rarity late): Check all reads the whole merge list until it has them all
+  const { data: recent } = await sb.from('miners').select('id, name, recipes, ' + MERGE_RARITIES.map(r => `${r}_power`).join(', '))
+    .gte('created_at', new Date(Date.now() - 30 * 86400 * 1000).toISOString()).is('deleted_at', null)
+  const wanted = new Map<string, Set<string>>()   // miner id -> rarities still missing
+  for (const m of (recent ?? []) as any[]) {
+    const miss = MERGE_RARITIES.filter(r => m.recipes?.[r] && m[`${r}_power`] == null)
+    if (miss.length) wanted.set(m.id, new Set(miss))
+  }
+  const wantedNames = new Map(((recent ?? []) as any[]).map(m => [m.id, m.name]))
+  const stillWanted = () => [...wanted.values()].some(s => s.size)
+
   // newest first, page by page, until a page has nothing new (per type)
   const found = new Map<string, Found>()
   const skipped: string[] = []
@@ -89,7 +103,9 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
   // the collector account's own miners come first: start a page before where the rest begin (in case it got a few more)
   const { data: owned } = await sb.from('rc_collector').select('owned_basic, owned_merge').eq('id', 1).maybeSingle()
   for (const type of ['basic', 'merge'] as const) {
-    const all = full && type === 'basic'
+    // Check all: every page of Basic; of Merge, until the waiting rarities are found (with a time limit)
+    const all = full && (type === 'basic' || stillWanted())
+    const started = Date.now()
     const ownedCount = Number((owned as any)?.[`owned_${type}`]) || 0
     const first = all ? 0 : Math.max(0, Math.floor(ownedCount / PAGE) - 1)
     for (let p = first; p < first + (all ? FULL_PAGES : MAX_PAGES); p++) {
@@ -102,12 +118,14 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
       let anyNew = false
       for (const f of page.values()) {
         const old = known(f)
+        if (old) for (const r of Object.keys(f.rarities)) wanted.get(old.id)?.delete(r)
         if (!old || Object.keys(f.rarities).some(k => old[`${k}_power`] == null)) anyNew = true
         const prev = found.get(f.id)
         if (prev) { Object.assign(prev.rarities, f.rarities); prev.in_set.push(...f.in_set); prev.not_in_set.push(...f.not_in_set) } else found.set(f.id, f)
       }
       // RollerCoin's "newest" can be out of order by a few: always look at the first pages
       if (items.length < PAGE || (!all && !anyNew && p + 1 - first >= MIN_PAGES + 1)) break
+      if (all && type === 'merge' && (!stillWanted() || Date.now() - started > 45_000)) break
       await new Promise(res => setTimeout(res, all ? 200 : 300))
     }
   }
@@ -169,5 +187,6 @@ export async function collectNewMiners({ full = false } = {}): Promise<MinerRun>
       await pushMinersToSheets(sb)
     } catch (e) { console.error('collector: miners Sheets push failed', e instanceof Error ? e.message : e) }
   }
-  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages, skipped: [...new Set(skipped)], newMerges }
+  const waiting = full ? [...wanted].filter(([, s]) => s.size).map(([id, s]) => `${wantedNames.get(id) ?? id} (${[...s].join(', ')})`) : undefined
+  return { ok: true, added: inserts.map(r => String(r.name)), filled, pages, skipped: [...new Set(skipped)], newMerges, waiting }
 }

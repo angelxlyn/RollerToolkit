@@ -623,6 +623,8 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
   const [gens, setGens] = useState<Set<number>>(new Set())
   const [sets, setSets] = useState<Set<string>>(new Set())
   const [abilities, setAbilities] = useState<Set<string>>(new Set())
+  // abilities: show hamsters with any one of the ticked ones, or only those with all of them
+  const [matchAll, setMatchAll] = useState(false)
   const anyFilter = gens.size > 0 || sets.size > 0 || abilities.size > 0
   const filterRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -647,8 +649,8 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
   const shown = all.filter(s => (!q || s.name.toLowerCase().includes(q))
     && (!gens.size || (s.gen != null && gens.has(s.gen)))
     && (!sets.size || (s.setId != null && sets.has(s.setId)))
-    // abilities: a hamster with any one of the ticked abilities is shown
-    && (!abilities.size || [...abilities].some(name => codesFor(name).some(code => abilityCodes(s).includes(code)))))
+    // abilities: a hamster with any one of the ticked abilities is shown (with All: only one that has every one of them)
+    && (!abilities.size || [...abilities][matchAll ? 'every' : 'some'](name => codesFor(name).some(code => abilityCodes(s).includes(code)))))
   const order = (a: Hamster, b: Hamster) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'newest' ? byRelease(b, a) : byRelease(a, b))
   const groups: [number | null, Hamster[]][] = [1, 2, 3, null].map(g => [g, shown.filter(s => s.gen === g).sort(order)] as [number | null, Hamster[]]).filter(([, l]) => l.length)
   const label = 'text-[11px] font-bold uppercase tracking-wider text-slate-400'
@@ -699,7 +701,17 @@ function HamsterGrid({ db, owned, onOpen, picked, chosen }: {
                   )}
                 </div>
                 <div className="flex flex-col gap-2">
-                  <span className={label}>Abilities</span>
+                  <div className="flex items-center gap-3">
+                    <span className={label}>Abilities</span>
+                    {/* any of the ticked abilities, or all of them */}
+                    <div role="radiogroup" aria-label="Match" className="flex overflow-hidden rounded-lg border border-slate-700 text-[11px] font-semibold">
+                      {([[false, 'Any'], [true, 'All']] as const).map(([v, text]) => (
+                        <button key={text} type="button" role="radio" aria-checked={matchAll === v} onClick={() => setMatchAll(v)}
+                          title={v ? 'Only hamsters that have every ticked ability' : 'Hamsters that have any of the ticked abilities'}
+                          className={`px-2.5 py-0.5 transition ${matchAll === v ? 'bg-purple-600 text-white' : 'text-slate-400 hover:text-white'}`}>{text}</button>
+                      ))}
+                    </div>
+                  </div>
                   {/* neat columns: two on a phone (a long name is cut short, its full name on hover), as many as fit when
                       wider (one per row made a long list, wrapping them made a ragged one) */}
                   <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:[grid-template-columns:repeat(auto-fill,minmax(175px,1fr))]">

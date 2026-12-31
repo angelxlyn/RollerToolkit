@@ -46,6 +46,19 @@ export async function fetchRcLeague(league: string, signal?: AbortSignal): Promi
   return body as RcLeagueStats
 }
 
+/** what our server has saved for a league, however old; never makes it ask RollerCoin. null when there's nothing */
+async function fetchSavedLeague(league: string): Promise<RcLeagueStats | null> {
+  try {
+    const res = await fetch(`/api/rollercoin/league?league=${encodeURIComponent(league)}&stored=1`)
+    if (!res.ok) return null
+    const body = await res.json()
+    if (!body?.currencies) return null
+    try { localStorage.setItem(LS_PREFIX + league, JSON.stringify(body)) } catch { /* storage full */ }
+    return body as RcLeagueStats
+  } catch { return null }
+}
+const QUIET_EVERY_MS = 10 * 60 * 1000
+
 // Live stats older than this: when Earnings opens, the player refreshes or fetches a username, ask the server to
 // collect new ones (the server collects at most every 5 minutes for the whole site)
 const LIVE_STALE_MS = 5 * 60 * 1000
@@ -124,6 +137,22 @@ export function useRcLeague(league: string) {
     load()
     return () => ctrl.current?.abort()
   }, [load])
+
+  // while the page is open (and shown): every 10 minutes, pick up newer stats that other visits or the scheduled run
+  // saved. Reads our database only, so it adds nothing for RollerCoin
+  useEffect(() => {
+    if (!league) return
+    const t = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
+      const saved = await fetchSavedLeague(league)
+      if (!saved || current.current !== league) return
+      setData(prev => {
+        const newer = !prev?.capturedAt || (saved.capturedAt && new Date(saved.capturedAt).getTime() > new Date(prev.capturedAt).getTime())
+        return newer ? saved : prev
+      })
+    }, QUIET_EVERY_MS)
+    return () => clearInterval(t)
+  }, [league])
 
   collect.current = (now = false) => {
     const p = askCollect(now)

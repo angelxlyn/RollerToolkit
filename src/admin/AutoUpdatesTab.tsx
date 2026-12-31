@@ -79,6 +79,7 @@ export function AutoUpdatesTab() {
         r.added.length || r.filled.length ? `Added ${r.added.length} miner${r.added.length === 1 ? '' : 's'}${r.added.length ? ` (${r.added.slice(0, 8).join(', ')}${r.added.length > 8 ? '…' : ''})` : ''}${r.filled.length ? `, new rarities for ${r.filled.length}` : ''}.` : 'No new miners.',
         `Read ${r.pages} page${r.pages === 1 ? '' : 's'}.`,
         r.skipped?.length ? `Couldn't read ${r.skipped.length}: ${r.skipped.slice(0, 6).join('; ')}${r.skipped.length > 6 ? '…' : ''}` : '',
+        r.waiting?.length ? `RollerCoin's Collection doesn't list these merge rarities yet: ${r.waiting.slice(0, 5).join('; ')}${r.waiting.length > 5 ? '…' : ''}.` : '',
       ].filter(Boolean).join(' ') } : { ok: false, text: r?.reason || r?.error || 'Did not collect.' })
       load()
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Failed.' }) } finally { setRunning(null) }

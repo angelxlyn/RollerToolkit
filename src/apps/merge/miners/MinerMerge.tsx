@@ -262,9 +262,19 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   const mPrice = (id: string) => (id && mprices[id]?.v) || 0
   const isUsd = (id: string) => mprices[id]?.c === 'USD'
   // a recipe's miners: copies of this miner (merged up the chain) and any other miners (bought or owned)
-  const isSelf = (id: string) => { const o = owners.get(id); return !!o && o.miner.id === miner.id && STEPS.indexOf(o.rarity as Rarity) >= fromIdx }
-  const selfOf = (r: string) => (recipeFor(r)?.miners ?? []).filter(mi => isSelf(mi.id)).map(mi => ({ r: owners.get(mi.id)!.rarity as Rarity, count: mi.count }))
-  const othersOf = (r: string) => (recipeFor(r)?.miners ?? []).filter(mi => !isSelf(mi.id))
+  // the rarity a recipe miner is this miner at (merged up the chain), or null for another miner. A miner id the
+  // database doesn't know (a new miner whose higher rarities aren't listed yet) is this miner one rarity down,
+  // when the recipe has no copy of this miner it does know
+  const selfRarity = (id: string, r: string): Rarity | null => {
+    const o = owners.get(id)
+    if (o) return o.miner.id === miner.id && STEPS.indexOf(o.rarity as Rarity) >= fromIdx ? o.rarity as Rarity : null
+    const rc = recipeFor(r)?.miners ?? []
+    if (rc.some(mi => owners.get(mi.id)?.miner.id === miner.id)) return null
+    const below = STEPS[STEPS.indexOf(r as Rarity) - 1]
+    return below && STEPS.indexOf(below) >= fromIdx ? below : null
+  }
+  const selfOf = (r: string) => (recipeFor(r)?.miners ?? []).flatMap(mi => { const sr = selfRarity(mi.id, r); return sr ? [{ r: sr, count: mi.count }] : [] })
+  const othersOf = (r: string) => (recipeFor(r)?.miners ?? []).filter(mi => !selfRarity(mi.id, r))
   const partsOf = (r: string) => (recipeFor(r)?.parts ?? []).map(p => ({ id: p.id, count: partsAfter(p.count, discount) }))
   // a part costs its marketplace price (no merging parts up here; the Parts tab does that)
   const partUnit = (id: string) => partPrice(prices, id)
@@ -782,7 +792,7 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
                   {edge}
                   <td className={cell} title={RARITY_LABEL[r]}><span className="flex justify-center"><RarityIcon rarity={r} size={16} /></span></td>
                   {gap}
-                  <td className={`${cell} text-right tabular-nums text-slate-200`}>{formatHashrate(miner[r]?.power ?? 0)}</td>
+                  <td className={`${cell} text-right tabular-nums text-slate-200`} title={miner[r]?.power == null ? 'RollerCoin hasn\'t listed this rarity\'s power yet' : undefined}>{miner[r]?.power != null ? formatHashrate(miner[r]!.power!) : '—'}</td>
                   {gap}
                   <td className={`${cell} text-right tabular-nums text-slate-200`}>{miner[r]?.bonus != null ? `${miner[r]!.bonus}%` : '—'}</td>
                   {gap}

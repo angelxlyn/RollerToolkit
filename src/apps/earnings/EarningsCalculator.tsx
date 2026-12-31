@@ -41,6 +41,7 @@ import { renderEarningsImage, copyEarningsImage } from './earningsImage'
 import { PowerSplitMenu, readSplit, EMPTY_SPLIT, type PowerSplitState } from './PowerSplitMenu'
 import { SortMenu, type EarningsSort } from './SortMenu'
 import { WithdrawalTimer } from './WithdrawalTimer'
+import { bankBalances, readOwner, setOwner, sameAccount, hasBalances, CHANGED, type Account } from './balances'
 import { AllLeagues } from './AllLeagues'
 import { LeagueComparison } from './LeagueComparison'
 import { useGoalVisible } from '../../desktop/widgets'
@@ -458,6 +459,8 @@ export default function EarningsCalculator() {
     setPower(value % 1 === 0 ? String(value) : value.toFixed(3))
     setUnit(u)
     setFetchedName(data.profile.name || data.profileName)
+    setProfileReal({ league: profileLeague ?? selectedLeague, powerGh: data.power.current_power,
+      account: { id: data.userId || data.profileName, name: data.profile.name || data.profileName, username: data.profileName } })
     setCollectAfterFetch(true)   // and get new live stats for that league, if the saved ones are old
   }
 
@@ -527,6 +530,18 @@ export default function EarningsCalculator() {
   const setInputMode = (m: 'auto' | 'manual') => { setInputModeState(m); localStorage.setItem(LS_MODE, m); setInputOpen(true) }
   const [inputOpen, setInputOpen] = useState(true)
   const [fetchedName, setFetchedName] = useState<string | null>(null)
+  // the player's own league and power, from the last username fetch: the saved balances (Withdrawal Timer, Goal)
+  // grow only at these real earnings, never at a power split, a typed power or another league being tried out
+  const [profileReal, setProfileReal] = useState<{ league: string; powerGh: number; account: Account } | null>(null)
+  // whose account the saved balances are (set when a balance is typed, or by the first fetch after that)
+  const [owner, setOwnerState] = useState<Account | null>(readOwner)
+  useEffect(() => { const f = () => setOwnerState(readOwner()); window.addEventListener(CHANGED, f); return () => window.removeEventListener(CHANGED, f) }, [])
+  const fetchedAccount = profileReal?.account ?? null
+  useEffect(() => {
+    if (fetchedAccount && !owner && hasBalances()) setOwner(fetchedAccount)
+    // your account fetched again: keep its shown name and username current (they can change; the id doesn't)
+    else if (fetchedAccount && owner && sameAccount(fetchedAccount, owner) && (fetchedAccount.name !== owner.name || fetchedAccount.username !== owner.username)) setOwner(fetchedAccount)
+  }, [fetchedAccount, owner])
 
   // Power split simulation (% of power per coin)
   const [split, setSplitState] = useState<PowerSplitState>(() => {
@@ -663,6 +678,7 @@ export default function EarningsCalculator() {
       const pct = split.to[currency] ?? 0
       const fromPct = split.from[currency] ?? 0
       const splitOn = Object.keys(split.from).length > 0 || Object.keys(split.to).length > 0
+      const fromAny = Object.values(split.from).some(v => (v ?? 0) > 0)
       const role: 'to' | 'from' | 'other' | null = !splitOn ? null : pct > 0 ? 'to' : fromPct > 0 ? 'from' : 'other'
       const baseNet = Math.max(0, netPowerGh - userPowerGh * fromPct / 100)
       // without a split, your power is already part of the network (never smaller than yours: a coin nobody mines
@@ -695,6 +711,9 @@ export default function EarningsCalculator() {
       rows.push({
         currency, reward, blockTime, netPowerGh, netShown: role === 'from' ? baseNet : role === 'to' ? netAfter : netPowerGh, role, nowUsdPerDay,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
+        // what the saved balances grow at: how your power is split now (the split's "Remove from" side, the coins you mine),
+        // or all of your power on each coin without one. Moving power to other coins is only a test, so it's left out
+        realPerDay: (fromAny ? nowShare : fullShare) * reward * blocksPerDay,
         autoReward, autoBlockTime,
         fromPaste: !!pasted, fromLive: !pasted && !!fromRc,
         hasOverride: manual[currency]?.reward != null || manual[currency]?.blockTime != null,
@@ -785,6 +804,18 @@ export default function EarningsCalculator() {
 
   const overrideCount = earnings.filter(r => r.hasOverride).length
   const isLoading = leaguesLoading || (settingsLoading && !live.data && !live.loading)
+  // your real earnings: fetched by username, your own league and power (not a typed power or another league), RollerCoin's
+  // block rewards (not manual ones), all of your power (a power split is only a test). null while trying something else
+  const isReal = inputMode === 'auto' && !!profileReal && sameAccount(fetchedAccount, owner) && selectedLeague === profileReal.league && blockMode === 'auto'
+    && Math.abs(userPowerGh - profileReal.powerGh) <= Math.max(1, profileReal.powerGh * 1e-3)
+  const realRates: Partial<Record<CurrencyKey, number>> | null = isReal ? Object.fromEntries(earnings.map(r => [r.currency, r.realPerDay])) : null
+  // those changed (new league stats, your power or league after a fetch) and have settled: the saved balances bank what
+  // they earned at the old rate, then go on at the new one. Nothing while testing, or before any earnings are known
+  const rateSig = realRates ? earnings.map(r => `${r.currency}:${r.realPerDay}`).join('|') : ''
+  useEffect(() => {
+    if (!realRates || isLoading || live.loading || !earnings.some(r => r.realPerDay > 0)) return
+    bankBalances(earnings.map(r => ({ currency: r.currency, perDay: r.realPerDay })))
+  }, [rateSig, isLoading, live.loading]) // eslint-disable-line react-hooks/exhaustive-deps
   const marketCurrencies: CurrencyKey[] = ['btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt']
 
   const handleOverrideChange = useCallback((c: CurrencyKey, f: 'reward' | 'blockTime', v: string) => {
@@ -1437,9 +1468,9 @@ export default function EarningsCalculator() {
               prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} rewards={rewards} times={times}
               minWithdrawals={MIN_WITHDRAWALS} onPick={league => { setSelectedLeague(league); setTab('earnings') }} />
           ) : tab === 'goal' ? (
-            <WithdrawalTimer mode="goal" rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
+            <WithdrawalTimer mode="goal" rows={earnings} realRates={realRates} owner={owner} fetched={fetchedAccount} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : tab === 'withdraw' ? (
-            <WithdrawalTimer rows={earnings} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
+            <WithdrawalTimer rows={earnings} realRates={realRates} owner={owner} fetched={fetchedAccount} prices={(priceData?.prices as unknown as Record<string, number>) ?? {}} />
           ) : (
           <div className="overflow-x-auto">
             {/* a narrow window: tighter columns, so the table fits without scrolling sideways */}
