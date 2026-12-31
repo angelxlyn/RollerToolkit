@@ -505,6 +505,21 @@ function surviveBuilds(sp: Hamster, level: number): { key: string; delta: number
   return [...byDelta].sort((a, b) => b[0] - a[0]).map(([delta, choices]) => ({ key: String(delta), delta, choices }))
 }
 
+/** when each passive ability first came to a hamster: its rank in release order (Relax Time −50% and +10% are the
+ *  same ability). A hamster's passives are listed oldest ability first, so a newer one like Remote Power goes last */
+const passiveRanks = new WeakMap<HamsterDb, Map<string, number>>()
+const baseAbility = (code: string) => code.replace(/^negative_/, '')
+function passiveFirstSeen(db: HamsterDb): Map<string, number> {
+  let ranks = passiveRanks.get(db)
+  if (ranks) return ranks
+  ranks = new Map()
+  Object.values(db.hamsters).sort(byRelease).forEach((h, i) => {
+    for (const code of Object.keys(nonZeroExtras(fixedExtras(h)))) if (!ranks!.has(baseAbility(code))) ranks!.set(baseAbility(code), i)
+  })
+  passiveRanks.set(db, ranks)
+  return ranks
+}
+
 /** a hamster's own abilities for filtering: always-on passives, Ability Builder buffs and ultimates (no debuffs) */
 function abilityCodes(s: Hamster): string[] {
   const codes = new Set<string>()
@@ -1133,7 +1148,11 @@ function HamsterDetail({ db, s, owned, onBack, onOpen }: { db: HamsterDb; s: Ham
   }, [setOpen])
   const [mapId, setMapId] = useState<string | null>(db.expeditions[0]?.id ?? null)
   const map = db.expeditions.find(e => e.id === mapId) ?? db.expeditions[0] ?? null
+  // oldest ability first (by when it first came to any hamster); the same age keeps RollerCoin's order
+  const firstSeen = passiveFirstSeen(db)
   const passives = Object.entries(nonZeroExtras(fixedExtras(s)))
+    .map((entry, i) => ({ entry, i, rank: firstSeen.get(baseAbility(entry[0])) ?? Infinity }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i).map(x => x.entry)
 
   // Smart Study points: shared with the Expeditions table
   const [extraStats, setExtraStats] = useState<Record<string, number>>(() => readJson(LS_EXTRA_STATS, {}))
@@ -1847,8 +1866,9 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                         className={`ml-1 flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-slate-300 transition hover:bg-white/[0.05]`}>
                         {/* fixed widths: the mark, the build's name and each effect, so the icons line up down the slot */}
                         <PickMark on={on} />
-                        {slot.kind !== 'abilities' && <span className="w-14 shrink-0 truncate text-slate-500">{option.title || `Build ${oi + 1}`}</span>}
-                        <BuilderEffectValues option={option} level={d.level} cellClass="min-w-[5rem]" />
+                        {/* a build's own name, if it has one ("Build 1" says nothing the pick mark doesn't) */}
+                        {slot.kind !== 'abilities' && option.title && !/^build\s*\d+$/i.test(option.title.trim()) && <span className="w-14 shrink-0 truncate text-slate-500">{option.title}</span>}
+                        <BuilderEffectValues option={option} level={d.level} short cellClass="min-w-[7.5rem]" />
                       </button>
                     )
                   })}
@@ -1918,9 +1938,10 @@ function HamsterCompare({ db, owned, selectedIds, onChange }: {
                       </span>
                     ) : (
                       // the tiers in a grid: (pick,) tier, effect and charge each in a column, so they line up
-                      // as wide as the column at most: the effect column takes what's left and wraps there (on a phone a
-                      // long effect ran into the next hamster's column)
-                      <span className="grid max-w-full items-center gap-x-2 gap-y-0.5 pl-5 text-xs text-slate-300"
+                      // only as wide as its content (a wide column spread tier, effect and charge far apart), and as wide as
+                      // the column at most: the effect column takes what's left and wraps there (on a phone a long effect ran
+                      // into the next hamster's column)
+                      <span className="grid w-max max-w-full items-center gap-x-3 gap-y-0.5 pl-5 text-xs text-slate-300"
                         style={{ gridTemplateColumns: `${pickable ? 'auto ' : ''}auto ${g.tiers.some(u => ultEffect(u)) ? 'minmax(0, max-content) ' : ''}auto` }}>
                         {/* a row per tier (a subgrid, so its cells keep the columns): the whole row picks it */}
                         {g.tiers.map((u, i) => (
@@ -2127,8 +2148,9 @@ function bonusShown(code: string, value: number, short = false, probability?: nu
   const v = +Math.abs(value).toFixed(2)
   // rest relay is in seconds: RollerCoin shows it as minutes ("5 MIN")
   // Remote Bonus and Remote Power multiply something (RollerCoin: "(Stats Sum) × 1%", "Miners Power × 3")
-  // Speed Up Walk, per hour like the other walks (RollerCoin's 1 per 2h = 0.5/h; when it fails, 1 per 4h alive = 0.25/h)
-  if (base === 'speed_up_walk') { const v = speedUpPerHour(value); return short ? `${v}/h` : `${v} Speed Up/h · Failed: ${speedUpPerHour(value, 4)} Speed Up/h Alive` }
+  // Speed Up Walk: short, per hour like the other walks (RollerCoin's 1 per 2h = 0.5/h); written out, as RollerCoin gives it:
+  // so many per 2 full hours of a won expedition, and per 4 hours alive in a lost one
+  if (base === 'speed_up_walk') { const n = +Math.abs(value).toFixed(3); return short ? `${speedUpPerHour(value)} Spd Up/h` : `${n} Speed Up/2h · Failed: ${n} Speed Up/4h Alive` }
   // Keep It Going: an on/off ability (its value doesn't matter)
   if (base === 'keep_it_going') return short ? 'No rest' : 'No Rest After a Win · 3× Rest After a Loss'
   // a single chest needs no number (two or more: "+2")
@@ -2340,7 +2362,19 @@ function BuildTable({ slot, level, picked, onPick }: { slot: BuilderSlot; level:
   )
 }
 
-function BonusValue({ code, value, className, description, named, probability, flow }: { code: string; value: number; className?: string; description?: string; named?: boolean; probability?: number
+/** a short name for tight spots ("Loot +50%", "Relax −30%"): icons alone are hard to tell apart, and phones have no hover.
+ *  Values that already say what they are ("Miners Power × 3", "10% Chance · Loot ×5", "1 Speed Up/2h") get none */
+const SHORT_NAME: Record<string, string> = {
+  survive_percent: 'Survive', speed_percent: 'Expe. Time', loot_percent: 'Loot', xp_percent: 'XP', cooldown_percent: 'Relax',
+  games_boost_percent: 'Games', buyback_discount: 'Buyback', base_xp_share_percent: 'Influencer', overtime_duty_percent: 'Overtime',
+  rapid_lvl_up: 'Rapid Lvl Up', set_influencer: 'Set Influencer', rest_relay: 'Rest Relay', charge_relay: 'Charge Relay',
+}
+const SAYS_ITSELF = new Set(['lucky_haul', 'speed_up_walk', 'remote_power', 'remote_bonus', 'local_expert', 'lucky_charge', 'keep_it_going', 'rlt_walk'])
+const shortName = (base: string) => SAYS_ITSELF.has(base) ? null : SHORT_NAME[base] ?? abilityName(base)
+
+function BonusValue({ code, value, className, description, named, short, probability, flow }: { code: string; value: number; className?: string; description?: string; named?: boolean
+  /** a short name before the value (where the full one doesn't fit) */
+  short?: boolean; probability?: number
   /** one line of text that wraps like a sentence (a long one, like Keep It Going's, doesn't split into two columns) */
   flow?: boolean }) {
   const base = code.replace(/^negative_/, '')
@@ -2351,6 +2385,7 @@ function BonusValue({ code, value, className, description, named, probability, f
     : bonusText(code, value)
   const accessibleLabel = description ? `${description} · ${label}` : label
   const shown = bonusShown(code, value, false, probability)
+  const tag = short && !named ? shortName(base) : null
   if (flow) return (
     <span className={`leading-snug ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
       <span className="mr-1 inline-block align-[-2px]"><BonusIcon code={abilityIcon(code)} Fallback={Icon} /></span>
@@ -2359,19 +2394,20 @@ function BonusValue({ code, value, className, description, named, probability, f
   )
   return (
     <span className={`inline-flex items-center gap-1 font-bold tabular-nums ${className ?? ''}`} title={accessibleLabel} aria-label={accessibleLabel}>
-      <BonusIcon code={abilityIcon(code)} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}{shown}
+      <BonusIcon code={abilityIcon(code)} Fallback={Icon} />{named && <span className="font-normal text-slate-300">{abilityName(base)}</span>}
+      {tag && <span className="font-normal text-slate-400">{tag}</span>}{shown}
     </span>
   )
 }
 /** a build's effects as icon + value (hover: the ability and its value). `cellClass`: a fixed width per effect,
  *  so the icons of the builds below each other line up */
-function BuilderEffectValues({ option, level, className, named, cellClass }: { option: BuilderOption; level: number; className?: string; named?: boolean; cellClass?: string }) {
+function BuilderEffectValues({ option, level, className, named, short, cellClass }: { option: BuilderOption; level: number; className?: string; named?: boolean; short?: boolean; cellClass?: string }) {
   return (
     <span className={`inline-flex flex-wrap items-center ${cellClass ? '' : named ? 'gap-x-3' : 'gap-x-1.5'} gap-y-0.5 ${className ?? ''}`}>
       {builderEffects(option).map((effect, index) => {
         const value = builderValueAtLevel(effect, level)
         const item = effect.code
-          ? <BonusValue code={effect.code} value={value} named={named} probability={effect.probability} />
+          ? <BonusValue code={effect.code} value={value} named={named} short={short} probability={effect.probability} />
           : <span className="inline-flex items-center gap-1 font-bold tabular-nums" title={effect.title || 'Ability'}>
             <Zap className="h-3.5 w-3.5 text-purple-300" />{value}
           </span>

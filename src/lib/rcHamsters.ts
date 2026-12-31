@@ -711,8 +711,10 @@ export const luckyChargeDoes = (value: number) => value > 1
  */
 /** Speed Up Walk per hour: RollerCoin's number is per 2 hours (1 = 0.5/h) */
 export const speedUpPerHour = (value: number, hours = 2) => +(Math.abs(value) / hours).toFixed(3)
-export const speedUpWalkDoes = (value: number) =>
-  `${speedUpPerHour(value)} Speed Up items per hour of a successful expedition, given every 2 full hours (${speedUpPerHour(value, 4)} per hour alive if it fails)`
+export const speedUpWalkDoes = (value: number) => {
+  const n = +Math.abs(value).toFixed(3)
+  return `${n} Speed Up item${n === 1 ? '' : 's'} for every 2 full hours of a successful expedition (every 4 hours alive if it fails)`
+}
 export const KEEP_IT_GOING_DOES = 'no rest after a successful expedition, but triple the rest after a failed one'
 export const ULT_LABEL: Record<string, string> = {
   fast_track: 'Fast Track', pirate_luck: 'Pirate Luck', smart_study: 'Smart Study', loot_conversion: 'Loot Conversion',
