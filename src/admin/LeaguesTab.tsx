@@ -20,7 +20,7 @@ const num = (v: string) => { const n = Number(v.replace(/,/g, '')); return v.tri
 const INPUT = 'bg-tint-0a0710 border border-slate-700/80 rounded-lg text-xs text-white px-2 py-1.5 font-mono focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20'
 
 function problem(d: Draft, all: Draft[]): string | null {
-  if (!/^[a-z0-9]+$/i.test(d.id.trim())) return 'League ID: letters and numbers only'
+  if (!/^[a-f0-9]{24}$/i.test(d.id.trim())) return 'League ID: RollerCoin\'s 24-character id (0-9, a-f)'
   if (all.filter(x => x.id.trim() === d.id.trim()).length > 1) return `League ID ${d.id.trim()} is used twice`
   const name = d.name.trim().toUpperCase()
   if (!name) return 'Name is empty'

@@ -21,13 +21,13 @@ const listeners = new Set<() => void>()
 function apply(d: PartsData | null) {
   if (!d) return
   const parts = (d.parts ?? []).filter(p => p?.part_id && PART_TYPES.includes(p.part_type as PartType) && RARITIES.includes(p.rarity as PartRarity))
-  const forge = (d.forge ?? []).map(f => [num(f.level), num(f.discount_percent)] as const).filter(([l, p]) => l !== null && l >= 1 && p !== null)
+  const forge = (d.forge ?? []).map(f => [num(f.level), num(f.discount_percent)] as const).filter(([l, p]) => l !== null && l >= 1 && p !== null && p >= 0 && p <= 100)
   if (parts.length) {
     for (const k of Object.keys(PART_IDS)) delete PART_IDS[k]
     for (const p of parts) {
       PART_IDS[p.part_id] = { part: p.part_type as PartType, rarity: p.rarity as PartRarity }
       const req = num(p.required_parts), fee = num(p.merge_fee)
-      if (p.rarity !== 'common' && req !== null && req > 0 && fee !== null) {
+      if (p.rarity !== 'common' && req !== null && req >= 1 && fee !== null && fee >= 0) {
         CONVERTERS[p.part_type as PartType][p.rarity as Exclude<PartRarity, 'common'>] = { requiredParts: Math.round(req), mergeFee: fee }
       }
     }

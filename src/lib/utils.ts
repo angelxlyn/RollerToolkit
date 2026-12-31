@@ -157,7 +157,7 @@ export const RC = {
     currencyIcon: (symbol: string) => {
         const s = symbol.toLowerCase();
         const iconName = s === 'pol' ? 'matic' : s;
-        return LOCAL_COINS[iconName] ?? rcImg(`https://rollercoin.com/static/img/wallet/${iconName}.svg`);
+        return LOCAL_COINS[iconName] ?? rcImg(`https://rollercoin.com/static/img/wallet/${encodeURIComponent(iconName)}.svg`);
     },
 
     partImage: (id: string) =>

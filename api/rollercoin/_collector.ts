@@ -213,7 +213,7 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   const codes = liveCodesOf(await loadCurrencies(sb))
   await mapLimit(Object.entries(await loadLeagueIds(sb)), 6, async ([name, id]) => {
     try {
-      const r = await rcRequest(`/api/league/league-power-distribution-info?league_id=${id}`, { token: access })
+      const r = await rcRequest(`/api/league/league-power-distribution-info?league_id=${encodeURIComponent(id)}`, { token: access })
       const rows = Array.isArray(r.json?.data) ? r.json.data : []
       const cur = r.json?.success ? liveCurrencies(rows, codes) : {}
       if (Object.keys(cur).length) leagues[name] = cur; else failed.push(name)

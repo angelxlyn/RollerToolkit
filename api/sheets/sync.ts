@@ -246,12 +246,12 @@ async function syncCurrencies(supabase: any, sheets: any, sheetId: string, sheet
     const id = get('id').toLowerCase()
     if (!id) continue
     const decimals = num(get('decimals')), scale = num(get('scale'))
-    if (!/^[a-z0-9_]+$/.test(id) || !get('symbol') || decimals === null || scale === null || scale <= 0) { skipped.push(id); continue }
+    if (!/^[a-z0-9_]+$/.test(id) || !get('symbol') || decimals === null || decimals < 0 || decimals > 12 || scale === null || scale <= 0) { skipped.push(id); continue }
     upserts.push({
       id, name: get('name') || get('symbol'), symbol: get('symbol').toUpperCase(),
       in_game: /^(true|yes|1|y)$/i.test(get('in_game')), decimals: Math.round(decimals), sort_order: upserts.length + 1,
-      rc_code: get('rc_code') || null, scale, min_withdraw: num(get('min_withdraw')), binance: get('binance').toUpperCase() || null,
-      coingecko: get('coingecko').toLowerCase() || null, usd_price: num(get('usd_price')),
+      rc_code: get('rc_code') || null, scale, min_withdraw: num(get('min_withdraw')), binance: /^[A-Z0-9]{2,20}$/.test(get('binance').toUpperCase()) ? get('binance').toUpperCase() : null,
+      coingecko: /^[a-z0-9-]{1,60}$/.test(get('coingecko').toLowerCase()) ? get('coingecko').toLowerCase() : null, usd_price: num(get('usd_price')),
       aliases: get('aliases').toLowerCase(), color: get('color') || null, updated_at: new Date().toISOString(),
     })
   }
@@ -282,7 +282,8 @@ async function syncLeagues(supabase: any, sheets: any, sheetId: string, sheetTit
   const skipped: string[] = []
   const upserts = rows.flatMap((r, i) => {
     const min = numOrNull(r.min_power_gh)
-    if (min === null || min < 0) { skipped.push(r.name); return [] }
+    // RollerCoin's league ids are 24 hex characters (anything else couldn't read the league's stats)
+    if (min === null || min < 0 || !/^[a-f0-9]{24}$/i.test(r.id)) { skipped.push(r.name); return [] }
     return [{ id: r.id, name: r.name.toUpperCase().replace(/\s+/g, ' '), min_power_gh: min, sort_order: i + 1, updated_at: new Date().toISOString() }]
   })
   if (upserts.length) {
@@ -309,8 +310,9 @@ async function syncParts(supabase: any, sheets: any, sheetId: string, optional =
     const upserts = (await readColumns(sheets, sheetId, partsTab, PART_SHEET_COLUMNS)).filter(r => r.part_id).flatMap((r, i) => {
       const type = r.part_type.toLowerCase(), rarity = r.rarity.toLowerCase()
       if (!PART_TYPES.includes(type) || !PART_RARITIES.includes(rarity)) { skipped.push(r.part_id); return [] }
-      const req = numOrNull(r.required_parts)
-      return [{ part_id: r.part_id, part_type: type, rarity, required_parts: req === null ? null : Math.round(req), merge_fee: numOrNull(r.merge_fee), sort_order: i + 1, updated_at: now }]
+      const req = numOrNull(r.required_parts), fee = numOrNull(r.merge_fee)
+      if (rarity !== 'common' && ((req !== null && req < 1) || (fee !== null && fee < 0))) { skipped.push(r.part_id); return [] }
+      return [{ part_id: r.part_id, part_type: type, rarity, required_parts: req === null ? null : Math.round(req), merge_fee: fee, sort_order: i + 1, updated_at: now }]
     })
     if (upserts.length) {
       const { error } = await supabase.from('parts').upsert(upserts, { onConflict: 'part_id' })
@@ -321,7 +323,7 @@ async function syncParts(supabase: any, sheets: any, sheetId: string, optional =
   if (forgeTab) {
     const upserts = (await readColumns(sheets, sheetId, forgeTab, FORGE_SHEET_COLUMNS)).flatMap(r => {
       const level = numOrNull(r.level), discount = numOrNull(r.discount_percent)
-      return level === null || level < 1 || discount === null ? [] : [{ level: Math.round(level), discount_percent: discount, updated_at: now }]
+      return level === null || level < 1 || discount === null || discount < 0 || discount > 100 ? [] : [{ level: Math.round(level), discount_percent: discount, updated_at: now }]
     })
     if (upserts.length) {
       const { error } = await supabase.from('forge_levels').upsert(upserts, { onConflict: 'level' })

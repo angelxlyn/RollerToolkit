@@ -105,7 +105,7 @@ const listeners = new Set<() => void>()
 
 /** use this list from now on (an empty or broken one is ignored); pages that use useCurrencies() draw again */
 export function applyCurrencies(list: CurrencyDef[]) {
-  const ok = list.filter(c => c && /^[a-z0-9_]+$/.test(c.key) && c.symbol && Number.isFinite(c.decimals) && Number.isFinite(c.scale) && c.scale > 0)
+  const ok = list.filter(c => c && /^[a-z0-9_]+$/.test(c.key) && c.symbol && Number.isInteger(c.decimals) && c.decimals >= 0 && c.decimals <= 12 && Number.isFinite(c.scale) && c.scale > 0)
   if (!ok.length || JSON.stringify(ok) === JSON.stringify(CURRENCIES)) return
   fill(ok)
   version++

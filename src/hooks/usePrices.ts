@@ -51,7 +51,7 @@ async function fetchFromBinance(): Promise<Fetched> {
 
 // ── CoinGecko ─────────────────────────────────
 async function fetchFromCoinGecko(): Promise<Fetched> {
-    const ids = Object.values(COINGECKO_IDS).join(',')
+    const ids = encodeURIComponent(Object.values(COINGECKO_IDS).join(','))
     const res = await fetch(
         `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`,
         { signal: AbortSignal.timeout(8000) }
