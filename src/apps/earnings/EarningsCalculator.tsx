@@ -153,7 +153,8 @@ function exactAmount(value: number | null | undefined): string {
 // ── Paste parser ──────────────────────────────
 /** "just now", "12 min ago", "3 h ago" */
 function agoText(iso: string): string {
-  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  // whole minutes passed (rounded down: 4 min 46 s is "4 min ago", not 5)
+  const min = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
   if (min < 1) return 'just now'
   if (min < 60) return `${min} min ago`
   const h = Math.floor(min / 60), m = min % 60
@@ -371,7 +372,7 @@ export default function EarningsCalculator() {
   useEffect(() => {
     if (!collectAfterFetch) return
     setCollectAfterFetch(false)
-    live.refresh()
+    live.refreshQuiet()   // no "already up to date" note: the fetch was for the profile
   }, [collectAfterFetch, selectedLeague]) // eslint-disable-line react-hooks/exhaustive-deps
   const [blockNotice, setBlockNotice] = useState<{
     id: string
@@ -923,6 +924,8 @@ export default function EarningsCalculator() {
               ? live.error
               : 'Click Paste Stats to set the network details'}
       </p>
+      {/* why a refresh / username fetch didn't bring new stats */}
+      {live.note && !pasteApplied && <p className="text-xs text-amber-300/90 mt-1">{live.note}</p>}
     </div>
   )
 

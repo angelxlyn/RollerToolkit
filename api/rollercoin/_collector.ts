@@ -175,7 +175,7 @@ export async function collectorStatus(): Promise<CollectorStatus> {
   }
 }
 
-export interface CollectResult { ran: boolean; ok?: boolean; leagues?: number; reason?: string }
+export interface CollectResult { ran: boolean; ok?: boolean; leagues?: number; reason?: string; nextAt?: string }
 
 export async function collectLiveStats({ force = false } = {}): Promise<CollectResult> {
   const sb = createServiceSupabase()
@@ -185,7 +185,10 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   if (!row?.refresh_token) return { ran: false, reason: 'No collector login set.' }
   if (row.status === 'expired') return { ran: false, reason: 'The collector login expired. Set a new one in the admin page.' }
   if (row.lock_until && new Date(row.lock_until).getTime() > now) return { ran: false, reason: 'Already collecting.' }
-  if (!force && row.last_run_at && now - new Date(row.last_run_at).getTime() < EVERY_MS) return { ran: false, reason: 'Collected recently.' }
+  if (!force && row.last_run_at && now - new Date(row.last_run_at).getTime() < EVERY_MS) {
+    // nextAt: when the next read can happen (the page tells the player)
+    return { ran: false, reason: 'Collected recently.', nextAt: new Date(new Date(row.last_run_at).getTime() + EVERY_MS).toISOString() }
+  }
 
   // claim the run: only if nobody changed the row since we read it (two visitors at once: one wins)
   const runId = `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`
