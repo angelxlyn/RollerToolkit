@@ -114,7 +114,7 @@ create trigger miners_touch_updated_at before update on public.miners
   for each row execute function public.touch_updated_at();
 
 -- ── Leagues, currencies, and block rewards / block times per league and currency ─────────
--- League IDs are RollerCoin's league image IDs; construct image URLs from the ID.
+-- League IDs are RollerCoin's league ids: its league stats use them, and its icons are named by them.
 -- currencies: the site's currency list (admin page → Currencies, or the Currencies sheet). Adding one there is all a
 -- new RollerCoin currency needs. league_currency_data: a row per league and currency (Block Rewards / Block Times).
 create table if not exists public.leagues (
@@ -168,21 +168,21 @@ drop policy if exists "league currency data is public" on public.league_currency
 create policy "league currency data is public" on public.league_currency_data for select using (true);
 
 insert into public.leagues (id, name, min_power_gh, sort_order) values
-  ('68af01ce48490927df92d687', 'BRONZE I',       0,                 1),
-  ('68af01ce48490927df92d686', 'BRONZE II',      25000000,          2),
-  ('68af01ce48490927df92d685', 'BRONZE III',     50000000,          3),
-  ('68af01ce48490927df92d684', 'SILVER I',       100000000,         4),
-  ('68af01ce48490927df92d683', 'SILVER II',      150000000,         5),
-  ('68af01ce48490927df92d682', 'SILVER III',     250000000,         6),
-  ('68af01ce48490927df92d681', 'GOLD I',         800000000,         7),
-  ('68af01ce48490927df92d680', 'GOLD II',        1800000000,        8),
-  ('68af01ce48490927df92d67f', 'GOLD III',       6000000000,        9),
-  ('68af01ce48490927df92d67e', 'PLATINUM I',     20000000000,       10),
-  ('68af01ce48490927df92d67d', 'PLATINUM II',    60000000000,       11),
-  ('68af01ce48490927df92d67c', 'PLATINUM III',   90000000000,       12),
-  ('68af01ce48490927df92d67b', 'DIAMOND I',      180000000000,      13),
-  ('68af01ce48490927df92d67a', 'DIAMOND II',     350000000000,      14),
-  ('68af01ce48490927df92d679', 'DIAMOND III',    800000000000,      15),
+  ('6a846d84d4be9e1aa9a15591', 'BRONZE I',       0,                 1),
+  ('6a846d84d4be9e1aa9a15592', 'BRONZE II',      25000000,          2),
+  ('6a846d84d4be9e1aa9a15593', 'BRONZE III',     50000000,          3),
+  ('6a846d84d4be9e1aa9a15594', 'SILVER I',       100000000,         4),
+  ('6a846d84d4be9e1aa9a15595', 'SILVER II',      150000000,         5),
+  ('6a846d84d4be9e1aa9a15596', 'SILVER III',     250000000,         6),
+  ('6a846d84d4be9e1aa9a15597', 'GOLD I',         800000000,         7),
+  ('6a846d84d4be9e1aa9a15598', 'GOLD II',        1800000000,        8),
+  ('6a846d84d4be9e1aa9a15599', 'GOLD III',       6000000000,        9),
+  ('6a846d84d4be9e1aa9a1559a', 'PLATINUM I',     20000000000,       10),
+  ('6a846d84d4be9e1aa9a1559b', 'PLATINUM II',    60000000000,       11),
+  ('6a846d84d4be9e1aa9a1559c', 'PLATINUM III',   90000000000,       12),
+  ('6a846d84d4be9e1aa9a1559d', 'DIAMOND I',      180000000000,      13),
+  ('6a846d84d4be9e1aa9a1559e', 'DIAMOND II',     350000000000,      14),
+  ('6a846d84d4be9e1aa9a1559f', 'DIAMOND III',    800000000000,      15),
   ('6a846d84d4be9e1aa9a155a0', 'TITAN I',        1600000000000,     16),
   ('6a846d84d4be9e1aa9a155a1', 'TITAN II',       2800000000000,     17),
   ('6a846d84d4be9e1aa9a155a2', 'TITAN III',      5000000000000,     18),
@@ -192,35 +192,18 @@ insert into public.leagues (id, name, min_power_gh, sort_order) values
   ('6a846d84d4be9e1aa9a155a6', 'LEGEND',         100000000000000000,22)
 on conflict do nothing;   -- the starting list only: edits made on the admin page or in the Leagues sheet stay
 
--- rc_league_id: RollerCoin's id for the league in its league stats (not the same as the picture id for every league)
-alter table public.leagues
-  add column if not exists rc_league_id text,
-  add column if not exists updated_at   timestamptz not null default now();
+alter table public.leagues add column if not exists updated_at timestamptz not null default now();
 alter table public.leagues drop constraint if exists leagues_sort_order_key;   -- reordering moves numbers around
-update public.leagues l set rc_league_id = v.rc from (values
-  ('BRONZE I', '6a846d84d4be9e1aa9a15591'),
-  ('BRONZE II', '6a846d84d4be9e1aa9a15592'),
-  ('BRONZE III', '6a846d84d4be9e1aa9a15593'),
-  ('SILVER I', '6a846d84d4be9e1aa9a15594'),
-  ('SILVER II', '6a846d84d4be9e1aa9a15595'),
-  ('SILVER III', '6a846d84d4be9e1aa9a15596'),
-  ('GOLD I', '6a846d84d4be9e1aa9a15597'),
-  ('GOLD II', '6a846d84d4be9e1aa9a15598'),
-  ('GOLD III', '6a846d84d4be9e1aa9a15599'),
-  ('PLATINUM I', '6a846d84d4be9e1aa9a1559a'),
-  ('PLATINUM II', '6a846d84d4be9e1aa9a1559b'),
-  ('PLATINUM III', '6a846d84d4be9e1aa9a1559c'),
-  ('DIAMOND I', '6a846d84d4be9e1aa9a1559d'),
-  ('DIAMOND II', '6a846d84d4be9e1aa9a1559e'),
-  ('DIAMOND III', '6a846d84d4be9e1aa9a1559f'),
-  ('TITAN I', '6a846d84d4be9e1aa9a155a0'),
-  ('TITAN II', '6a846d84d4be9e1aa9a155a1'),
-  ('TITAN III', '6a846d84d4be9e1aa9a155a2'),
-  ('EMERALD I', '6a846d84d4be9e1aa9a155a3'),
-  ('EMERALD II', '6a846d84d4be9e1aa9a155a4'),
-  ('EMERALD III', '6a846d84d4be9e1aa9a155a5'),
-  ('LEGEND', '6a846d84d4be9e1aa9a155a6')
-) as v(name, rc) where l.name = v.name and l.rc_league_id is null;
+
+-- Leagues used to keep RollerCoin's league id apart (rc_league_id) from an older picture id. RollerCoin's ids give the
+-- icons too, so each league's id becomes its RollerCoin id (its block rewards follow) and that column goes.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'leagues' and column_name = 'rc_league_id') then
+    update public.leagues set id = rc_league_id where rc_league_id is not null and rc_league_id <> id;
+    alter table public.leagues drop column rc_league_id;
+  end if;
+end $$;
 
 -- the starting list. Running this again only fills in what's still empty, so edits made on the admin page stay.
 insert into public.currencies (id, name, symbol, in_game, decimals, sort_order, rc_code, scale, min_withdraw, binance, coingecko, usd_price, aliases, color) values

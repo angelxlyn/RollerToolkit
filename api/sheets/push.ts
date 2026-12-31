@@ -221,7 +221,8 @@ async function pushCurrencies(supabase: any, sheets: any, sheetId: string, sheet
 /** a table's rows to a tab: the column titles, then a row per record */
 async function writeColumns(sheets: any, sheetId: string, tab: string, columns: readonly (readonly [string, string])[], records: any[]) {
   const values = [columns.map(([title]) => title), ...records.map(r => columns.map(([, col]) => r[col] ?? ''))]
-  await clearAndWrite(sheets, sheetId, `'${tab}'!A:${columnLetter(columns.length)}`, values)
+  // cleared a few columns past the last, so a column taken off (like the old rc_league_id) leaves nothing behind
+  await clearAndWrite(sheets, sheetId, `'${tab}'!A:${columnLetter(columns.length + 3)}`, values)
 }
 
 async function pushLeagues(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {

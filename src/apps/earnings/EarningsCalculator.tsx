@@ -737,7 +737,7 @@ export default function EarningsCalculator() {
         currency, reward, blockTime, netPowerGh, netShown: role === 'from' ? (checkOnly ? netPowerGh : baseNet) : role === 'to' ? netAfter : netPowerGh, checkOnly,
         // a "Currently Mining" coin while checking your split: its % of your power, and your split's part of the row's
         // values (for its second row)
-        splitPct: role === 'from' && checkOnly ? fromPct : null,
+        splitPct: role === 'from' && checkOnly && fromPct < 100 ? fromPct : null,   // 100%: the same as its first row, so no second row
         splitRatio: role === 'from' && checkOnly && fullShare > 0 ? nowShare / fullShare : 0, role, nowUsdPerDay,
         perBlock, perDay, perWeek, perMonth, perYear, perCustom, usdPerDay, fullUsdPerDay, pct, minWithdraw, withdrawDays,
         // what the saved balances grow at: how your power is split now (the split's "Currently Mining" side, the coins you mine),

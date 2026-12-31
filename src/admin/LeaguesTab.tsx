@@ -11,17 +11,17 @@ import { Button } from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { ErrorState } from '../components/ui/ErrorState'
 
-interface LeagueRow { id: string; name: string; min_power_gh: number | string; sort_order: number; rc_league_id?: string | null }
+interface LeagueRow { id: string; name: string; min_power_gh: number | string; sort_order: number }
 /** one league as typed (every field text, so half-typed numbers stay); was = its id when loaded (empty: new) */
-interface Draft { was: string; id: string; name: string; min_power_gh: string; rc_league_id: string }
+interface Draft { was: string; id: string; name: string; min_power_gh: string }
 
-const toDraft = (r: LeagueRow): Draft => ({ was: r.id, id: r.id, name: r.name, min_power_gh: String(r.min_power_gh ?? ''), rc_league_id: r.rc_league_id ?? '' })
+const toDraft = (r: LeagueRow): Draft => ({ was: r.id, id: r.id, name: r.name, min_power_gh: String(r.min_power_gh ?? '') })
 const num = (v: string) => { const n = Number(v.replace(/,/g, '')); return v.trim() === '' || !Number.isFinite(n) ? null : n }
 const INPUT = 'bg-tint-0a0710 border border-slate-700/80 rounded-lg text-xs text-white px-2 py-1.5 font-mono focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20'
 
 function problem(d: Draft, all: Draft[]): string | null {
-  if (!/^[a-z0-9]+$/i.test(d.id.trim())) return 'Picture ID: letters and numbers only'
-  if (all.filter(x => x.id.trim() === d.id.trim()).length > 1) return `Picture ID ${d.id.trim()} is used twice`
+  if (!/^[a-z0-9]+$/i.test(d.id.trim())) return 'League ID: letters and numbers only'
+  if (all.filter(x => x.id.trim() === d.id.trim()).length > 1) return `League ID ${d.id.trim()} is used twice`
   const name = d.name.trim().toUpperCase()
   if (!name) return 'Name is empty'
   if (all.filter(x => x.name.trim().toUpperCase() === name).length > 1) return `${name} is there twice`
@@ -30,7 +30,7 @@ function problem(d: Draft, all: Draft[]): string | null {
   return null
 }
 
-/** Admin: the leagues (the "leagues" table): names, order, the power each starts at, and RollerCoin's ids for them. */
+/** Admin: the leagues (the "leagues" table): names, order, the power each starts at, and RollerCoin's id for each. */
 export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
   const { user } = useAuth()
   const [rows, setRows] = useState<Draft[] | null>(null)
@@ -75,12 +75,12 @@ export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
     try {
       const now = new Date().toISOString()
       for (const id of removed) await adminMutate('delete', 'leagues', undefined, { id })
-      // a changed picture ID: the row's id changes (its block rewards follow it)
+      // a changed league ID: the row's id changes (its block rewards follow it)
       for (const d of rows) if (d.was && d.was !== d.id.trim()) await adminMutate('update', 'leagues', { id: d.id.trim() }, { id: d.was })
       // names first under a temporary one, so swapping two names doesn't clash on the way
       const upserts = rows.map((d, i) => ({
         id: d.id.trim(), name: d.name.trim().toUpperCase().replace(/\s+/g, ' '), min_power_gh: num(d.min_power_gh),
-        rc_league_id: d.rc_league_id.trim() || null, sort_order: i + 1, updated_at: now,
+        sort_order: i + 1, updated_at: now,
       }))
       await adminMutate('upsert', 'leagues', upserts.map(u => ({ ...u, name: `${u.name} (saving ${u.id})` })), { onConflict: 'id' })
       await adminMutate('upsert', 'leagues', upserts, { onConflict: 'id' })
@@ -105,8 +105,8 @@ export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
       <Card>
         <p className="text-xs leading-relaxed text-slate-400">
           The leagues, lowest first. <b className="text-slate-200">Min power</b> is in Gh/s (where the league starts).
-          The <b className="text-slate-200">Picture ID</b> is the league&apos;s icon on RollerCoin; the <b className="text-slate-200">RollerCoin ID</b> is
-          the <code>league_id</code> its league stats use (the collector reads every league by it).
+          The <b className="text-slate-200">League ID</b> is RollerCoin&apos;s id for the league: the <code>league_id</code> its league stats
+          use (the collector reads every league by it) and the name of its icon.
         </p>
       </Card>
       <Card padding="none">
@@ -116,8 +116,7 @@ export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
               <tr className="border-b border-slate-700/50 bg-tint-130d1f/40 text-left text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 <th className="px-3 py-3">Name</th>
                 <th className="px-2 py-3">Min power (Gh/s)</th>
-                <th className="px-2 py-3">Picture ID</th>
-                <th className="px-2 py-3">RollerCoin ID</th>
+                <th className="px-2 py-3">League ID</th>
                 <th className="px-2 py-3" />
               </tr>
             </thead>
@@ -140,7 +139,6 @@ export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
                       </div>
                     </td>
                     <td className="px-2 py-2"><input value={d.id} onChange={e => set(i, { id: e.target.value })} className={`${INPUT} w-56`} /></td>
-                    <td className="px-2 py-2"><input value={d.rc_league_id} onChange={e => set(i, { rc_league_id: e.target.value })} className={`${INPUT} w-56`} /></td>
                     <td className="px-2 py-2">
                       <div className="flex items-center gap-1 text-slate-400">
                         <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="rounded p-1 hover:bg-slate-800 hover:text-white disabled:opacity-30" title="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
@@ -156,7 +154,7 @@ export function LeaguesTab({ onSaved }: { onSaved?: () => void }) {
         </div>
       </Card>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setRows([...rows, { was: '', id: '', name: '', min_power_gh: '', rc_league_id: '' }])}>Add League</Button>
+        <Button variant="outline" size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => setRows([...rows, { was: '', id: '', name: '', min_power_gh: '' }])}>Add League</Button>
         {changed && <Button variant="outline" size="sm" onClick={() => void load()}>Cancel</Button>}
         {changed && (
           <Button size="sm" loading={saving} disabled={firstProblem >= 0} icon={<Save className="h-3.5 w-3.5" />} onClick={() => void save()}

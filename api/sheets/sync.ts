@@ -283,7 +283,7 @@ async function syncLeagues(supabase: any, sheets: any, sheetId: string, sheetTit
   const upserts = rows.flatMap((r, i) => {
     const min = numOrNull(r.min_power_gh)
     if (min === null || min < 0) { skipped.push(r.name); return [] }
-    return [{ id: r.id, name: r.name.toUpperCase().replace(/\s+/g, ' '), min_power_gh: min, rc_league_id: r.rc_league_id || null, sort_order: i + 1, updated_at: new Date().toISOString() }]
+    return [{ id: r.id, name: r.name.toUpperCase().replace(/\s+/g, ' '), min_power_gh: min, sort_order: i + 1, updated_at: new Date().toISOString() }]
   })
   if (upserts.length) {
     const { error } = await supabase.from('leagues').upsert(upserts, { onConflict: 'id' })

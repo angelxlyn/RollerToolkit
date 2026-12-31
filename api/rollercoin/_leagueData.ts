@@ -1,3 +1,4 @@
+/** RollerCoin's league ids, built in: only used when the leagues table can't be read (api/_gameData.ts) */
 export const LEAGUE_IDS: Record<string, string> = {
   'BRONZE I': '6a846d84d4be9e1aa9a15591', 'BRONZE II': '6a846d84d4be9e1aa9a15592', 'BRONZE III': '6a846d84d4be9e1aa9a15593',
   'SILVER I': '6a846d84d4be9e1aa9a15594', 'SILVER II': '6a846d84d4be9e1aa9a15595', 'SILVER III': '6a846d84d4be9e1aa9a15596',

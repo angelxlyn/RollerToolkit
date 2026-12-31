@@ -1,7 +1,7 @@
 /**
  * Game data the admin edits (admin page or Google Sheets), for the server functions (they can't import from src):
  *   currencies: the "currencies" table (BUILT_IN is only used when it can't be read)
- *   leagues: the "leagues" table (RollerCoin's league ids; LEAGUE_IDS when it can't be read)
+ *   leagues: the "leagues" table (its id is RollerCoin's league id; LEAGUE_IDS when it can't be read)
  *   block rewards / times: one row per league and currency in "league_currency_data"
  * and the column lists of their sheets (Currencies, Leagues, Parts).
  */
@@ -109,19 +109,15 @@ export const CURRENCY_SHEET_COLUMNS = [
   ['coingecko', 'coingecko'], ['usd_price', 'usd_price'], ['aliases', 'aliases'], ['color', 'color'],
 ] as const
 
-/** league name → RollerCoin's league id, from the leagues table (a league without one: the built-in id) */
+/** league name → RollerCoin's league id (the leagues table's id: the same id gives its stats and its icon) */
 let leagueCache: { at: number; ids: Record<string, string> } | null = null
 export async function loadLeagueIds(sb: any): Promise<Record<string, string>> {
   if (leagueCache && Date.now() - leagueCache.at < 60_000) return leagueCache.ids
   try {
-    const { data, error } = await sb.from('leagues').select('name, rc_league_id, sort_order').order('sort_order', { ascending: true })
+    const { data, error } = await sb.from('leagues').select('id, name, sort_order').order('sort_order', { ascending: true })
     if (!error && data?.length) {
       const ids: Record<string, string> = {}
-      for (const l of data) {
-        const name = String(l.name).toUpperCase()
-        const id = l.rc_league_id || LEAGUE_IDS[name]
-        if (id) ids[name] = id
-      }
+      for (const l of data) if (l.id) ids[String(l.name).toUpperCase()] = String(l.id)
       leagueCache = { at: Date.now(), ids }
       return ids
     }
@@ -129,9 +125,9 @@ export async function loadLeagueIds(sb: any): Promise<Record<string, string>> {
   return LEAGUE_IDS
 }
 
-// The Leagues sheet: a row per league, in order (league_id = the picture id, the table's id)
+// The Leagues sheet: a row per league, in order (league_id = RollerCoin's league id, the table's id)
 export const LEAGUE_SHEET_COLUMNS = [
-  ['league_id', 'id'], ['name', 'name'], ['min_power_gh', 'min_power_gh'], ['rc_league_id', 'rc_league_id'],
+  ['league_id', 'id'], ['name', 'name'], ['min_power_gh', 'min_power_gh'],
 ] as const
 // The merges spreadsheet's tab "parts": a row per part and rarity; tab "forge": the discount per forge level
 export const PART_SHEET_COLUMNS = [
