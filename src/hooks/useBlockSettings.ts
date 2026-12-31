@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { supabase } from '../lib/supabase'
-import { queryTimeout, friendlyError } from '../lib/query'
+import { friendlyError } from '../lib/query'
+import { loadBlockRows } from '../lib/blockData'
 import type { BlockRewardRow, BlockTimeRow } from '../types'
 
 export function useBlockSettings() {
@@ -13,22 +13,10 @@ export function useBlockSettings() {
         setLoading(true)
         setError(null)
         try {
-            const [rewardsRes, timesRes] = await Promise.all([
-                supabase
-                    .from('block_rewards')
-                    .select('*')
-                    .order('league_order', { ascending: true })
-                    .abortSignal(queryTimeout()),
-                supabase
-                    .from('block_times')
-                    .select('*')
-                    .order('league_order', { ascending: true })
-                    .abortSignal(queryTimeout()),
-            ])
-            if (rewardsRes.error) throw rewardsRes.error
-            if (timesRes.error) throw timesRes.error
-            setRewards((rewardsRes.data ?? []) as BlockRewardRow[])
-            setTimes((timesRes.data ?? []) as BlockTimeRow[])
+            // a row per league, a column per currency (src/lib/blockData.ts)
+            const rows = await loadBlockRows()
+            setRewards(rows.rewards)
+            setTimes(rows.times)
         } catch (err) {
             setError(friendlyError(err))
         } finally {

@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext'
 import { useAuth }      from './context/AuthContext'
 import { PageLoader }   from './components/ui/Spinner'
 import { LOCAL_ADMIN }  from './lib/localAdmin'
+import { useCurrencies } from './constants/currencies'
 import { ALL_APP_SLUGS, appForSlug } from './lib/appRoutes'
 
 const Desktop            = lazy(() => import('./desktop/Desktop'))
@@ -29,6 +30,7 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useCurrencies() // a new currency list (loaded after the first paint) draws the site again
   return (
     <BrowserRouter>
       <AuthProvider>

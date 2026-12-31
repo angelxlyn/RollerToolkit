@@ -6,9 +6,13 @@ import {
     PRICE_CACHE_DURATION,
     LS_KEYS,
 } from '../constants'
+import { COIN, MARKET_CURRENCIES } from '../constants/currencies'
 
 type Fetched = { prices: CryptoPrices; changes?: PriceData['changes']; changeBasis?: PriceData['changeBasis'] }
 type CoinKey = keyof CryptoPrices
+/** a price per market coin from a lookup (a coin with a fixed price, USDT, always has it) */
+const pricesFrom = (get: (coin: CoinKey) => number | undefined): CryptoPrices =>
+    Object.fromEntries(MARKET_CURRENCIES.map(k => [k, COIN[k].usd ?? get(k) ?? 0])) as CryptoPrices
 
 // ── Binance ───────────────────────────────────
 // rolling 24-hour ticker: last price plus the price 24 hours ago (its open)
@@ -41,19 +45,7 @@ async function fetchFromBinance(): Promise<Fetched> {
     const map: Record<string, number> = {}
     for (const [symbol, d] of Object.entries(day)) map[symbol] = d.last
 
-    const prices: CryptoPrices = {
-        btc: map['BTCUSDT'] ?? 0,
-        ltc: map['LTCUSDT'] ?? 0,
-        bnb: map['BNBUSDT'] ?? 0,
-        pol: map['POLUSDT'] ?? 0,
-        xrp: map['XRPUSDT'] ?? 0,
-        doge: map['DOGEUSDT'] ?? 0,
-        eth: map['ETHUSDT'] ?? 0,
-        trx: map['TRXUSDT'] ?? 0,
-        sol: map['SOLUSDT'] ?? 0,
-        algo: map['ALGOUSDT'] ?? 0,
-        usdt: 1,
-    }
+    const prices = pricesFrom(k => BINANCE_SYMBOLS[k] ? map[BINANCE_SYMBOLS[k]!] : undefined)
     return { prices, changes: utcChanges(day), changeBasis: '24h' }
 }
 
@@ -69,19 +61,7 @@ async function fetchFromCoinGecko(): Promise<Fetched> {
 
     const get = (id: string) => data[id]?.usd ?? 0
 
-    const prices: CryptoPrices = {
-        btc: get(COINGECKO_IDS.btc),
-        ltc: get(COINGECKO_IDS.ltc),
-        bnb: get(COINGECKO_IDS.bnb),
-        pol: get(COINGECKO_IDS.pol),
-        xrp: get(COINGECKO_IDS.xrp),
-        doge: get(COINGECKO_IDS.doge),
-        eth: get(COINGECKO_IDS.eth),
-        trx: get(COINGECKO_IDS.trx),
-        sol: get(COINGECKO_IDS.sol),
-        algo: get(COINGECKO_IDS.algo),
-        usdt: 1,
-    }
+    const prices = pricesFrom(k => COINGECKO_IDS[k] ? get(COINGECKO_IDS[k]!) : undefined)
     // Changes since 00:00 UTC come from Binance; CoinGecko only has a rolling 24h change
     try {
         return { prices, changes: utcChanges(await fetchBinanceDay()), changeBasis: 'utc-day' }
@@ -186,9 +166,7 @@ export function usePrices() {
         }
 
         // Final fallback: return zeros and alert player
-        const emptyPrices: CryptoPrices = {
-            btc: 0, ltc: 0, bnb: 0, pol: 0, xrp: 0, doge: 0, eth: 0, trx: 0, sol: 0, algo: 0, usdt: 1
-        }
+        const emptyPrices = pricesFrom(() => 0)
         const fallback: PriceData = {
             prices: emptyPrices,
             source: 'fallback',

@@ -35,6 +35,7 @@ import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { pushTableToSheets } from '../lib/sheets'
 import { adminMutate } from '../lib/adminApi'
+import { saveBlockValues } from '../lib/blockData'
 import { Card } from '../components/ui/Card'
 import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
@@ -56,29 +57,30 @@ import { QuestsTab } from './QuestsTab'
 import { EventsTab } from './EventsTab'
 import { SeasonPassTab } from './SeasonPassTab'
 import { RecipesTab } from './RecipesTab'
-import { PartsCraftingCard } from './PartsCraftingCard'
+import { PartsTab } from './PartsTab'
 import { RoomAppearancesCard } from './RoomAppearancesCard'
 import { HamstersTab } from './HamstersTab'
 import { LiveLeagueStatsCard } from './LiveLeagueStatsCard'
+import { CurrenciesTab } from './CurrenciesTab'
+import { LeaguesTab } from './LeaguesTab'
 import { AutoUpdatesTab } from './AutoUpdatesTab'
 import { FeedbackTab } from './FeedbackTab'
 import { RarityIcon } from '../components/RarityIcon'
 import { adminFeedbackList, type FeedbackItem } from '../lib/feedbackApi'
 import type { CurrencyKey, ChangeHistory, SheetsConfig } from '../types'
+import { CURRENCY_ORDER as BASE_ORDER } from '../constants/currencies'
 
 type Tab = 'overview' | 'auto' | 'miners' | 'room_backgrounds' | 'quests' | 'events' | 'season_pass' | 'hamsters' | 'blocks' | 'feedback' | 'history'
 
-const CURRENCY_ORDER: CurrencyKey[] = [
-  'rlt', 'rst', 'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'hmt', 'usdt'
-]
+const CURRENCY_ORDER: CurrencyKey[] = BASE_ORDER   // every currency (the currency list)
 
 /** the spreadsheets the site syncs (api/sheets push and sync) */
-const SHEET_TABLES = ['miners', 'merges', 'racks', 'sets', 'block_rewards', 'block_times', 'expedition']
+const SHEET_TABLES = ['miners', 'merges', 'racks', 'sets', 'leagues', 'currencies', 'block_rewards', 'block_times', 'expedition']
 
 const formatTableName = (name: string) => {
   if (name === 'block_rewards') return 'Block Rewards'
   if (name === 'block_times') return 'Block Times'
-  if (name === 'merges') return 'Merges (Miner Recipes)'
+  if (name === 'merges') return 'Merges (Recipes, Parts, Forge)'
   if (name === 'expedition') return 'Hamsters / Expedition'
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
@@ -235,7 +237,7 @@ function BlockSettingsTab() {
   const { user } = useAuth()
   const [savingAll, setSavingAll] = useState(false)
   const [edits, setEdits] = useState<Record<string, Record<string, string>>>({})
-  const [tab, setTab] = useState<'rewards' | 'times'>('rewards')
+  const [tab, setTab] = useState<'rewards' | 'times' | 'currencies' | 'leagues'>('rewards')
 
   const rows = tab === 'rewards' ? rewards : times
   const source = tab === 'rewards' ? 'block_rewards' : 'block_times'
@@ -253,19 +255,15 @@ function BlockSettingsTab() {
 
     setSavingAll(true)
     try {
-      const promises = leaguesToSave.map(async (league) => {
-        const row = rows.find(r => r.league === league)
-        if (!row) return
+      const byLeague: Record<string, Record<string, number | null>> = {}
+      for (const league of leaguesToSave) {
+        if (!rows.some(r => r.league === league)) continue
+        byLeague[league] = Object.fromEntries(Object.entries(edits[league] ?? {}).map(([currency, val]) => [currency, val === '' ? null : parseFloat(val)]))
+      }
+      // every league's changes saved at once (a row per league and currency)
+      await saveBlockValues(tab === 'times' ? 'times' : 'rewards', byLeague)
 
-        const changes = edits[league] ?? {}
-        const updates: Record<string, number | null> = {}
-
-        for (const [currency, val] of Object.entries(changes)) {
-          updates[currency] = val === '' ? null : parseFloat(val)
-        }
-
-        await adminMutate('update', source, { ...updates, updated_at: new Date().toISOString() }, { league })
-
+      const promises = Object.entries(byLeague).map(async ([league, updates]) => {
         await adminMutate('insert', 'change_history', {
           table_name: source,
           action: 'update',
@@ -300,9 +298,8 @@ function BlockSettingsTab() {
     )
   }
 
-  const availableCurrencies = CURRENCY_ORDER.filter(c =>
-    rows.some(r => r[c] != null)
-  )
+  // every currency in the list (a new one has no numbers yet: its cells are empty, ready to fill in)
+  const availableCurrencies = CURRENCY_ORDER
 
   const modifiedCount = Object.keys(edits).length
 
@@ -311,7 +308,7 @@ function BlockSettingsTab() {
       <LiveLeagueStatsCard onBlocksUpdated={refetch} />
       <div className="flex items-center justify-between flex-wrap gap-4 bg-slate-900/10 p-1.5 rounded-2xl border border-slate-800/40">
         <div className="flex gap-1.5">
-          {(['rewards', 'times'] as const).map(t => (
+          {(['rewards', 'times', 'currencies', 'leagues'] as const).map(t => (
             <button
               key={t}
               onClick={() => {
@@ -323,7 +320,7 @@ function BlockSettingsTab() {
                 : 'bg-transparent border-transparent text-slate-400 hover:text-white hover:bg-slate-800/10'
                 }`}
             >
-              {t === 'rewards' ? 'Block Rewards' : 'Block Times'}
+              {t === 'rewards' ? 'Block Rewards' : t === 'times' ? 'Block Times' : t === 'currencies' ? 'Currencies' : 'Leagues'}
             </button>
           ))}
         </div>
@@ -353,7 +350,7 @@ function BlockSettingsTab() {
         )}
       </div>
 
-      <Card padding="none">
+      {tab === 'currencies' ? <CurrenciesTab /> : tab === 'leagues' ? <LeaguesTab onSaved={() => { refetch(); refetchLeagues() }} /> : <Card padding="none">
         <div className="overflow-x-auto rounded-2xl">
           <table className="w-full text-xs">
             <thead>
@@ -409,19 +406,16 @@ function BlockSettingsTab() {
                       const edit = edits[row.league]?.[c]
                       return (
                         <td key={c} className="py-3 px-3 text-center">
-                          {base != null ? (
-                            <div className="flex justify-center">
-                              <input
-                                type="number"
-                                step={getNumericStep(edit ?? base)}
-                                value={edit ?? String(base)}
-                                onChange={e => handleEdit(row.league, c, e.target.value)}
-                                className="w-28 bg-tint-0a0710 border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-colors"
-                              />
-                            </div>
-                          ) : (
-                            <span className="text-slate-600 font-mono text-xs">—</span>
-                          )}
+                          <div className="flex justify-center">
+                            <input
+                              type="number"
+                              step={getNumericStep(edit ?? (base ?? 0))}
+                              value={edit ?? (base == null ? '' : String(base))}
+                              placeholder="—"
+                              onChange={e => handleEdit(row.league, c, e.target.value)}
+                              className="w-28 bg-tint-0a0710 border border-slate-700/80 rounded-lg text-xs font-mono text-white px-2 py-1.5 text-center placeholder:text-slate-600 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/20 transition-colors"
+                            />
+                          </div>
                         </td>
                       )
                     })}
@@ -431,7 +425,7 @@ function BlockSettingsTab() {
             </tbody>
           </table>
         </div>
-      </Card>
+      </Card>}
     </div>
   )
 }
@@ -1115,7 +1109,7 @@ function MinerSection() {
   const tabs: { id: MinerSectionTab; label: string; icon: React.ElementType }[] = [
     { id: 'miners', label: 'Miners', icon: Zap },
     { id: 'recipes', label: 'Miner Recipes', icon: Merge },
-    { id: 'parts', label: 'Parts Recipes', icon: Wrench },
+    { id: 'parts', label: 'Parts', icon: Wrench },
     { id: 'racks', label: 'Racks', icon: Grid },
     { id: 'sets', label: 'Sets', icon: Layers },
   ]
@@ -1137,7 +1131,7 @@ function MinerSection() {
       </div>
       {activeTab === 'miners' && <MinersTab />}
       {activeTab === 'recipes' && <RecipesTab />}
-      {activeTab === 'parts' && <PartsCraftingCard />}
+      {activeTab === 'parts' && <PartsTab />}
       {activeTab === 'racks' && <RacksTab />}
       {activeTab === 'sets' && <SetsTab />}
     </div>

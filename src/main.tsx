@@ -4,6 +4,8 @@ import App from './App'
 import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import { applySavedTheme } from './theme/theme'
+import { startCurrencies } from './lib/currencyLoader'
+import { startParts } from './lib/partsLoader'
 
 // Saved settings used to be stored as "roller_toolkit_…"; move them to "rollertoolkit_…" once.
 try {
@@ -16,6 +18,8 @@ try {
 } catch { /* storage unavailable */ }
 
 applySavedTheme() // colours before the first paint
+startCurrencies() // the saved currency list at once, the table's after
+startParts()      // the same for the parts data (part ids, crafting recipes, forge discounts)
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -3,9 +3,11 @@ import { FileJson, KeyRound, Radio, RefreshCw, Upload } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { pushTableToSheets } from '../lib/sheets'
 import { adminMutate } from '../lib/adminApi'
+import { loadBlockRows, saveBlockValues } from '../lib/blockData'
 import { useAuth } from '../context/AuthContext'
 import { Button } from '../components/ui/Button'
 import { LEAGUE_NAMES, parseAllLeagues } from '../lib/liveLeague'
+import { useLeagues } from '../hooks/useLeagues'
 
 /** Live stats are used for this long after they were read (matches LIVE_MAX_AGE_MS in api/rollercoin/league.ts) */
 const LIVE_HOURS = 6
@@ -98,6 +100,9 @@ function CollectorLogin({ onCollected }: { onCollected: () => void }) {
  */
 export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () => void } = {}) {
   const { user } = useAuth()
+  // the leagues table's names (admin → Leagues), the built-in ones until it has loaded
+  const { leagues } = useLeagues()
+  const leagueNames = useMemo(() => (leagues.length ? leagues.map(l => l.name.toUpperCase()) : LEAGUE_NAMES), [leagues])
   const [text, setText] = useState('')
   const [saved, setSaved] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -117,13 +122,13 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
     setMessage(null)
     // dropped: upload it right away when it's the script's all-leagues file
     if (andUpload) {
-      const p = t.trim() ? parseAllLeagues(t) : null
+      const p = t.trim() ? parseAllLeagues(t, leagueNames) : null
       if (p && Object.keys(p.leagues).length) await upload(p)
     }
   }
   const [dragging, setDragging] = useState(false)
 
-  const parsed = useMemo(() => (text.trim() ? parseAllLeagues(text) : null), [text])
+  const parsed = useMemo(() => (text.trim() ? parseAllLeagues(text, leagueNames) : null), [text, leagueNames])
   const count = parsed ? Object.keys(parsed.leagues).length : 0
 
   // p: the stats to upload (a dropped file uploads straight away, before the text box state updates)
@@ -142,12 +147,12 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
       })
 
       // current rewards, to tell users which ones changed
-      const { data: before } = await supabase.from('block_rewards').select('*')
-      const oldByLeague = new Map((before ?? []).map((r: Record<string, unknown>) => [String(r.league), r]))
+      const before = (await loadBlockRows()).rewards
+      const oldByLeague = new Map(before.map(r => [r.league.toUpperCase(), r as unknown as Record<string, unknown>]))
       const rewardChanges: { league: string; currency: string; previous: number; next: number }[] = []
       for (const [league, currencies] of Object.entries(p.leagues)) {
         for (const [key, c] of Object.entries(currencies)) {
-          const old = oldByLeague.get(league)?.[key]
+          const old = oldByLeague.get(league.toUpperCase())?.[key]
           if (!c || old == null || old === '') continue
           const previous = Number(old)
           // ignore float noise: RollerCoin rewards have at most ~10 decimals
@@ -159,7 +164,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
 
       // the same numbers go into Block Rewards / Block Times (each coin that has stats; others keep their value)
       const updated: { rewards: Record<string, Record<string, number>>; times: Record<string, Record<string, number>> } = { rewards: {}, times: {} }
-      await Promise.all(Object.entries(p.leagues).flatMap(([league, currencies]) => {
+      for (const [league, currencies] of Object.entries(p.leagues)) {
         const rewards: Record<string, number> = {}, times: Record<string, number> = {}
         for (const [key, c] of Object.entries(currencies)) {
           if (!c) continue
@@ -168,11 +173,9 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
         }
         updated.rewards[league] = rewards
         updated.times[league] = times
-        return [
-          adminMutate('update', 'block_rewards', { ...rewards, updated_at: now }, { league }),
-          ...(Object.keys(times).length ? [adminMutate('update', 'block_times', { ...times, updated_at: now }, { league })] : []),
-        ]
-      }))
+      }
+      await saveBlockValues('rewards', updated.rewards, now)
+      await saveBlockValues('times', updated.times, now)
       // 'live_upload' (only when a reward changed) is what makes the earnings calculator show the reward-change pop-up
       await adminMutate('insert', 'change_history', {
         table_name: 'block_rewards', action: rewardChanges.length ? 'live_upload' : 'update', record_id: 'all_leagues',
@@ -196,7 +199,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
     }
   }
 
-  const fresh = LEAGUE_NAMES.filter(l => saved[l] && Date.now() - new Date(saved[l]).getTime() < LIVE_HOURS * 3600000).length
+  const fresh = leagueNames.filter(l => saved[l] && Date.now() - new Date(saved[l]).getTime() < LIVE_HOURS * 3600000).length
   const newest = Object.values(saved).sort().pop()
 
   return (
@@ -218,7 +221,7 @@ export function LiveLeagueStatsCard({ onBlocksUpdated }: { onBlocksUpdated?: () 
             Run the RollerCoin console script with ALL_LEAGUES on, then drag the file it downloads onto this box (it uploads right away), choose it, or paste its contents. The earnings calculator uses these until the collector saves newer live stats.
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            {newest ? `Last upload read ${ago(newest)} · ${fresh} of ${LEAGUE_NAMES.length} leagues live now` : 'Nothing uploaded yet'}
+            {newest ? `Last upload read ${ago(newest)} · ${fresh} of ${leagueNames.length} leagues live now` : 'Nothing uploaded yet'}
           </p>
         </div>
       </div>

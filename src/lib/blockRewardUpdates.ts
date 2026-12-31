@@ -1,4 +1,5 @@
 import type { CurrencyKey } from '../types'
+import { MARKET_FIRST } from '../constants/currencies'
 
 export interface BlockRewardChange {
   league: string
@@ -16,9 +17,7 @@ export interface BlockRewardUpdate {
   failedLeagues: { league: string; error: string }[]
 }
 
-const CURRENCY_KEYS: CurrencyKey[] = [
-  'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt',
-]
+const CURRENCY_KEYS: CurrencyKey[] = MARKET_FIRST   // every coin (the one coin list)
 
 function isBlockRewardChange(value: unknown): value is BlockRewardChange {
   if (typeof value !== 'object' || value === null) return false

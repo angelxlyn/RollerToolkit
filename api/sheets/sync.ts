@@ -3,13 +3,7 @@ import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { sheetToMiners, sheetToRecipes, findTab } from './_miners.js'
 import { syncHamsters } from './_hamsters.js'
-
-const LEAGUE_ORDER = [
-  'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III',
-  'GOLD I', 'GOLD II', 'GOLD III', 'PLATINUM I', 'PLATINUM II', 'PLATINUM III',
-  'DIAMOND I', 'DIAMOND II', 'DIAMOND III', 'TITAN I', 'TITAN II', 'TITAN III',
-  'EMERALD I', 'EMERALD II', 'EMERALD III', 'LEGEND',
-]
+import { loadCurrencies, saveBlocks, CURRENCY_SHEET_COLUMNS, LEAGUE_SHEET_COLUMNS, PART_SHEET_COLUMNS, FORGE_SHEET_COLUMNS, type BlockKind } from '../_gameData.js'
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
@@ -41,11 +35,14 @@ async function getBestSheetTitle(sheets: any, sheetId: string, candidateNames: s
   return sheetList[0].properties?.title || 'Sheet1'
 }
 
+// parts and forge levels are tabs of the merges spreadsheet
+const SHEET_OF: Record<string, string> = { parts: 'merges' }
+
 async function getSheetId(supabase: any, tableName: string): Promise<string> {
   const { data, error } = await supabase
     .from('sheets_config')
     .select('sheet_id')
-    .eq('table_name', tableName)
+    .eq('table_name', SHEET_OF[tableName] ?? tableName)
     .single()
   
   if (error) {
@@ -80,9 +77,10 @@ async function syncMiners(supabase: any, sheets: any, sheetId: string) {
 }
 
 // ── Sync merges (miner merge recipes) ─────────
-// Its own spreadsheet; the "recipes" tab (or the first tab). Updates only each miner's recipes.
+// Its own spreadsheet (merges): the "miners" tab (or "recipes", or the first tab) for the miner recipes; it also has the
+// parts and forge tabs. Updates only each miner's recipes.
 async function syncMerges(supabase: any, sheets: any, sheetId: string) {
-  const tab = await findTab(sheets, sheetId, ['recipes', 'merges', 'merge_recipes'])
+  const tab = await findTab(sheets, sheetId, ['miners', 'recipes', 'merges', 'merge_recipes'])
     ?? (await sheets.spreadsheets.get({ spreadsheetId: sheetId })).data.sheets?.[0]?.properties?.title
   if (!tab) throw new Error('The merges spreadsheet has no tabs.')
   const sheet = ((await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'${tab}'!A:Z` })).data.values ?? []) as string[][]
@@ -206,118 +204,131 @@ async function syncSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
   return { count: upserts.length }
 }
 
-// ── Sync block_rewards ──────────────────────────
-async function syncBlockRewards(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: sheetId,
-    range: `${sheetTitle}!A:O`,
-  })
+// ── Sync block_rewards / block_times ────────────
+// a row per league (its name in column A), then a column per currency, headed by its key in capitals (BTC, ETH…).
+// A currency's empty cell clears its value; a column the sheet doesn't have leaves the value as it is.
+async function syncBlocks(kind: BlockKind, supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${sheetTitle}!A:ZZ` })
   const rows: string[][] = res.data.values ?? []
   if (rows.length < 2) return { count: 0 }
+  const header = rows[0].map(h => String(h ?? '').trim().toLowerCase())
+  const columns = (await loadCurrencies(supabase)).map(cur => [cur.key, header.indexOf(cur.key)] as const).filter(([, idx]) => idx > 0)
 
-  const header = rows[0]
-  const data   = rows.slice(1)
-
-  const upserts = data.filter(r => r[0]).map(row => {
-    const league = row[0].trim().toUpperCase()
-    const league_order = LEAGUE_ORDER.indexOf(league) + 1
-
-    const getNum = (col: string) => {
-      const idx = header.findIndex(h => h.trim().toUpperCase() === col.toUpperCase())
-      if (idx < 0) return null
-      const v = (row[idx] ?? '').trim()
-      return v === '' ? null : parseFloat(v.replace(/,/g, ''))
-    }
-
-    return {
-      league,
-      league_order: league_order > 0 ? league_order : 99,
-      rlt:  getNum('RLT'),
-      rst:  getNum('RST'),
-      btc:  getNum('BTC'),
-      ltc:  getNum('LTC'),
-      bnb:  getNum('BNB'),
-      pol:  getNum('POL'),
-      xrp:  getNum('XRP'),
-      doge: getNum('DOGE'),
-      eth:  getNum('ETH'),
-      trx:  getNum('TRX'),
-      sol:  getNum('SOL'),
-      algo: getNum('ALGO'),
-      hmt:  getNum('HMT'),
-      usdt: getNum('USDT'),
-    }
-  })
-
-  // Deduplicate upserts by league to avoid ON CONFLICT duplicate row error
-  const uniqueUpsertsMap = new Map<string, any>()
-  for (const item of upserts) {
-    if (item.league) {
-      uniqueUpsertsMap.set(item.league, item)
-    }
+  const byLeague: Record<string, Record<string, number | null>> = {}
+  for (const row of rows.slice(1)) {
+    const league = String(row[0] ?? '').trim().toUpperCase()
+    if (!league) continue
+    byLeague[league] = Object.fromEntries(columns.map(([key, idx]) => {
+      const v = String(row[idx] ?? '').trim().replace(/,/g, '')
+      const n = v === '' ? null : parseFloat(v)
+      return [key, n === null || !Number.isFinite(n) ? null : kind === 'times' ? Math.round(n) : n]
+    }))
   }
-  const uniqueUpserts = Array.from(uniqueUpsertsMap.values())
-
-  const { error } = await supabase.from('block_rewards').upsert(uniqueUpserts, { onConflict: 'league' })
-  if (error) throw new Error(`Block rewards upsert failed: ${error.message}`)
-  return { count: uniqueUpserts.length }
+  await saveBlocks(supabase, kind, byLeague)
+  return { count: Object.keys(byLeague).length }
 }
 
-// ── Sync block_times ────────────────────────────
-async function syncBlockTimes(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: sheetId,
-    range: `${sheetTitle}!A:O`,
-  })
+// ── Sync currencies ─────────────────────────────
+// a row per currency, in the site's order. A row taken out of the sheet is NOT deleted here (that would delete its block
+// rewards too): delete it on the admin page's Currencies tab.
+async function syncCurrencies(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `${sheetTitle}!A:Z` })
   const rows: string[][] = res.data.values ?? []
   if (rows.length < 2) return { count: 0 }
+  const header = rows[0].map(h => String(h ?? '').trim().toLowerCase())
+  const at = (row: string[], title: string) => { const i = header.indexOf(title.toLowerCase()); return i < 0 ? '' : String(row[i] ?? '').trim() }
+  const num = (v: string) => { const n = parseFloat(v.replace(/,/g, '')); return v === '' || !Number.isFinite(n) ? null : n }
 
-  const header = rows[0]
-  const data   = rows.slice(1)
+  const upserts: Record<string, unknown>[] = []
+  const skipped: string[] = []
+  for (const row of rows.slice(1)) {
+    const get = (col: string) => at(row, CURRENCY_SHEET_COLUMNS.find(([, c]) => c === col)![0])
+    const id = get('id').toLowerCase()
+    if (!id) continue
+    const decimals = num(get('decimals')), scale = num(get('scale'))
+    if (!/^[a-z0-9_]+$/.test(id) || !get('symbol') || decimals === null || scale === null || scale <= 0) { skipped.push(id); continue }
+    upserts.push({
+      id, name: get('name') || get('symbol'), symbol: get('symbol').toUpperCase(),
+      in_game: /^(true|yes|1|y)$/i.test(get('in_game')), decimals: Math.round(decimals), sort_order: upserts.length + 1,
+      rc_code: get('rc_code') || null, scale, min_withdraw: num(get('min_withdraw')), binance: get('binance').toUpperCase() || null,
+      coingecko: get('coingecko').toLowerCase() || null, usd_price: num(get('usd_price')),
+      aliases: get('aliases').toLowerCase(), color: get('color') || null, updated_at: new Date().toISOString(),
+    })
+  }
+  if (upserts.length) {
+    const { error } = await supabase.from('currencies').upsert(upserts, { onConflict: 'id' })
+    if (error) throw new Error(`Currencies upsert failed: ${error.message}`)
+  }
+  return { count: upserts.length, skippedIds: skipped }
+}
 
-  const upserts = data.filter(r => r[0]).map(row => {
-    const league = row[0].trim().toUpperCase()
-    const league_order = LEAGUE_ORDER.indexOf(league) + 1
+// ── Sync leagues / parts ────────────────────────
+/** a tab's rows, each as column → text (columns found by their header, any case) */
+async function readColumns(sheets: any, sheetId: string, tab: string, columns: readonly (readonly [string, string])[]) {
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'${tab}'!A:Z` })
+  const [head = [], ...rows] = (res.data.values ?? []) as string[][]
+  const header = head.map(h => String(h ?? '').trim().toLowerCase())
+  return rows.map(row => Object.fromEntries(columns.map(([title, col]) => {
+    const i = header.indexOf(title)
+    return [col, i < 0 ? '' : String(row[i] ?? '').trim()]
+  })) as Record<string, string>)
+}
+const numOrNull = (v: string) => { const n = parseFloat(v.replace(/,/g, '')); return v === '' || !Number.isFinite(n) ? null : n }
 
-    const getInt = (col: string) => {
-      const idx = header.findIndex(h => h.trim().toUpperCase() === col.toUpperCase())
-      if (idx < 0) return null
-      const v = (row[idx] ?? '').trim()
-      return v === '' ? null : Math.round(parseFloat(v.replace(/,/g, '')))
-    }
-
-    return {
-      league,
-      league_order: league_order > 0 ? league_order : 99,
-      rlt:  getInt('RLT'),
-      rst:  getInt('RST'),
-      btc:  getInt('BTC'),
-      ltc:  getInt('LTC'),
-      bnb:  getInt('BNB'),
-      pol:  getInt('POL'),
-      xrp:  getInt('XRP'),
-      doge: getInt('DOGE'),
-      eth:  getInt('ETH'),
-      trx:  getInt('TRX'),
-      sol:  getInt('SOL'),
-      algo: getInt('ALGO'),
-      hmt:  getInt('HMT'),
-      usdt: getInt('USDT'),
-    }
+// a row per league, in order. A league taken out of the sheet is NOT deleted (that would delete its block rewards):
+// delete it on the admin page.
+async function syncLeagues(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const rows = (await readColumns(sheets, sheetId, sheetTitle, LEAGUE_SHEET_COLUMNS)).filter(r => r.id && r.name)
+  const skipped: string[] = []
+  const upserts = rows.flatMap((r, i) => {
+    const min = numOrNull(r.min_power_gh)
+    if (min === null || min < 0) { skipped.push(r.name); return [] }
+    return [{ id: r.id, name: r.name.toUpperCase().replace(/\s+/g, ' '), min_power_gh: min, rc_league_id: r.rc_league_id || null, sort_order: i + 1, updated_at: new Date().toISOString() }]
   })
+  if (upserts.length) {
+    const { error } = await supabase.from('leagues').upsert(upserts, { onConflict: 'id' })
+    if (error) throw new Error(`Leagues upsert failed: ${error.message}`)
+  }
+  return { count: upserts.length, skippedIds: skipped }
+}
 
-  // Deduplicate upserts by league to avoid ON CONFLICT duplicate row error
-  const uniqueUpsertsMap = new Map<string, any>()
-  for (const item of upserts) {
-    if (item.league) {
-      uniqueUpsertsMap.set(item.league, item)
+const PART_TYPES = ['fan', 'wire', 'hashboard'], PART_RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary']
+// tabs "parts" (a row per part and rarity) and "forge" (the discount per forge level) of the merges spreadsheet.
+// Nothing is deleted. optional: a spreadsheet without those tabs is fine (syncing the recipes)
+async function syncParts(supabase: any, sheets: any, sheetId: string, optional = false) {
+  const partsTab = await findTab(sheets, sheetId, ['parts'])
+  const forgeTab = await findTab(sheets, sheetId, ['forge', 'forge levels', 'forge_levels'])
+  if (!partsTab && !forgeTab) {
+    if (optional) return { count: 0 }
+    throw new Error('The merges spreadsheet needs a "parts" tab and/or a "forge" tab.')
+  }
+  const now = new Date().toISOString()
+  const skipped: string[] = []
+  let count = 0
+  if (partsTab) {
+    const upserts = (await readColumns(sheets, sheetId, partsTab, PART_SHEET_COLUMNS)).filter(r => r.part_id).flatMap((r, i) => {
+      const type = r.part_type.toLowerCase(), rarity = r.rarity.toLowerCase()
+      if (!PART_TYPES.includes(type) || !PART_RARITIES.includes(rarity)) { skipped.push(r.part_id); return [] }
+      const req = numOrNull(r.required_parts)
+      return [{ part_id: r.part_id, part_type: type, rarity, required_parts: req === null ? null : Math.round(req), merge_fee: numOrNull(r.merge_fee), sort_order: i + 1, updated_at: now }]
+    })
+    if (upserts.length) {
+      const { error } = await supabase.from('parts').upsert(upserts, { onConflict: 'part_id' })
+      if (error) throw new Error(`Parts upsert failed: ${error.message}`)
+    }
+    count = upserts.length
+  }
+  if (forgeTab) {
+    const upserts = (await readColumns(sheets, sheetId, forgeTab, FORGE_SHEET_COLUMNS)).flatMap(r => {
+      const level = numOrNull(r.level), discount = numOrNull(r.discount_percent)
+      return level === null || level < 1 || discount === null ? [] : [{ level: Math.round(level), discount_percent: discount, updated_at: now }]
+    })
+    if (upserts.length) {
+      const { error } = await supabase.from('forge_levels').upsert(upserts, { onConflict: 'level' })
+      if (error) throw new Error(`Forge levels upsert failed: ${error.message}`)
     }
   }
-  const uniqueUpserts = Array.from(uniqueUpsertsMap.values())
-
-  const { error } = await supabase.from('block_times').upsert(uniqueUpserts, { onConflict: 'league' })
-  if (error) throw new Error(`Block times upsert failed: ${error.message}`)
-  return { count: uniqueUpserts.length }
+  return { count, skippedIds: skipped }
 }
 
 // ── Main handler ──────────────────────────────
@@ -340,6 +351,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (table === 'sets') candidates = ['sets', 'set', 'sheet1', 'sheet 1']
     if (table === 'block_rewards') candidates = ['sheet1', 'sheet 1', 'block rewards', 'rewards', 'block_rewards']
     if (table === 'block_times') candidates = ['sheet1', 'sheet 1', 'block times', 'times', 'block_times']
+    if (table === 'currencies') candidates = ['currencies', 'currency', 'sheet1', 'sheet 1']
+    if (table === 'leagues') candidates = ['leagues', 'league', 'sheet1', 'sheet 1']
 
     const sheetTitle = await getBestSheetTitle(sheets, sheetId, candidates)
 
@@ -347,11 +360,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     switch (table) {
       case 'miners':        result = await syncMiners(supabase, sheets, sheetId); break
-      case 'merges':        result = await syncMerges(supabase, sheets, sheetId); break
+      // the recipes tab, and the parts and forge tabs when it has them
+      case 'merges':        result = await syncMerges(supabase, sheets, sheetId); await syncParts(supabase, sheets, sheetId, true); break
       case 'racks':         result = await syncRacks(supabase, sheets, sheetId, sheetTitle);  break
       case 'sets':          result = await syncSets(supabase, sheets, sheetId, sheetTitle);   break
-      case 'block_rewards': result = await syncBlockRewards(supabase, sheets, sheetId, sheetTitle); break
-      case 'block_times':   result = await syncBlockTimes(supabase, sheets, sheetId, sheetTitle); break
+      case 'block_rewards': result = await syncBlocks('rewards', supabase, sheets, sheetId, sheetTitle); break
+      case 'block_times':   result = await syncBlocks('times', supabase, sheets, sheetId, sheetTitle); break
+      case 'currencies':    result = await syncCurrencies(supabase, sheets, sheetId, sheetTitle); break
+      case 'leagues':       result = await syncLeagues(supabase, sheets, sheetId, sheetTitle); break
+      case 'parts':         result = await syncParts(supabase, sheets, sheetId); break
       case 'expedition':    result = await syncHamsters(supabase, sheets, sheetId); break
       default: return res.status(400).json({ error: `Unknown table: ${table}` })
     }

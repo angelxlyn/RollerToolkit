@@ -3,6 +3,7 @@ import partsIcon from '../../assets/icons/parts.svg'
 import minersIcon from '../../assets/icons/miners.svg'
 import forgeIcon from '../../assets/icons/forge.svg'
 import { FORGE_DISCOUNTS } from '../../constants'
+import { useParts } from '../../lib/partsLoader'
 import { cn } from '../../lib/utils'
 import PartsCalculator from './parts/PartsCalculator'
 import MinerMerge from './miners/MinerMerge'
@@ -22,7 +23,6 @@ function TintIcon({ src, className = 'h-5 w-5' }: { src: string; className?: str
 }
 
 const LS_FORGE = 'roller_forge_level'
-const FORGE_LEVELS = [1, 2, 3, 4, 5]
 
 function loadForge() {
   try { const n = parseInt(localStorage.getItem(LS_FORGE) ?? '', 10); return n >= 1 && n <= 5 ? n : 1 } catch { return 1 }
@@ -37,6 +37,9 @@ export default function Merge() {
   useAppTarget('merge', t => { setTab('miners'); setOpenMiner(o => ({ id: t.minerId, n: (o?.n ?? 0) + 1 })) })
   // Shared by parts and miner merging
   const [forgeLevel, setForgeLevel] = useState(loadForge)
+  // the forge levels (the forge_levels table: admin → Merges → Parts, or the merges sheet's parts / forge tabs)
+  useParts()   // draws again when they load
+  const forgeLevels = Object.keys(FORGE_DISCOUNTS).map(Number).sort((a, b) => a - b)
   const changeForge = (lvl: number) => {
     setForgeLevel(lvl)
     try { localStorage.setItem(LS_FORGE, String(lvl)) } catch { /* storage unavailable */ }
@@ -104,7 +107,7 @@ export default function Merge() {
           </span>
           {/* a choice: the joined solid buttons used for choices across the site */}
           <div role="radiogroup" aria-label="Forge level" className="inline-flex overflow-hidden rounded-xl border border-slate-700 text-xs font-semibold">
-            {FORGE_LEVELS.map(lvl => (
+            {forgeLevels.map(lvl => (
               <button
                 key={lvl}
                 type="button"

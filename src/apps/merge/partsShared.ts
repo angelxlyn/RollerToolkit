@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '../../lib/supabase'
-import { LOCAL_ADMIN, localRows } from '../../lib/localAdmin'
+import { useEffect, useMemo, useState } from 'react'
 import { LS_KEYS, PART_TYPES, RARITIES, PART_LABELS, RARITY_LABELS, DEFAULT_PRICES, PART_IDS, CONVERTERS } from '../../constants'
 import type { PartType, PartRarity, PartPrices } from '../../types'
-import type { Converters } from '../../lib/rcCrafting'
+import { useParts } from '../../lib/partsLoader'
 
 /**
  * Shared by the Parts and Miners tabs of Merge: marketplace part prices and what you own
@@ -124,31 +122,13 @@ export function useInventory() {
   return { inv, setHave, setMany }
 }
 
-// ── crafting recipes: RollerCoin's current numbers (pasted in admin), else the built-in ones ──
+// ── crafting recipes: the parts table (admin → Merges → Parts, or the merges sheet's parts / forge tabs), else the built-in ones ──
 export type ConvTable = typeof CONVERTERS
-export const CRAFTING_ID = 'parts_crafting'          // its row in event_data
-const LS_CONV = 'rollertoolkit_parts_crafting'
-const withDefaults = (c: Converters | null | undefined): ConvTable => {
-  const out = {} as ConvTable
-  for (const p of PART_TYPES) out[p] = { ...CONVERTERS[p], ...(c?.[p] ?? {}) } as ConvTable[PartType]
-  return out
-}
 export function useConverters(): ConvTable {
-  const [conv, setConv] = useState<ConvTable>(() => { try { return withDefaults(JSON.parse(localStorage.getItem(LS_CONV) ?? 'null')) } catch { return CONVERTERS } })
-  useEffect(() => {
-    if (LOCAL_ADMIN) {
-      const c = localRows<any>('event_data').find(r => r.id === CRAFTING_ID)?.data?.converters
-      if (c) setConv(withDefaults(c))
-      return
-    }
-    supabase.from('event_data').select('data').eq('id', CRAFTING_ID).maybeSingle().then(({ data }) => {
-      const c = (data?.data as { converters?: Converters } | null)?.converters
-      if (!c) return
-      try { localStorage.setItem(LS_CONV, JSON.stringify(c)) } catch { /* ignore */ }
-      setConv(withDefaults(c))
-    }, () => {})
-  }, [])
-  return conv
+  const parts = useParts()
+  // a new copy when the parts data changes, so pages that remember it work it out again
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `parts` changes when the parts data does
+  return useMemo(() => Object.fromEntries(PART_TYPES.map(p => [p, { ...CONVERTERS[p] }])) as ConvTable, [parts])
 }
 
 // ── crafting parts ──

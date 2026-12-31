@@ -1,15 +1,11 @@
 // RollerCoin's live league stats (league-power-distribution-info), as pasted by a user or uploaded by an admin.
 import type { CurrencyKey } from '../types'
 
-/** RollerCoin currency code → our key, and how many of its smallest unit make one coin */
-export const LIVE_CODES: Record<string, { key: CurrencyKey; scale: number }> = {
-  RLT: { key: 'rlt', scale: 1e6 }, RST: { key: 'rst', scale: 1e6 }, HMT: { key: 'hmt', scale: 1e6 },
-  SAT: { key: 'btc', scale: 1e10 }, LTC_SMALL: { key: 'ltc', scale: 1e8 }, BNB_SMALL: { key: 'bnb', scale: 1e10 },
-  MATIC_SMALL: { key: 'pol', scale: 1e10 }, XRP_SMALL: { key: 'xrp', scale: 1e6 }, DOGE_SMALL: { key: 'doge', scale: 1e4 },
-  ETH_SMALL: { key: 'eth', scale: 1e10 }, TRX_SMALL: { key: 'trx', scale: 1e10 }, SOL_SMALL: { key: 'sol', scale: 1e9 },
-  ALGO_SMALL: { key: 'algo', scale: 1e6 }, USDT_SMALL: { key: 'usdt', scale: 1e6 },
-}
+/** RollerCoin currency code → our key, and how many of its smallest unit make one coin (from the one coin list) */
+import { LIVE_CODES } from '../constants/currencies'
+export { LIVE_CODES }
 
+/** the built-in league names (the leagues table's names are used where they're loaded) */
 export const LEAGUE_NAMES = [
   'BRONZE I', 'BRONZE II', 'BRONZE III', 'SILVER I', 'SILVER II', 'SILVER III', 'GOLD I', 'GOLD II', 'GOLD III',
   'PLATINUM I', 'PLATINUM II', 'PLATINUM III', 'DIAMOND I', 'DIAMOND II', 'DIAMOND III', 'TITAN I', 'TITAN II', 'TITAN III',
@@ -52,7 +48,7 @@ export interface AllLeaguesPaste {
 }
 
 /** The all-leagues JSON the RollerCoin console script copies: { capturedAt, leagues: { "BRONZE I": response, … } } */
-export function parseAllLeagues(text: string): AllLeaguesPaste | null {
+export function parseAllLeagues(text: string, names: string[] = LEAGUE_NAMES): AllLeaguesPaste | null {
   let json: any
   try { json = JSON.parse(text.trim()) } catch { return null }
   if (!json || typeof json.leagues !== 'object') return null
@@ -60,13 +56,13 @@ export function parseAllLeagues(text: string): AllLeaguesPaste | null {
   const leagues: Record<string, LiveCurrencies> = {}
   for (const [name, response] of Object.entries(json.leagues)) {
     const league = name.trim().toUpperCase().replace(/\s+/g, ' ')
-    if (!LEAGUE_NAMES.includes(league)) continue
+    if (!names.includes(league)) continue
     const currencies = liveCurrencies(rowsOf(response))
     if (Object.keys(currencies).length) leagues[league] = currencies
   }
   return {
     capturedAt: Number.isNaN(captured.getTime()) ? new Date().toISOString() : captured.toISOString(),
     leagues,
-    missing: LEAGUE_NAMES.filter(l => !leagues[l]),
+    missing: names.filter(l => !leagues[l]),
   }
 }

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '../_vercel.js'
-import { LEAGUE_IDS } from './_leagueData.js'
+import { loadLeagueIds } from '../_gameData.js'
 import { createServiceSupabase } from './_supabase.js'
 import { collectLiveStats, collectorStatus, collectDailyQuest, rcGetAuthed, adminPathAllowed } from './_collector.js'
 import { collectNewMiners } from './_rcMiners.js'
@@ -170,7 +170,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
   const league = String(req.query.league ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
-  const leagueId = LEAGUE_IDS[league]
+  const leagueId = (await loadLeagueIds(createServiceSupabase()))[league]   // the leagues table (admin / Leagues sheet)
   if (!leagueId) return res.status(400).json({ error: `Unknown league "${req.query.league ?? ''}".` })
 
   // ?stored=1: only what's saved, however old; never asks RollerCoin (an open Earnings page checks this now and then,

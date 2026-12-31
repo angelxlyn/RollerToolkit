@@ -13,8 +13,9 @@
  */
 import { createServiceSupabase } from './_supabase.js'
 import { RC, mapLimit } from './_rollercoin.js'
-import { LEAGUE_IDS } from './_leagueData.js'
 import { parseBonusQuest } from './_quests.js'
+// the currency list (RollerCoin code → our key and scale), and block rewards / times
+import { loadCurrencies, liveCodesOf, readBlocks, saveBlocks, loadLeagueIds } from '../_gameData.js'
 
 const EVERY_MS = 5 * 60 * 1000       // collect league stats at most this often
 const LOCK_MS = 3 * 60 * 1000        // a run that died keeps the lock this long at most
@@ -30,21 +31,13 @@ function afterReply(work: Promise<unknown>) {
   if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(guarded)
 }
 
-/** RollerCoin currency code → our key, and how many of its smallest unit make one coin (same as src/lib/liveLeague.ts) */
-const LIVE_CODES: Record<string, { key: string; scale: number }> = {
-  RLT: { key: 'rlt', scale: 1e6 }, RST: { key: 'rst', scale: 1e6 }, HMT: { key: 'hmt', scale: 1e6 },
-  SAT: { key: 'btc', scale: 1e10 }, LTC_SMALL: { key: 'ltc', scale: 1e8 }, BNB_SMALL: { key: 'bnb', scale: 1e10 },
-  MATIC_SMALL: { key: 'pol', scale: 1e10 }, XRP_SMALL: { key: 'xrp', scale: 1e6 }, DOGE_SMALL: { key: 'doge', scale: 1e4 },
-  ETH_SMALL: { key: 'eth', scale: 1e10 }, TRX_SMALL: { key: 'trx', scale: 1e10 }, SOL_SMALL: { key: 'sol', scale: 1e9 },
-  ALGO_SMALL: { key: 'algo', scale: 1e6 }, USDT_SMALL: { key: 'usdt', scale: 1e6 },
-}
 type Live = { networkPowerGh: number; perBlock: number; blockTimeSec?: number; code: string }
 
-function liveCurrencies(rows: any[]): Record<string, Live> {
+function liveCurrencies(rows: any[], codes: Record<string, { key: string; scale: number }>): Record<string, Live> {
   const out: Record<string, Live> = {}
   for (const row of rows) {
     const code = String(row?.currency ?? '')
-    const known = LIVE_CODES[code]
+    const known = codes[code]
     const power = Number(row?.total_power ?? row?.total_block_power)
     const payout = Number(row?.block_payout)
     if (!known || !Number.isFinite(power) || power < 0 || !Number.isFinite(payout)) continue
@@ -217,11 +210,12 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
   const capturedAt = new Date().toISOString()
   const leagues: Record<string, Record<string, Live>> = {}
   const failed: string[] = []
-  await mapLimit(Object.entries(LEAGUE_IDS), 6, async ([name, id]) => {
+  const codes = liveCodesOf(await loadCurrencies(sb))
+  await mapLimit(Object.entries(await loadLeagueIds(sb)), 6, async ([name, id]) => {
     try {
       const r = await rcRequest(`/api/league/league-power-distribution-info?league_id=${id}`, { token: access })
       const rows = Array.isArray(r.json?.data) ? r.json.data : []
-      const cur = r.json?.success ? liveCurrencies(rows) : {}
+      const cur = r.json?.success ? liveCurrencies(rows, codes) : {}
       if (Object.keys(cur).length) leagues[name] = cur; else failed.push(name)
     } catch { failed.push(name) }
   })
@@ -238,8 +232,8 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
     Object.entries(leagues).map(([league, currencies]) => ({ league, currencies, captured_at: capturedAt, updated_at: nowIso, basis: 'live' })),
     { onConflict: 'league' })
   try {
-    const { data: before } = await sb.from('block_rewards').select('*')
-    const old = new Map((before ?? []).map((r: Record<string, unknown>) => [String(r.league), r]))
+    const before = (await readBlocks(sb)).rewards
+    const old = new Map(Object.entries(before).map(([league, values]) => [league.toUpperCase(), values as Record<string, unknown>]))
     const changes: { league: string; currency: string; previous: number; next: number }[] = []
     const rewardsOut: Record<string, Record<string, number>> = {}, timesOut: Record<string, Record<string, number>> = {}
     for (const [league, currencies] of Object.entries(leagues)) {
@@ -247,18 +241,16 @@ export async function collectLiveStats({ force = false } = {}): Promise<CollectR
       for (const [key, c] of Object.entries(currencies)) {
         rewards[key] = c.perBlock
         if (c.blockTimeSec) times[key] = c.blockTimeSec
-        const prev = old.get(league)?.[key]
+        const prev = old.get(league.toUpperCase())?.[key]
         if (prev == null || prev === '') continue
         const p = Number(prev)
         if (Number.isFinite(p) && Math.abs(p - c.perBlock) > Math.max(1e-12, Math.abs(p) * 1e-9)) changes.push({ league, currency: key, previous: p, next: c.perBlock })
       }
       rewardsOut[league] = rewards; timesOut[league] = times
     }
-    // every league's rows saved at once instead of one after another
-    await Promise.all(Object.entries(rewardsOut).flatMap(([league, rewards]) => [
-      sb.from('block_rewards').update({ ...rewards, updated_at: nowIso }).eq('league', league),
-      ...(Object.keys(timesOut[league]).length ? [sb.from('block_times').update({ ...timesOut[league], updated_at: nowIso }).eq('league', league)] : []),
-    ]))
+    // every league's rows saved at once (a row per league and currency)
+    await saveBlocks(sb, 'rewards', rewardsOut, nowIso)
+    await saveBlocks(sb, 'times', timesOut, nowIso)
     rewardsChanged = changes.length > 0
     // only a real reward change is worth a history line (the calculator shows those to users)
     if (changes.length) {

@@ -4,7 +4,7 @@
 --  Safe to run again (everything is "if not exists").
 --
 --  Who can do what:
---    • Everyone (the public site) can READ miners, racks, sets, block rewards/times,
+--    • Everyone (the public site) can READ miners, racks, sets, leagues, currencies, block rewards/times, parts, forge levels,
 --      achievement catalog, the daily bonus quest, event data, the hamster database
 --      and the live league stats.
 --    • Only admins (signed in AND listed in allowed_users) can read sheets_config and
@@ -113,36 +113,10 @@ drop trigger if exists miners_touch_updated_at on public.miners;
 create trigger miners_touch_updated_at before update on public.miners
   for each row execute function public.touch_updated_at();
 
--- ── Block rewards / block times per league (fallback for the Earnings Calculator) ───────
-create table if not exists public.block_rewards (
-  id uuid primary key default gen_random_uuid(),
-  league text not null unique, league_order integer not null,
-  rlt numeric, rst numeric, btc numeric, ltc numeric, bnb numeric, pol numeric, xrp numeric,
-  doge numeric, eth numeric, trx numeric, sol numeric, algo numeric, hmt numeric, usdt numeric,
-  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
-);
-create table if not exists public.block_times (like public.block_rewards including all);
-alter table public.block_rewards enable row level security;
-alter table public.block_times enable row level security;
-drop policy if exists "block rewards are public" on public.block_rewards;
-drop policy if exists "block times are public" on public.block_times;
-create policy "block rewards are public" on public.block_rewards for select using (true);
-create policy "block times are public" on public.block_times for select using (true);
-
--- one row per league, so the admin page can fill them in
-insert into public.block_rewards (league, league_order)
-select l, o from unnest(array[
-  'BRONZE I','BRONZE II','BRONZE III','SILVER I','SILVER II','SILVER III','GOLD I','GOLD II','GOLD III',
-  'PLATINUM I','PLATINUM II','PLATINUM III','DIAMOND I','DIAMOND II','DIAMOND III','TITAN I','TITAN II','TITAN III',
-  'EMERALD I','EMERALD II','EMERALD III','LEGEND']) with ordinality as t(l, o)
-on conflict (league) do nothing;
-insert into public.block_times (league, league_order)
-select league, league_order from public.block_rewards
-on conflict (league) do nothing;
-
--- ── Normalized league/currency catalog (new code should use these tables) ────────────────
+-- ── Leagues, currencies, and block rewards / block times per league and currency ─────────
 -- League IDs are RollerCoin's league image IDs; construct image URLs from the ID.
--- The legacy block_rewards/block_times tables above remain for app compatibility.
+-- currencies: the site's currency list (admin page → Currencies, or the Currencies sheet). Adding one there is all a
+-- new RollerCoin currency needs. league_currency_data: a row per league and currency (Block Rewards / Block Times).
 create table if not exists public.leagues (
   id            text primary key,
   name          text not null unique,
@@ -150,21 +124,39 @@ create table if not exists public.leagues (
   sort_order    integer not null unique
 );
 create table if not exists public.currencies (
-  id          text primary key,
+  id          text primary key,                  -- our key, lowercase (btc)
   name        text not null,
-  symbol      text not null,
-  in_game     boolean not null default false,
+  symbol      text not null,                     -- as RollerCoin shows it (BTC)
+  in_game     boolean not null default false,    -- RLT, RST, HMT: no market price, can't be withdrawn
   decimals    smallint not null,
-  sort_order  integer not null unique
+  sort_order  integer not null
 );
+-- the order can be changed freely (two rows may briefly share a number while it's being changed)
+alter table public.currencies drop constraint if exists currencies_sort_order_key;
+alter table public.currencies
+  add column if not exists rc_code      text,                     -- RollerCoin's currency code (SAT, ETH_SMALL…)
+  add column if not exists scale        numeric,                  -- how many of RollerCoin's smallest unit make one coin
+  add column if not exists min_withdraw numeric,                  -- the smallest withdrawal (empty: none known)
+  add column if not exists binance      text,                     -- Binance ticker for the USD price (BTCUSDT)
+  add column if not exists coingecko    text,                     -- CoinGecko id for the USD price (bitcoin)
+  add column if not exists usd_price    numeric,                  -- a fixed USD price (USDT = 1)
+  add column if not exists aliases      text not null default '', -- other names in pasted text, comma separated (matic)
+  add column if not exists color        text,                     -- its colour on the shared earnings picture
+  add column if not exists updated_at   timestamptz not null default now();
 create table if not exists public.league_currency_data (
-  league_id          text not null references public.leagues(id) on update cascade on delete restrict,
-  currency_id        text not null references public.currencies(id) on update cascade on delete restrict,
+  league_id          text not null references public.leagues(id) on update cascade on delete cascade,
+  currency_id        text not null references public.currencies(id) on update cascade on delete cascade,
   block_reward       numeric,
   block_time_seconds numeric,
   updated_at         timestamptz not null default now(),
   primary key (league_id, currency_id)
 );
+-- deleting a currency (or league) deletes its block rewards / times with it
+alter table public.league_currency_data drop constraint if exists league_currency_data_league_id_fkey;
+alter table public.league_currency_data drop constraint if exists league_currency_data_currency_id_fkey;
+alter table public.league_currency_data
+  add constraint league_currency_data_league_id_fkey foreign key (league_id) references public.leagues(id) on update cascade on delete cascade,
+  add constraint league_currency_data_currency_id_fkey foreign key (currency_id) references public.currencies(id) on update cascade on delete cascade;
 alter table public.leagues enable row level security;
 alter table public.currencies enable row level security;
 alter table public.league_currency_data enable row level security;
@@ -198,27 +190,84 @@ insert into public.leagues (id, name, min_power_gh, sort_order) values
   ('6a846d84d4be9e1aa9a155a4', 'EMERALD II',     150000000000000,   20),
   ('6a846d84d4be9e1aa9a155a5', 'EMERALD III',    1000000000000000,  21),
   ('6a846d84d4be9e1aa9a155a6', 'LEGEND',         100000000000000000,22)
-on conflict (id) do update set
-  name = excluded.name, min_power_gh = excluded.min_power_gh, sort_order = excluded.sort_order;
+on conflict do nothing;   -- the starting list only: edits made on the admin page or in the Leagues sheet stay
 
-insert into public.currencies (id, name, symbol, in_game, decimals, sort_order) values
-  ('rlt',  'RLT',       'RLT',  true,  4,  1),
-  ('rst',  'RST',       'RST',  true,  4,  2),
-  ('btc',  'Bitcoin',   'BTC',  false, 8,  3),
-  ('ltc',  'Litecoin',  'LTC',  false, 6,  4),
-  ('bnb',  'BNB',       'BNB',  false, 6,  5),
-  ('pol',  'POL',       'POL',  false, 4,  6),
-  ('xrp',  'XRP',       'XRP',  false, 4,  7),
-  ('doge', 'Dogecoin',  'DOGE', false, 4,  8),
-  ('eth',  'Ethereum',  'ETH',  false, 6,  9),
-  ('trx',  'TRON',      'TRX',  false, 4,  10),
-  ('sol',  'Solana',    'SOL',  false, 6,  11),
-  ('algo', 'Algorand',  'ALGO', false, 4,  12),
-  ('hmt',  'HMT',       'HMT',  true,  2,  13),
-  ('usdt', 'USDT',      'USDT', false, 4,  14)
+-- rc_league_id: RollerCoin's id for the league in its league stats (not the same as the picture id for every league)
+alter table public.leagues
+  add column if not exists rc_league_id text,
+  add column if not exists updated_at   timestamptz not null default now();
+alter table public.leagues drop constraint if exists leagues_sort_order_key;   -- reordering moves numbers around
+update public.leagues l set rc_league_id = v.rc from (values
+  ('BRONZE I', '6a846d84d4be9e1aa9a15591'),
+  ('BRONZE II', '6a846d84d4be9e1aa9a15592'),
+  ('BRONZE III', '6a846d84d4be9e1aa9a15593'),
+  ('SILVER I', '6a846d84d4be9e1aa9a15594'),
+  ('SILVER II', '6a846d84d4be9e1aa9a15595'),
+  ('SILVER III', '6a846d84d4be9e1aa9a15596'),
+  ('GOLD I', '6a846d84d4be9e1aa9a15597'),
+  ('GOLD II', '6a846d84d4be9e1aa9a15598'),
+  ('GOLD III', '6a846d84d4be9e1aa9a15599'),
+  ('PLATINUM I', '6a846d84d4be9e1aa9a1559a'),
+  ('PLATINUM II', '6a846d84d4be9e1aa9a1559b'),
+  ('PLATINUM III', '6a846d84d4be9e1aa9a1559c'),
+  ('DIAMOND I', '6a846d84d4be9e1aa9a1559d'),
+  ('DIAMOND II', '6a846d84d4be9e1aa9a1559e'),
+  ('DIAMOND III', '6a846d84d4be9e1aa9a1559f'),
+  ('TITAN I', '6a846d84d4be9e1aa9a155a0'),
+  ('TITAN II', '6a846d84d4be9e1aa9a155a1'),
+  ('TITAN III', '6a846d84d4be9e1aa9a155a2'),
+  ('EMERALD I', '6a846d84d4be9e1aa9a155a3'),
+  ('EMERALD II', '6a846d84d4be9e1aa9a155a4'),
+  ('EMERALD III', '6a846d84d4be9e1aa9a155a5'),
+  ('LEGEND', '6a846d84d4be9e1aa9a155a6')
+) as v(name, rc) where l.name = v.name and l.rc_league_id is null;
+
+-- the starting list. Running this again only fills in what's still empty, so edits made on the admin page stay.
+insert into public.currencies (id, name, symbol, in_game, decimals, sort_order, rc_code, scale, min_withdraw, binance, coingecko, usd_price, aliases, color) values
+  ('rlt',  'RLT',       'RLT',  true,  4,  1,  'RLT',         1e6,  null,    null,       null,                      null, '',      '#a855f7'),
+  ('rst',  'RST',       'RST',  true,  4,  2,  'RST',         1e6,  null,    null,       null,                      null, '',      '#e879f9'),
+  ('btc',  'Bitcoin',   'BTC',  false, 8,  3,  'SAT',         1e10, 0.00085, 'BTCUSDT',  'bitcoin',                 null, '',      '#f7931a'),
+  ('ltc',  'Litecoin',  'LTC',  false, 6,  4,  'LTC_SMALL',   1e8,  3,       'LTCUSDT',  'litecoin',                null, '',      '#345d9d'),
+  ('bnb',  'BNB',       'BNB',  false, 6,  5,  'BNB_SMALL',   1e10, 0.06,    'BNBUSDT',  'binancecoin',             null, '',      '#f3ba2f'),
+  ('pol',  'POL',       'POL',  false, 4,  6,  'MATIC_SMALL', 1e10, 300,     'POLUSDT',  'polygon-ecosystem-token', null, 'matic', '#8247e5'),
+  ('xrp',  'XRP',       'XRP',  false, 4,  7,  'XRP_SMALL',   1e6,  40,      'XRPUSDT',  'ripple',                  null, '',      '#23292f'),
+  ('doge', 'Dogecoin',  'DOGE', false, 4,  8,  'DOGE_SMALL',  1e4,  220,     'DOGEUSDT', 'dogecoin',                null, '',      '#c2a633'),
+  ('eth',  'Ethereum',  'ETH',  false, 6,  9,  'ETH_SMALL',   1e10, 0.014,   'ETHUSDT',  'ethereum',                null, '',      '#627eea'),
+  ('trx',  'TRON',      'TRX',  false, 4,  10, 'TRX_SMALL',   1e10, 300,     'TRXUSDT',  'tron',                    null, '',      '#ef0027'),
+  ('sol',  'Solana',    'SOL',  false, 6,  11, 'SOL_SMALL',   1e9,  0.6,     'SOLUSDT',  'solana',                  null, '',      '#14f195'),
+  ('algo', 'Algorand',  'ALGO', false, 4,  12, 'ALGO_SMALL',  1e6,  null,    'ALGOUSDT', 'algorand',                null, '',      '#6b7280'),
+  ('hmt',  'HMT',       'HMT',  true,  2,  13, 'HMT',         1e6,  null,    null,       null,                      null, '',      '#f59e0b'),
+  ('usdt', 'USDT',      'USDT', false, 4,  14, 'USDT_SMALL',  1e6,  null,    null,       'tether',                  1,    '',      '#26a17b')
 on conflict (id) do update set
-  name = excluded.name, symbol = excluded.symbol, in_game = excluded.in_game,
-  decimals = excluded.decimals, sort_order = excluded.sort_order;
+  rc_code = coalesce(public.currencies.rc_code, excluded.rc_code), scale = coalesce(public.currencies.scale, excluded.scale),
+  min_withdraw = coalesce(public.currencies.min_withdraw, excluded.min_withdraw), binance = coalesce(public.currencies.binance, excluded.binance),
+  coingecko = coalesce(public.currencies.coingecko, excluded.coingecko), usd_price = coalesce(public.currencies.usd_price, excluded.usd_price),
+  aliases = case when public.currencies.aliases = '' then excluded.aliases else public.currencies.aliases end,
+  color = coalesce(public.currencies.color, excluded.color);
+
+-- Moving from the old block_rewards / block_times tables (a column per currency): copies their numbers over, once
+-- (replacing anything older already here; the table's note then says it's done, so running this file again doesn't
+-- bring old numbers back). Does nothing once those tables are gone. When the site works with the new table, delete them:
+--   drop table if exists public.block_rewards; drop table if exists public.block_times;
+do $$
+begin
+  if to_regclass('public.block_rewards') is not null and to_regclass('public.block_times') is not null
+     and obj_description('public.league_currency_data'::regclass, 'pg_class') is distinct from 'copied from block_rewards' then
+    insert into public.league_currency_data (league_id, currency_id, block_reward, block_time_seconds, updated_at)
+    select l.id, c.id,
+           nullif(to_jsonb(br) ->> c.id, '')::numeric,
+           nullif(to_jsonb(bt) ->> c.id, '')::numeric,
+           greatest(br.updated_at, coalesce(bt.updated_at, br.updated_at))
+    from public.block_rewards br
+    join public.leagues l on upper(l.name) = upper(br.league)
+    left join public.block_times bt on upper(bt.league) = upper(br.league)
+    cross join public.currencies c
+    where to_jsonb(br) ? c.id
+    on conflict (league_id, currency_id) do update set
+      block_reward = excluded.block_reward, block_time_seconds = excluded.block_time_seconds, updated_at = excluded.updated_at;
+    comment on table public.league_currency_data is 'copied from block_rewards';
+  end if;
+end $$;
 
 -- ── Achievement catalog ─────────────────────────────────────────────────────────────────
 -- Shared achievement definitions; per-browser progress remains in localStorage.
@@ -338,7 +387,7 @@ on conflict (type) do update set
 -- ── Google Sheets links (admin only) ────────────────────────────────────────────────────
 create table if not exists public.sheets_config (
   id             uuid primary key default gen_random_uuid(),
-  table_name     text not null unique,            -- miners, merges, racks, sets, block_rewards, block_times, expedition (hamster backup)
+  table_name     text not null unique,            -- miners, merges, racks, sets, block_rewards, block_times, currencies, leagues, expedition (hamster backup); merges also has the parts and forge tabs
   sheet_id       text not null default '',        -- the spreadsheet's id (from its link)
   last_synced_at timestamptz,
   updated_at     timestamptz not null default now()
@@ -347,8 +396,10 @@ alter table public.sheets_config enable row level security;
 drop policy if exists "admins read sheets config" on public.sheets_config;
 create policy "admins read sheets config" on public.sheets_config for select using (public.is_admin());
 insert into public.sheets_config (table_name)
-values ('miners'), ('merges'), ('racks'), ('sets'), ('block_rewards'), ('block_times'), ('expedition')
+values ('miners'), ('merges'), ('racks'), ('sets'), ('block_rewards'), ('block_times'), ('currencies'), ('leagues'), ('expedition')
 on conflict (table_name) do nothing;
+-- parts and forge levels are tabs of the merges spreadsheet (an earlier separate row goes)
+delete from public.sheets_config where table_name = 'parts';
 -- hamsters and expeditions share one sheet ("Hamsters / Expedition" = expedition); an old separate row goes
 delete from public.sheets_config where table_name = 'hamsters';
 
@@ -391,6 +442,64 @@ create table if not exists public.event_data (
 alter table public.event_data enable row level security;
 drop policy if exists "event data is public" on public.event_data;
 create policy "event data is public" on public.event_data for select using (true);
+
+-- ── Parts and forge levels (admin page → Miners → Parts, or the merges sheet's parts / forge tabs; the Merge page uses them) ─────────────
+-- parts: RollerCoin's id for each part (fan / wire / hashboard) and rarity, and its crafting recipe: how many of the rarity
+-- below make one (required_parts) and the merge fee in RLT. forge_levels: the discount on parts and merge fees per level.
+create table if not exists public.parts (
+  part_id        text primary key,
+  part_type      text not null,                 -- fan, wire, hashboard
+  rarity         text not null,                 -- common … legendary
+  required_parts integer,                       -- parts of the rarity below per merge (empty for common)
+  merge_fee      numeric,                       -- RLT per merge, before the forge discount (empty for common)
+  sort_order     integer not null default 0,
+  updated_at     timestamptz not null default now(),
+  unique (part_type, rarity)
+);
+create table if not exists public.forge_levels (
+  level            integer primary key,
+  discount_percent numeric not null default 0,  -- 5 = 5% off parts and merge fees
+  updated_at       timestamptz not null default now()
+);
+alter table public.parts enable row level security;
+alter table public.forge_levels enable row level security;
+drop policy if exists "parts are public" on public.parts;
+create policy "parts are public" on public.parts for select using (true);
+drop policy if exists "forge levels are public" on public.forge_levels;
+create policy "forge levels are public" on public.forge_levels for select using (true);
+
+insert into public.parts (part_id, part_type, rarity, required_parts, merge_fee, sort_order) values
+  ('61b35fea67433d2dc586f7fe', 'fan',       'common',    null, null,  1),
+  ('6319f7baa8ce530569ed16b9', 'fan',       'uncommon',  50,   0.005, 2),
+  ('61b35dac67433d2dc57d1156', 'fan',       'rare',      20,   0.015, 3),
+  ('6319f918a8ce530569f33dd5', 'fan',       'epic',      10,   0.035, 4),
+  ('6196269b67433d2dc52e0130', 'fan',       'legendary', 5,    0.15,  5),
+  ('61b3604967433d2dc58893b0', 'wire',      'common',    null, null,  6),
+  ('6319f81fa8ce530569eee9dd', 'wire',      'uncommon',  50,   0.005, 7),
+  ('61b35dcd67433d2dc57daca3', 'wire',      'rare',      20,   0.015, 8),
+  ('6319f969a8ce530569f4b3e8', 'wire',      'epic',      10,   0.035, 9),
+  ('6196281467433d2dc53872b3', 'wire',      'legendary', 5,    0.15,  10),
+  ('61b3606767433d2dc58913a9', 'hashboard', 'common',    null, null,  11),
+  ('6319f840a8ce530569ef82b7', 'hashboard', 'uncommon',  50,   0.005, 12),
+  ('61b35e3767433d2dc57f86a2', 'hashboard', 'rare',      20,   0.015, 13),
+  ('6319fc56a8ce530569024d79', 'hashboard', 'epic',      10,   0.035, 14),
+  ('6196289f67433d2dc53c0c5d', 'hashboard', 'legendary', 5,    0.15,  15)
+on conflict do nothing;
+insert into public.forge_levels (level, discount_percent) values (1, 0), (2, 5), (3, 10), (4, 15), (5, 20)
+on conflict do nothing;
+
+-- the crafting recipes pasted earlier (saved in event_data as "parts_crafting") copied over, once
+do $$
+begin
+  if obj_description('public.parts'::regclass, 'pg_class') is distinct from 'copied parts_crafting' then
+    update public.parts p set
+      required_parts = coalesce(nullif(e.data -> 'converters' -> p.part_type -> p.rarity ->> 'requiredParts', '')::numeric::integer, p.required_parts),
+      merge_fee      = coalesce(nullif(e.data -> 'converters' -> p.part_type -> p.rarity ->> 'mergeFee', '')::numeric, p.merge_fee)
+    from public.event_data e
+    where e.id = 'parts_crafting' and p.rarity <> 'common';
+    comment on table public.parts is 'copied parts_crafting';
+  end if;
+end $$;
 
 -- ── (removed) The "RollerCoin 101" videos now come straight from the YouTube playlist (api/youtube/creator-videos
 -- ?playlist=rc-101), so the old videos table isn't used. To delete it:

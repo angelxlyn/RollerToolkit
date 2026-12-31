@@ -3,6 +3,7 @@ import { google } from 'googleapis'
 import { getAdminSupabaseClient } from './_supabaseClient.js'
 import { minersToSheet, findTab } from './_miners.js'
 import { pushHamsters } from './_hamsters.js'
+import { loadCurrencies, readBlocks, columnLetter, ensureTab, CURRENCY_SHEET_COLUMNS, LEAGUE_SHEET_COLUMNS, PART_SHEET_COLUMNS, FORGE_SHEET_COLUMNS, type BlockKind } from '../_gameData.js'
 
 function getAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
@@ -34,11 +35,14 @@ async function getBestSheetTitle(sheets: any, sheetId: string, candidateNames: s
   return sheetList[0].properties?.title || 'Sheet1'
 }
 
+// parts and forge levels are tabs of the merges spreadsheet
+const SHEET_OF: Record<string, string> = { parts: 'merges' }
+
 async function getSheetId(supabase: any, tableName: string): Promise<string> {
   const { data, error } = await supabase
     .from('sheets_config')
     .select('sheet_id')
-    .eq('table_name', tableName)
+    .eq('table_name', SHEET_OF[tableName] ?? tableName)
     .single()
 
   if (error) {
@@ -79,7 +83,7 @@ async function pushMiners(supabase: any, sheets: any, sheetId: string) {
 }
 
 // ── Push merges (miner merge recipes) ─────────
-// Writes the "recipes" tab (or the first tab) of the merges spreadsheet from each miner's recipes.
+// Writes the "miners" tab (or "recipes", or the first tab) of the merges spreadsheet from each miner's recipes.
 async function pushMerges(supabase: any, sheets: any, sheetId: string) {
   const all: any[] = []
   for (let page = 0; ; page++) {
@@ -90,7 +94,7 @@ async function pushMerges(supabase: any, sheets: any, sheetId: string) {
     if (!data || data.length < 1000) break
   }
   const { recipes } = minersToSheet(all)
-  const tab = await findTab(sheets, sheetId, ['recipes', 'merges', 'merge_recipes'])
+  const tab = await findTab(sheets, sheetId, ['miners', 'recipes', 'merges', 'merge_recipes'])
     ?? (await sheets.spreadsheets.get({ spreadsheetId: sheetId })).data.sheets?.[0]?.properties?.title
   if (!tab) throw new Error('The merges spreadsheet has no tabs.')
   await clearAndWrite(sheets, sheetId, `'${tab}'!A:Z`, recipes)
@@ -188,40 +192,56 @@ async function pushSets(supabase: any, sheets: any, sheetId: string, sheetTitle:
   return { count: rows.length }
 }
 
-// ── Push block_rewards ─────────────────────────
-async function pushBlockRewards(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  const { data, error } = await supabase
-    .from('block_rewards')
-    .select('*')
-    .order('league_order')
+// ── Push block_rewards / block_times ───────────
+// a row per league, then a column per currency (the currency list, named in capitals)
+async function pushBlocks(kind: BlockKind, supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const [blocks, list] = await Promise.all([readBlocks(supabase), loadCurrencies(supabase)])
+  const header = ['', ...list.map(cur => cur.key.toUpperCase())]
+  const values = kind === 'rewards' ? blocks.rewards : blocks.times
+  const rows = blocks.leagues.map(l => [l.name, ...list.map(cur => values[l.name]?.[cur.key] ?? '')])
+  // clear a little past the last column too, so a currency taken off the list leaves no old column behind
+  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:${columnLetter(header.length + 5)}`, [header, ...rows])
+  return { count: rows.length }
+}
+const pushBlockRewards = (supabase: any, sheets: any, sheetId: string, sheetTitle: string) => pushBlocks('rewards', supabase, sheets, sheetId, sheetTitle)
+const pushBlockTimes = (supabase: any, sheets: any, sheetId: string, sheetTitle: string) => pushBlocks('times', supabase, sheets, sheetId, sheetTitle)
+
+// ── Push currencies ────────────────────────────
+async function pushCurrencies(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const { data, error } = await supabase.from('currencies').select('*').order('sort_order', { ascending: true })
   if (error) throw error
-
-  const header = ['', 'RLT', 'RST', 'BTC', 'LTC', 'BNB', 'POL', 'XRP', 'DOGE', 'ETH', 'TRX', 'SOL', 'ALGO', 'HMT', 'USDT']
-  const rows = (data ?? []).map((b: any) => [
-    b.league,
-    b.rlt ?? '', b.rst ?? '', b.btc ?? '', b.ltc ?? '', b.bnb ?? '', b.pol ?? '', b.xrp ?? '', b.doge ?? '', b.eth ?? '', b.trx ?? '', b.sol ?? '', b.algo ?? '', b.hmt ?? '', b.usdt ?? '',
-  ])
-
-  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:O`, [header, ...rows])
+  const header = CURRENCY_SHEET_COLUMNS.map(([title]) => title)
+  const rows = (data ?? []).map((r: any) => CURRENCY_SHEET_COLUMNS.map(([, col]) =>
+    col === 'in_game' ? (r.in_game ? 'TRUE' : 'FALSE') : r[col] ?? ''))
+  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:${columnLetter(header.length)}`, [header, ...rows])
   return { count: rows.length }
 }
 
-// ── Push block_times ───────────────────────────
-async function pushBlockTimes(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
-  const { data, error } = await supabase
-    .from('block_times')
-    .select('*')
-    .order('league_order')
+// ── Push leagues / parts ───────────────────────
+/** a table's rows to a tab: the column titles, then a row per record */
+async function writeColumns(sheets: any, sheetId: string, tab: string, columns: readonly (readonly [string, string])[], records: any[]) {
+  const values = [columns.map(([title]) => title), ...records.map(r => columns.map(([, col]) => r[col] ?? ''))]
+  await clearAndWrite(sheets, sheetId, `'${tab}'!A:${columnLetter(columns.length)}`, values)
+}
+
+async function pushLeagues(supabase: any, sheets: any, sheetId: string, sheetTitle: string) {
+  const { data, error } = await supabase.from('leagues').select('*').order('sort_order', { ascending: true })
   if (error) throw error
+  await writeColumns(sheets, sheetId, sheetTitle, LEAGUE_SHEET_COLUMNS, data ?? [])
+  return { count: (data ?? []).length }
+}
 
-  const header = ['', 'RLT', 'RST', 'BTC', 'LTC', 'BNB', 'POL', 'XRP', 'DOGE', 'ETH', 'TRX', 'SOL', 'ALGO', 'HMT', 'USDT']
-  const rows = (data ?? []).map((b: any) => [
-    b.league,
-    b.rlt ?? '', b.rst ?? '', b.btc ?? '', b.ltc ?? '', b.bnb ?? '', b.pol ?? '', b.xrp ?? '', b.doge ?? '', b.eth ?? '', b.trx ?? '', b.sol ?? '', b.algo ?? '', b.hmt ?? '', b.usdt ?? '',
+/** the "parts" tab and the "forge" tab of the merges spreadsheet (made when missing) */
+async function pushParts(supabase: any, sheets: any, sheetId: string) {
+  const [parts, forge] = await Promise.all([
+    supabase.from('parts').select('*').order('sort_order', { ascending: true }),
+    supabase.from('forge_levels').select('*').order('level', { ascending: true }),
   ])
-
-  await clearAndWrite(sheets, sheetId, `${sheetTitle}!A:O`, [header, ...rows])
-  return { count: rows.length }
+  if (parts.error) throw parts.error
+  if (forge.error) throw forge.error
+  await writeColumns(sheets, sheetId, await ensureTab(sheets, sheetId, ['parts']), PART_SHEET_COLUMNS, parts.data ?? [])
+  await writeColumns(sheets, sheetId, await ensureTab(sheets, sheetId, ['forge', 'forge levels', 'forge_levels']), FORGE_SHEET_COLUMNS, forge.data ?? [])
+  return { count: (parts.data ?? []).length }
 }
 
 /** The miners spreadsheet (the collector, after adding new miners). supabase: a service client */
@@ -275,6 +295,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (table === 'sets') candidates = ['sets', 'set', 'sheet1', 'sheet 1']
     if (table === 'block_rewards') candidates = ['sheet1', 'sheet 1', 'block rewards', 'rewards', 'block_rewards']
     if (table === 'block_times') candidates = ['sheet1', 'sheet 1', 'block times', 'times', 'block_times']
+    if (table === 'currencies') candidates = ['currencies', 'currency', 'sheet1', 'sheet 1']
+    if (table === 'leagues') candidates = ['leagues', 'league', 'sheet1', 'sheet 1']
 
     const sheetTitle = await getBestSheetTitle(sheets, sheetId, candidates)
 
@@ -282,11 +304,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     switch (table) {
       case 'miners': result = await pushMiners(supabase, sheets, sheetId); break
-      case 'merges': result = await pushMerges(supabase, sheets, sheetId); break
+      // the recipes tab, and the parts and forge tabs (made when missing)
+      case 'merges': result = await pushMerges(supabase, sheets, sheetId); await pushParts(supabase, sheets, sheetId); break
       case 'racks': result = await pushRacks(supabase, sheets, sheetId, sheetTitle); break
       case 'sets': result = await pushSets(supabase, sheets, sheetId, sheetTitle); break
       case 'block_rewards': result = await pushBlockRewards(supabase, sheets, sheetId, sheetTitle); break
       case 'block_times': result = await pushBlockTimes(supabase, sheets, sheetId, sheetTitle); break
+      case 'currencies': result = await pushCurrencies(supabase, sheets, sheetId, sheetTitle); break
+      case 'leagues': result = await pushLeagues(supabase, sheets, sheetId, sheetTitle); break
+      case 'parts': result = await pushParts(supabase, sheets, sheetId); break
       case 'expedition': result = await pushHamsters(supabase, sheets, sheetId, remove ?? {}); break
       default: return res.status(400).json({ error: `Unknown table: ${table}` })
     }

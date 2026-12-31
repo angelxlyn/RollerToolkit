@@ -2,7 +2,7 @@ import { supabase } from './supabase'
 
 /** Pushes a table to its Google Sheet. Never throws: resolves true when the push worked. */
 async function pushTableToSheets(
-  tableName: 'miners' | 'merges' | 'racks' | 'sets' | 'block_rewards' | 'block_times' | 'expedition',
+  tableName: 'miners' | 'merges' | 'racks' | 'sets' | 'currencies' | 'leagues' | 'parts' | 'block_rewards' | 'block_times' | 'expedition',
   /** expedition (the hamster backup) only: the ids the admin deleted, per table (other rows missing from the database stay in the sheet) */
   remove?: Record<string, string[]>,
 ): Promise<boolean> {

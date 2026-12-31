@@ -1,4 +1,5 @@
 import { CURRENCY_CONFIG } from '../../constants'
+import { coinsStartingWith } from '../../constants/currencies'
 import { RC, subZeros } from '../../lib/utils'
 import { Money } from '../../lib/fiat'
 import { leagueImageUrl } from '../../lib/leagues'
@@ -8,7 +9,7 @@ import type { BlockRewardRow, CurrencyKey } from '../../types'
  * Every league's block reward for each coin, with what it's worth in USD, and the block's total value.
  * A tab of the Earnings Calculator (from the saved block settings, so it doesn't depend on whose power is typed).
  */
-const COINS: CurrencyKey[] = ['btc', 'eth', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt']
+// BTC and ETH first, then every other coin (the one coin list, so a new coin shows here too)
 const amount = (v: number) => subZeros(v.toLocaleString('en-US', { maximumSignificantDigits: 6 }))
 
 export function AllLeagues({ rewards, prices, leagueIds, current, onPick }: {
@@ -20,7 +21,7 @@ export function AllLeagues({ rewards, prices, leagueIds, current, onPick }: {
   current: string
   onPick?: (league: string) => void
 }) {
-  const coins = COINS.filter(c => rewards.some(r => Number((r as unknown as Record<string, unknown>)[c]) > 0))
+  const coins = coinsStartingWith(['btc', 'eth']).filter(c => rewards.some(r => Number((r as unknown as Record<string, unknown>)[c]) > 0))
   const rowsOf = [...rewards].sort((a, b) => a.league_order - b.league_order)
   const valueOf = (c: CurrencyKey, v: number) => (prices[c] ?? 0) * v
   if (!rowsOf.length) return <p className="px-4 py-6 text-sm text-slate-400">No block rewards saved yet.</p>

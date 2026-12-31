@@ -50,7 +50,8 @@ import type { RcUserLookup } from '../../lib/rcProfile'
 import { useBlockSettings } from '../../hooks/useBlockSettings'
 import { useLeagues } from '../../hooks/useLeagues'
 import { usePrices } from '../../hooks/usePrices'
-import { CURRENCY_CONFIG } from '../../constants'
+import { CURRENCY_CONFIG, MIN_WITHDRAWALS } from '../../constants'
+import { MARKET_FIRST, MARKET_CURRENCIES, SYMBOL_TO_KEY } from '../../constants/currencies'
 import { formatCrypto, RC } from '../../lib/utils'
 import { useMoney, setCurrency, formatFiat, Money } from '../../lib/fiat'
 import { HoverTip, type TipRow } from '../../components/HoverTip'
@@ -63,9 +64,7 @@ type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s' | 'Zh/s' | 'Yh/s'
 const POWER_UNITS: PowerUnit[] = ['Gh/s', 'Th/s', 'Ph/s', 'Eh/s', 'Zh/s', 'Yh/s']
 
 // Market coins first; in-game coins (RLT, RST, HMT) always last
-const CURRENCY_ORDER: CurrencyKey[] = [
-  'btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt',
-]
+const CURRENCY_ORDER: CurrencyKey[] = MARKET_FIRST
 
 // ── Custom period: one or more parts, e.g. 5 days + 3 hours ──
 type PeriodUnit = 'hours' | 'days' | 'weeks' | 'months'
@@ -105,10 +104,6 @@ const clock = (sec: number) => {
 }
 const LS_SPLIT = 'rollertoolkit_power_split'
 
-const MIN_WITHDRAWALS: Partial<Record<CurrencyKey, number | null>> = {
-  btc: 0.00085, ltc: 3, bnb: 0.06, pol: 300, xrp: 40,
-  doge: 220, eth: 0.014, trx: 300, sol: 0.6, algo: null, usdt: null,
-}
 
 interface PastedCurrencyData {
   networkPowerGh: number
@@ -188,15 +183,9 @@ function parsePaste(text: string): {
   const parsed: Record<string, PastedCurrencyData> = {}
   const errors: string[] = []
 
-  const SYMBOL_MAP: Record<string, CurrencyKey> = {
-    rst: 'rst', rlt: 'rlt', btc: 'btc', ltc: 'ltc', bnb: 'bnb',
-    pol: 'pol', matic: 'pol', xrp: 'xrp', doge: 'doge', eth: 'eth',
-    trx: 'trx', sol: 'sol', algo: 'algo', hmt: 'hmt', usdt: 'usdt',
-  }
-
-  const VALID_SYMBOLS = new Set([
-    'RLT', 'RST', 'BTC', 'LTC', 'BNB', 'POL', 'MATIC', 'XRP', 'DOGE', 'ETH', 'TRX', 'SOL', 'ALGO', 'HMT', 'USDT'
-  ])
+  // every coin's names (from the one coin list): "btc", "POL", "MATIC"…
+  const SYMBOL_MAP = SYMBOL_TO_KEY
+  const VALID_SYMBOLS = new Set(Object.keys(SYMBOL_TO_KEY).map(n => n.toUpperCase()))
 
   // RollerCoin's live league response (league-power-distribution-info, or user-power-distribution-info):
   // current network power, reward per block (in the coin's smallest unit) and the last block's length
@@ -857,7 +846,7 @@ export default function EarningsCalculator() {
     if (!realRates || isLoading || live.loading || !earnings.some(r => r.realPerDay > 0)) return
     bankBalances(earnings.map(r => ({ currency: r.currency, perDay: r.realPerDay })))
   }, [rateSig, isLoading, live.loading]) // eslint-disable-line react-hooks/exhaustive-deps
-  const marketCurrencies: CurrencyKey[] = ['btc', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'eth', 'trx', 'sol', 'algo', 'usdt']
+  const marketCurrencies: CurrencyKey[] = MARKET_CURRENCIES
 
   const handleOverrideChange = useCallback((c: CurrencyKey, f: 'reward' | 'blockTime', v: string) => {
     setOverrides(prev => ({ ...prev, [c]: { ...prev[c], [f]: v === '' ? null : parseFloat(v) } }))
@@ -1158,7 +1147,7 @@ export default function EarningsCalculator() {
                 )}
                 <div className="flex gap-2">
                   <Button className="flex-1" onClick={handleApplyPaste} disabled={!pasteText.trim()} icon={<CheckCircle className="h-4 w-4" />}>
-                    Apply & Save
+                    Apply
                   </Button>
                   <Button variant="ghost" onClick={() => { setShowPaste(false); setPasteText(''); setPasteErrors([]) }}>Cancel</Button>
                 </div>

@@ -20,69 +20,8 @@ export const NAV_ITEMS = [
 // Admin route (not linked in public nav)
 export const ADMIN_PATH = '/admin'
 
-// Currency display config
-export const CURRENCY_CONFIG = {
-  rlt: { label: 'RLT', symbol: 'RLT', inGame: true, decimals: 4 },
-  rst: { label: 'RST', symbol: 'RST', inGame: true, decimals: 4 },
-  btc: { label: 'Bitcoin', symbol: 'BTC', inGame: false, decimals: 8 },
-  ltc: { label: 'Litecoin', symbol: 'LTC', inGame: false, decimals: 6 },
-  bnb: { label: 'BNB', symbol: 'BNB', inGame: false, decimals: 6 },
-  pol: { label: 'POL', symbol: 'POL', inGame: false, decimals: 4 },
-  xrp: { label: 'XRP', symbol: 'XRP', inGame: false, decimals: 4 },
-  doge: { label: 'Dogecoin', symbol: 'DOGE', inGame: false, decimals: 4 },
-  eth: { label: 'Ethereum', symbol: 'ETH', inGame: false, decimals: 6 },
-  trx: { label: 'TRON', symbol: 'TRX', inGame: false, decimals: 4 },
-  sol: { label: 'Solana', symbol: 'SOL', inGame: false, decimals: 6 },
-  algo: { label: 'Algorand', symbol: 'ALGO', inGame: false, decimals: 4 },
-  hmt: { label: 'HMT', symbol: 'HMT', inGame: true, decimals: 2 },
-  usdt: { label: 'USDT', symbol: 'USDT', inGame: false, decimals: 4 },
-} as const
-
-// Binance ticker symbols (POL uses MATIC ticker on Binance)
-export const BINANCE_SYMBOLS: Record<string, string> = {
-  btc: 'BTCUSDT',
-  ltc: 'LTCUSDT',
-  bnb: 'BNBUSDT',
-  pol: 'POLUSDT',     // POL (ex-MATIC); MATICUSDT stopped trading after the migration
-  xrp: 'XRPUSDT',
-  doge: 'DOGEUSDT',
-  eth: 'ETHUSDT',
-  trx: 'TRXUSDT',
-  sol: 'SOLUSDT',
-  algo: 'ALGOUSDT',
-  usdt: 'USDTUSDT',    // always 1
-}
-
-// CoinGecko IDs
-export const COINGECKO_IDS: Record<string, string> = {
-  btc: 'bitcoin',
-  ltc: 'litecoin',
-  bnb: 'binancecoin',
-  pol: 'polygon-ecosystem-token', // POL (ex-MATIC)
-  xrp: 'ripple',
-  doge: 'dogecoin',
-  eth: 'ethereum',
-  trx: 'tron',
-  sol: 'solana',
-  algo: 'algorand',
-  usdt: 'tether',
-}
-
-// Parts forge fee multiplier per rarity
-export const FORGE_FEES: Record<string, number> = {
-  uncommon: 0.1,
-  rare: 0.15,
-  epic: 0.2,
-  legendary: 0.25,
-}
-
-// Parts crafting requirements (how many of current rarity to make next)
-export const CRAFT_REQUIREMENTS: Record<string, number> = {
-  uncommon: 50,   // 50 common  → 1 uncommon
-  rare: 20,   // 20 uncommon → 1 rare
-  epic: 10,   // 10 rare    → 1 epic
-  legendary: 5,   // 5 epic    → 1 legendary
-}
+// Coins: display config, price ids, RollerCoin codes… all from the one coin list
+export { CURRENCY_CONFIG, BINANCE_SYMBOLS, COINGECKO_IDS, MIN_WITHDRAWALS } from './currencies'
 
 // Cache duration for crypto prices (5 minutes)
 export const PRICE_CACHE_DURATION = 5 * 60 * 1000
@@ -108,7 +47,8 @@ export const PART_TYPES: PartType[] = ['fan', 'wire', 'hashboard']
 
 export const RARITIES: PartRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary']
 
-// RollerCoin's id for each part ("mutation component"): one per part type and rarity.
+// RollerCoin's id for each part ("mutation component"): one per part type and rarity. The built-in list: the "parts"
+// table (admin → Merges → Parts, or the merges sheet's parts / forge tabs) replaces it when the site opens (src/lib/partsLoader.ts).
 // Merge recipes name their part by this id. Picture: RC.partImage(id).
 export const PART_IDS: Record<string, { part: PartType; rarity: PartRarity }> = {
   '61b3606767433d2dc58913a9': { part: 'hashboard', rarity: 'common' },
@@ -162,13 +102,15 @@ const STANDARD_CONVERTER: Record<Exclude<PartRarity, 'common'>, PartConverter> =
   legendary: { requiredParts: 5, mergeFee: 0.15 },
 }
 
+// a copy per part, so the parts table can change one part's numbers (src/lib/partsLoader.ts fills these in place)
+const converterCopy = () => Object.fromEntries(Object.entries(STANDARD_CONVERTER).map(([r, c]) => [r, { ...c }])) as Record<Exclude<PartRarity, 'common'>, PartConverter>
 export const CONVERTERS: Record<PartType, Record<Exclude<PartRarity, 'common'>, PartConverter>> = {
-  fan: STANDARD_CONVERTER,
-  wire: STANDARD_CONVERTER,
-  hashboard: STANDARD_CONVERTER,
+  fan: converterCopy(),
+  wire: converterCopy(),
+  hashboard: converterCopy(),
 }
 
-// Forge level → discount on parts & merge fees
+// Forge level → discount on parts & merge fees (the forge_levels table replaces these when the site opens)
 export const FORGE_DISCOUNTS: Record<number, number> = {
   1: 0,
   2: 0.05,

@@ -1,4 +1,5 @@
 import { themeColor } from '../../theme/theme'
+import { CURRENCIES } from '../../constants/currencies'
 /**
  * Draws a PNG that looks like the results table on screen: league badge, league
  * name and power on top, then the same columns and rows. Drawn on a canvas so
@@ -38,13 +39,9 @@ function loadImage(src?: string): Promise<HTMLImageElement | null> {
 }
 
 // RollerCoin's coin icons can't be drawn on a canvas (no CORS), so draw a simple coin badge instead
-const COIN_COLORS: Record<string, string> = {
-  BTC: '#f7931a', ETH: '#627eea', LTC: '#345d9d', BNB: '#f3ba2f', POL: '#8247e5', XRP: '#23292f', DOGE: '#c2a633',
-  TRX: '#ef0027', SOL: '#14f195', ALGO: '#6b7280', USDT: '#26a17b', RLT: '#a855f7', RST: '#e879f9', HMT: '#f59e0b',
-}
 function coinBadge(ctx: CanvasRenderingContext2D, symbol: string, cx: number, cy: number) {
   ctx.save()
-  ctx.fillStyle = COIN_COLORS[symbol] ?? '#7c3aed'
+  ctx.fillStyle = CURRENCIES.find(c => c.symbol === symbol)?.color || '#7c3aed'
   ctx.beginPath(); ctx.arc(cx, cy, 10, 0, Math.PI * 2); ctx.fill()
   ctx.fillStyle = symbol === 'SOL' ? '#0b0b0b' : '#ffffff'
   ctx.font = '700 10px DM Sans, system-ui, sans-serif'

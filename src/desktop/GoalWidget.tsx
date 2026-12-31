@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { coinsStartingWith, useCurrencies } from '../constants/currencies'
 import { Target, X, Pin, PinOff, EyeOff } from 'lucide-react'
 import { useWidgetDrag, cardAt, iconAt } from './useWidgetDrag'
 import { usePopupPlace } from './usePopupPlace'
@@ -18,7 +19,6 @@ const goalIcon = Object.values(import.meta.glob('../assets/desktop-icons/goal.{p
 
 const LS_STATE = 'rollertoolkit_goal'
 const BAR_W = 560, BAR_H = 128  // a wide card, controls on top, progress below
-const COINS: CurrencyKey[] = ['btc', 'eth', 'ltc', 'bnb', 'pol', 'xrp', 'doge', 'trx', 'sol', 'algo', 'usdt', 'rlt', 'rst', 'hmt']
 
 // haveAt / haveCoin: when and for which coin "I have" was last typed, so the balance can grow until
 // it's typed again. rate / rateSource: the coin's daily earnings locked in at that moment (and whose
@@ -92,7 +92,8 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
     return () => { window.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey) }
   }, [open, state.pinned])
 
-  const cfg = CURRENCY_CONFIG[state.coin]
+  // a currency taken off the list: BTC instead
+  const cfg = CURRENCY_CONFIG[state.coin] ?? CURRENCY_CONFIG.btc
   const price = cfg.inGame ? 0 : ((priceData?.prices as unknown as Record<string, number>)?.[state.coin] ?? 0)
   const mode = cfg.inGame ? 'coin' : state.mode // in-game coins have no USD price
   const goalIn = num(state.goal)
@@ -112,7 +113,10 @@ export function GoalWidget({ inline = false }: { inline?: boolean } = {}) {
   const pct = goalCoins > 0 ? Math.min(100, (have / goalCoins) * 100) : 0
   const remaining = Math.max(0, goalCoins - have)
   const etaDays = perDay > 0 ? remaining / perDay : null
-  const options = useMemo(() => COINS.map(c => ({ currency: c, symbol: CURRENCY_CONFIG[c].symbol, icon: RC.currencyIcon(c) })), [])
+  // BTC and ETH first, then every other currency (the currency list, so a new one shows here too)
+  const currencies = useCurrencies()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `currencies` changes when the list does
+  const options = useMemo(() => coinsStartingWith(['btc', 'eth']).map(c => ({ currency: c, symbol: CURRENCY_CONFIG[c].symbol, icon: RC.currencyIcon(c) })), [currencies])
   const inputStyle = { backgroundColor: 'rgb(var(--tint-120a24))', color: '#ffffff', caretColor: 'rgb(var(--c-fuchsia-300))', colorScheme: 'dark' } as const
   // every control is h-9 so the coin picker, BTC/USD switch and inputs line up exactly
   const inputCls = 'w-full min-w-0 h-9 border border-white/15 rounded-lg text-sm px-2.5 focus:outline-none focus:border-fuchsia-400 placeholder:text-slate-500'

@@ -1,6 +1,7 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { rcImg } from './rcImage'
+import { CURRENCIES } from '../constants/currencies'
 
 // Tailwind class merging utility
 export function cn(...inputs: ClassValue[]) {
@@ -44,13 +45,14 @@ export function formatCrypto(amount: number, symbol: string): string {
 export function formatCryptoPlain(amount: number, symbol: string): string {
     const upperSymbol = symbol.toUpperCase()
     let places = 4                                                         // default
-    if (['RLT', 'RST', 'HMT'].includes(upperSymbol)) places = amount < 1 ? 4 : 2   // in-game currencies
+    const inGame = CURRENCIES.some(c => c.inGame && c.symbol.toUpperCase() === upperSymbol)
+    if (inGame) places = amount < 1 ? 4 : 2   // in-game currencies
     else if (upperSymbol === 'BTC') places = 8
     else if (upperSymbol === 'ETH') places = 6
     const text = trimZeros(amount.toFixed(places))
     if (!isZero(text) || amount <= 0) return text
     // too small for those decimals: more of them (3 significant digits), down to the coin's own smallest unit
-    const most = ['RLT', 'RST', 'HMT', 'USDT'].includes(upperSymbol) ? 6 : upperSymbol === 'BTC' ? 10 : 8
+    const most = inGame || upperSymbol === 'USDT' ? 6 : upperSymbol === 'BTC' ? 10 : 8
     const small = trimZeros(amount.toFixed(Math.min(most, Math.max(places, 2 - Math.floor(Math.log10(amount))))))
     return !isZero(small) ? small : `<${(1 / 10 ** most).toFixed(most)}`
 }

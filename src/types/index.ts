@@ -142,65 +142,26 @@ export interface Rack {
 }
 
 // ── Block Settings ────────────────────────────
-export type CurrencyKey =
-    | 'rlt' | 'rst' | 'btc' | 'ltc' | 'bnb'
-    | 'pol' | 'xrp' | 'doge' | 'eth' | 'trx'
-    | 'sol' | 'algo' | 'hmt' | 'usdt'
+// the coins come from the one coin list (src/constants/coins.ts)
+export type { CurrencyKey } from '../constants/currencies'
+export { CURRENCY_ORDER, IN_GAME_CURRENCIES, MARKET_CURRENCIES } from '../constants/currencies'
+import type { CurrencyKey, MarketCurrencyKey } from '../constants/currencies'
 
-export const CURRENCY_ORDER: CurrencyKey[] = [
-    'rlt', 'rst', 'btc', 'ltc', 'bnb',
-    'pol', 'xrp', 'doge', 'eth', 'trx',
-    'sol', 'algo', 'hmt', 'usdt',
-]
-
-export const IN_GAME_CURRENCIES: CurrencyKey[] = ['rlt', 'rst', 'hmt']
-
-export const MARKET_CURRENCIES: CurrencyKey[] = [
-    'btc', 'ltc', 'bnb', 'pol', 'xrp',
-    'doge', 'eth', 'trx', 'sol', 'algo', 'usdt',
-]
-
-export interface BlockRewardRow {
+/** a league's block rewards: one column per coin (see the one coin list) */
+export type BlockRewardRow = {
     id: string
     league: string
     league_order: number
-    rlt: number | null
-    rst: number | null
-    btc: number | null
-    ltc: number | null
-    bnb: number | null
-    pol: number | null
-    xrp: number | null
-    doge: number | null
-    eth: number | null
-    trx: number | null
-    sol: number | null
-    algo: number | null
-    hmt: number | null
-    usdt: number | null
     updated_at: string
-}
+} & Record<CurrencyKey, number | null>
 
-export interface BlockTimeRow {
+/** a league's block times (seconds): one column per coin */
+export type BlockTimeRow = {
     id: string
     league: string
     league_order: number
-    rlt: number | null
-    rst: number | null
-    btc: number | null
-    ltc: number | null
-    bnb: number | null
-    pol: number | null
-    xrp: number | null
-    doge: number | null
-    eth: number | null
-    trx: number | null
-    sol: number | null
-    algo: number | null
-    hmt: number | null
-    usdt: number | null
     updated_at: string
-}
+} & Record<CurrencyKey, number | null>
 
 // ── Earnings Calculator ───────────────────────
 export type PowerUnit = 'Gh/s' | 'Th/s' | 'Ph/s' | 'Eh/s'
@@ -216,19 +177,8 @@ export interface EarningsResult {
     reward: number
 }
 
-export interface CryptoPrices {
-    btc: number
-    ltc: number
-    bnb: number
-    pol: number
-    xrp: number
-    doge: number
-    eth: number
-    trx: number
-    sol: number
-    algo: number
-    usdt: number
-}
+/** USD price per market coin */
+export type CryptoPrices = Record<MarketCurrencyKey, number>
 
 export type PriceSource = 'binance' | 'coingecko' | 'cached' | 'fallback'
 
