@@ -69,7 +69,7 @@ function MinerCard({ miner, setName, firstRarity }: { miner: Miner; setName: str
   useEffect(() => { if (firstRarity) setSelected(firstRarity) }, [firstRarity])
   const data = miner[selected]
   const cardRef = useRef<HTMLDivElement>(null)
-  // a miner with merge recipes: a button that opens its merges (Merges → Miners on this miner)
+  // a miner with merge recipes: a button that opens its merges (Merges → Miners on this miner, up to the rarity chosen here)
   const wm = useOptionalWindowManager()
   const canMerge = !!wm && Object.keys(miner.recipes ?? {}).length > 0
   useEffect(() => {
@@ -95,8 +95,8 @@ function MinerCard({ miner, setName, firstRarity }: { miner: Miner; setName: str
       ))}
       <span className="ml-auto flex items-center gap-2">
         {canMerge && (
-          <button type="button" onClick={() => { sendToApp('merge', { minerId: miner.id }); wm!.open('merge') }}
-            title={`${miner.name}'s merges`} aria-label="Open its merges"
+          <button type="button" onClick={() => { sendToApp('merge', { minerId: miner.id, rarity: selected }); wm!.open('merge') }}
+            title={`Merges up to ${RARITY_LABEL[selected]} ${miner.name}`} aria-label="Open its merges"
             className="text-slate-400 hover:text-purple-400"><Merge className="h-4 w-4" /></button>
         )}
         {data?.market_id && (

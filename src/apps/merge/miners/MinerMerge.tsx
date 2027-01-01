@@ -49,7 +49,7 @@ function MinerThumb({ miner, size = 40 }: { miner: Miner; size?: number }) {
       style={{ width: size, height: size, imageRendering: 'pixelated' }} className="object-contain shrink-0" />
 }
 
-export default function MinerMerge({ forgeLevel, openMiner }: { forgeLevel: number; openMiner?: { id: string; n: number } | null }) {
+export default function MinerMerge({ forgeLevel, openMiner }: { forgeLevel: number; openMiner?: { id: string; rarity?: string; n: number } | null }) {
   const { miners, loading, error, refetch } = useMiners()
   const discount = FORGE_DISCOUNTS[forgeLevel] ?? 0
 
@@ -93,20 +93,27 @@ export default function MinerMerge({ forgeLevel, openMiner }: { forgeLevel: numb
     setPickedId(newest.id); setFrom(f); setTo(t)
   }, [picked, newest])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (m: Miner) => {
-    const { f, t } = range(m)
+  // rarity (opened from Miner Collection on one rarity): merged up to it, from the start; a rarity nothing merges into
+  // (Common) starts there instead
+  const pick = (m: Miner, rarity?: string) => {
+    let { f, t } = range(m)
+    const r = rarity as Rarity | undefined
+    if (r && STEPS.includes(r)) {
+      if (m.recipes?.[r as keyof typeof m.recipes] && STEPS.indexOf(r) > STEPS.indexOf(f)) t = r
+      else if (STEPS.indexOf(r) < STEPS.indexOf(t) && m[r]?.power != null) f = r
+    }
     setPickedId(m.id); setFrom(f); setTo(t); setQuery('')
     ;(document.activeElement as HTMLElement | null)?.blur()   // close the list
     remember({ id: m.id, from: f, to: t })
   }
-  // sent here from the taskbar search: that miner, once the list is in
+  // sent here from the taskbar search or Miner Collection: that miner (and rarity), once the list is in
   const opened = useRef(0)
   useEffect(() => {
     if (!openMiner || opened.current === openMiner.n) return
     const m = mergeable.find(x => x.id === openMiner.id)
     if (!m) return
     opened.current = openMiner.n
-    pick(m)
+    pick(m, openMiner.rarity)
   }, [openMiner, mergeable])   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return <div className="flex justify-center py-24"><Spinner size="xl" label="Loading miners..." /></div>
@@ -687,6 +694,9 @@ function BestWay({ best, priced, direct, miner, from, to, owners, discount }: {
 }
 
 type Cost = { v: number; miss: boolean }
+/** a fair price for power: RLT per Eh/s of a miner's power (the marketplace sells it for about 2–3 now; change as prices move) */
+const FAIR_RLT_PER_EH = 5
+
 interface LevelRow {
   r: Rarity
   parts: Cost | null; fee: Cost | null              // this merge's parts (owned first) and fee
@@ -733,19 +743,14 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
   const gap = <td aria-hidden className="w-[20%] px-3 py-0" />
   const edge = <td aria-hidden className="w-4 px-2 py-0" />
   const levelOf = (r: Rarity) => levelRows.find(l => l.r === r)
-  // cost per Eh/s, green (good value) to red. With this rarity's buy price: how merging compares with buying it
-  // (green: merging costs less, red: buying is cheaper). Without one: compared with the cheapest level per Eh/s (as
-  // cheap: green, half again as dear or more: red), so levels that cost about the same don't get opposite colours
-  const lo = Math.min(...levelRows.map(l => l.totalPerEh).filter((v): v is number => v != null && v > 0))
+  // cost per Eh/s against a fair price for power (FAIR_RLT_PER_EH): half of it or less green, about it yellow, half as
+  // much again or more red. (The Merge / Buy column already says which way is cheaper.)
   const PerEh = ({ l }: { l: LevelRow | undefined }) => {
     if (l?.totalPerEh == null) return <span className="text-slate-600">—</span>
     const v = l.totalPerEh, show = rlt(Number(v.toPrecision(4)))
-    const ratio = l.buyPerEh ? v / l.buyPerEh : null
-    const t = ratio != null ? Math.min(1, Math.max(0, (1.25 - ratio) / 0.5))   // ≤0.75× the buy price green … ≥1.25× red
-      : isFinite(lo) && lo > 0 ? Math.min(1, Math.max(0, (1.5 - v / lo) / 0.5)) : 1
-    const tip = ratio != null
-      ? `Merging: ${show} RLT per Eh/s · buying: ${rlt(Number(l.buyPerEh!.toPrecision(4)))} RLT per Eh/s (${ratio < 1 ? 'merging' : 'buying'} is cheaper)`
-      : `${show} RLT per Eh/s, compared with the other levels (add this miner's price on the left to compare merging with buying)`
+    const t = Math.min(1, Math.max(0, (FAIR_RLT_PER_EH * 1.5 - v) / FAIR_RLT_PER_EH))   // 2.5 green · 5 yellow · 7.5 red
+    const tip = `${show} RLT per Eh/s: ${v <= FAIR_RLT_PER_EH ? 'good value' : 'pricey'} (fair is about ${FAIR_RLT_PER_EH} RLT per Eh/s)`
+      + (l.buyPerEh ? ` · buying: ${rlt(Number(l.buyPerEh.toPrecision(4)))} RLT per Eh/s` : '')
     return (
       <span className="ml-auto flex w-max items-center gap-1 tabular-nums font-semibold" title={tip} style={{ color: `hsl(${Math.round(120 * t)} 75% 60%)` }}>
         {show}<Rlt />

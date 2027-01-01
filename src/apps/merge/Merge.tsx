@@ -33,8 +33,8 @@ export default function Merge() {
   // each Merge window keeps its own tab
   const [tab, setTab] = useState<TabId>('parts')
   // opened from the taskbar search on one miner: the Miners tab on that miner (n: a new request each time)
-  const [openMiner, setOpenMiner] = useState<{ id: string; n: number } | null>(null)
-  useAppTarget('merge', t => { setTab('miners'); setOpenMiner(o => ({ id: t.minerId, n: (o?.n ?? 0) + 1 })) })
+  const [openMiner, setOpenMiner] = useState<{ id: string; rarity?: string; n: number } | null>(null)
+  useAppTarget('merge', t => { setTab('miners'); setOpenMiner(o => ({ id: t.minerId, rarity: t.rarity, n: (o?.n ?? 0) + 1 })) })
   // Shared by parts and miner merging
   const [forgeLevel, setForgeLevel] = useState(loadForge)
   // the forge levels (the forge_levels table: admin → Merges → Parts, or the merges sheet's parts / forge tabs)

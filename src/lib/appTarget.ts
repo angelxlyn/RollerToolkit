@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
 export type AppTargets = {
   miners: { name: string }
   hamsters: { id: string }
-  merge: { minerId: string }
+  merge: { minerId: string; rarity?: string }   // rarity: the one to merge up to (Miner Collection's chosen rarity)
 }
 type TargetApp = keyof AppTargets
 
