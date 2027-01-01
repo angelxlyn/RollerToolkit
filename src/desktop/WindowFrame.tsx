@@ -1,4 +1,4 @@
-import { Component, Suspense, memo, useMemo, useRef, useState, type ErrorInfo, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { Component, Suspense, memo, useEffect, useRef, useState, type ErrorInfo, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { Minus, Square, Copy, X, AlertTriangle, RefreshCw } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { APP_BY_ID, type AppId } from '../apps/registry'
@@ -80,14 +80,35 @@ export const AppBody = memo(function AppBody({ id }: { id: AppId }) {
   )
 })
 
-export const WindowFrame = memo(function WindowFrame({ win, active, compact }: { win: WinState; active: boolean; compact: boolean }) {
+/**
+ * An app that starts only once it's needed: at once when it's shown, `after` ms later when it's only partly in view (a
+ * desktop window behind the one in front), never while it's hidden (minimized, or another phone app). Once started it
+ * stays, keeping its state. So reopening the site with several windows left open loads the one in front first, and
+ * not everything at once.
+ */
+export function LazyAppBody({ id, show, after }: { id: AppId; show: boolean; after?: number }) {
+  const [started, setStarted] = useState(show)
+  useEffect(() => {
+    if (started) return
+    if (show) { setStarted(true); return }
+    if (after == null) return
+    const t = setTimeout(() => setStarted(true), after)
+    return () => clearTimeout(t)
+  }, [show, after, started])
+  return started ? <AppBody id={id} /> : <WindowLoading />
+}
+
+export const WindowFrame = memo(function WindowFrame({ win, active, compact, loadAfter }: {
+  win: WinState; active: boolean; compact: boolean
+  /** a window behind the one in front: start its app this many ms after the site opens (undefined: when shown) */
+  loadAfter?: number
+}) {
   const wm = useWindowManager()
   const app = APP_BY_ID[win.id]
   // live rect while dragging/resizing; committed to the store on release
   const [live, setLive] = useState<Rect | null>(null)
   // fromMax: dragging a maximized window's title bar; it shrinks back to its earlier size once the mouse moves
   const gesture = useRef<{ kind: 'move' | Dir; sx: number; sy: number; start: Rect; fromMax?: boolean } | null>(null)
-  const body = useMemo(() => <AppBody id={win.id} />, [win.id])
 
   const full = win.maximized || compact
   const d = deskSize()
@@ -179,9 +200,10 @@ export const WindowFrame = memo(function WindowFrame({ win, active, compact }: {
         </button>
       </header>
 
-      {/* App content (kept mounted while minimized, so it keeps its state) */}
+      {/* App content: started when first shown (or a moment after the site opens, behind another window), then kept
+          while minimized, so it keeps its state */}
       <div className="flex-1 min-h-0 overflow-auto overscroll-contain p-3 sm:p-5 [scrollbar-gutter:stable]">
-        {body}
+        <LazyAppBody id={win.id} show={active && !win.minimized} after={win.minimized || compact ? undefined : loadAfter} />
       </div>
 
       {/* Resize handles */}

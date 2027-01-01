@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus } from 'lucide-react'
+import { Search, ArrowRight, X, Clipboard, Sparkles, ShoppingCart, Check, Repeat2, Plus, Coins } from 'lucide-react'
 import { OwnedList } from '../OwnedList'
 import { PriceInput, stepFor } from '../PriceInput'
 import { parseOwnedParts, usePartPrices, useInventory, partPrice, parseBulkPaste, partIdOf, saleValue } from '../partsShared'
@@ -26,7 +26,6 @@ type Rarity = typeof STEPS[number]
 const LS_PICK = 'rollertoolkit_miner_merge'
 // "count owned parts at their value": the same choice as the Parts tab's "Consider selling owned parts"
 const LS_SELL = 'roller_parts_consider_selling'
-const LS_MINER_WAY = 'rollertoolkit_merge_miner_way'
 
 interface Owner { miner: Miner; rarity: string }
 const hasPrice = (rc: MergeRecipe) => rc.price > 0 && !!rc.currency
@@ -288,6 +287,11 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   const fee1 = (r: string) => { const rc = recipeFor(r); return rc && hasPrice(rc) ? rc.price * (1 - discount) : 0 }
   // an owned miner counted at its value: what it would sell for (its price ÷ 1.05, the marketplace's 5% fee)
   const worthOf = (id: string) => mPrice(id) / 1.05
+  // what the owned things a plan uses would sell for, after the 5% fee: this miner's copies (if it can be sold) and
+  // the parts (commons can't be sold). For "sell them and buy it instead"
+  const saleOf = (plan: MPlan) =>
+    (miner.sellable === false ? 0 : STEPS.reduce((sum, r) => sum + (plan.use[r] ?? 0) * worthOf(idOf(r)), 0))
+    + plan.parts.reduce((sum, p) => { const info = PART_IDS[p.id]; return sum + (info ? p.use * saleValue(prices, info.part, info.rarity) : 0) }, 0)
   // one merge's parts at a rarity: owned ones first (free, or at what they'd sell for with the option on), the rest
   // at their price; miss: some part to buy has no price
   const stepParts = (r: string) => {
@@ -295,7 +299,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
     for (const p of partsOf(r)) {
       const info = PART_IDS[p.id], price = partPrice(prices, p.id)
       const use = Math.min(p.count, Math.max(0, inv[p.id] ?? 0)), buy = p.count - use
-      if (buy && !price) miss = true
+      if (buy && !price && info?.rarity !== 'common') miss = true   // commons aren't sold: no price is right
       v += buy * price + (sellOn && info ? use * saleValue(prices, info.part, info.rarity) : 0)
     }
     return { v, miss }
@@ -365,7 +369,7 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
       .map(([id, need]) => {
         const info = PART_IDS[id], price = partPrice(prices, id)
         const use = Math.min(need, Math.max(0, inv[id] ?? 0)), buy = need - use
-        if (buy && !price) plan.unpriced = true
+        if (buy && !price && info?.rarity !== 'common') plan.unpriced = true   // commons aren't sold: no price is right
         const worth = sellOn && info ? use * saleValue(prices, info.part, info.rarity) : 0
         return { id, need, use, buy, price, cost: buy * price, worth }
       })
@@ -382,47 +386,48 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
   const chainPlan = useMemo(() => solve('chain', inv), [miner, from, to, owners, discount, inv, prices, mprices, sellOn]) // eslint-disable-line react-hooks/exhaustive-deps
   const direct = mprices[idOf(to)] ?? null
 
-  // a row per merge of the path (From itself has no merge, so no row; its price, set on the left, still counts): this
-  // merge's parts and fee, the miner's price, and the cheapest way to have one at that rarity (owned copies, buying,
-  // merging up; it can mix), with its cost per Eh/s of power
-  // the Merges table's Miners cost: the copies below at their cheapest way (bought, or merged up when cheaper) or just
-  // at their marketplace price
-  const [minerWay, setMinerWayState] = useState<'best' | 'market'>(() => { try { return localStorage.getItem(LS_MINER_WAY) === 'best' ? 'best' : 'market' } catch { return 'market' } })
-  const setMinerWay = (v: 'best' | 'market') => { setMinerWayState(v); try { localStorage.setItem(LS_MINER_WAY, v) } catch { /* ignore */ } }
-  const levelRows = useMemo((): LevelRow[] => {
-  // what one copy at each rarity costs: its price, or (cheapest way) merging it up when that's cheaper (From: its price)
-  const unit = new Map<Rarity, Cost>()
-  const fromPrice = mPrice(idOf(from))
-  if (fromPrice) unit.set(from, { v: fromPrice, miss: false })
-  return steps.map(r => {
-    const rc = recipeFor(r)
-    const parts = rc ? stepParts(r) : null
-    const fee = rc ? { v: fee1(r), miss: !hasPrice(rc) } : null
-    // the miners this merge uses: the copies below at their market cost, other miners at their price
-    let minersCost: Cost | null = null
-    if (rc) {
-      let v = 0, miss = false
-      for (const sf of selfOf(r)) { const u = unit.get(sf.r); if (u) { v += sf.count * u.v; miss = miss || u.miss } else miss = true }
-      for (const mi of othersOf(r)) { const p = mPrice(mi.id); if (p) v += mi.count * p; else miss = true }
-      minersCost = { v, miss }
-    }
-    const total = minersCost && parts && fee ? { v: minersCost.v + parts.v + fee.v, miss: minersCost.miss || parts.miss || fee.miss } : null
-    const buyP = mPrice(idOf(r))
-    const cheaper = minerWay === 'market' ? (buyP ? { v: buyP, miss: false } : null)
-      : total && (!buyP || total.v < buyP) ? total : buyP ? { v: buyP, miss: false } : total
-    if (cheaper) unit.set(r, cheaper)
-    const price = mprices[idOf(r)] ?? null
-    // without enough miner prices to compare: merge all the way up from From (like the Best way box)
-    const plan = solve('best', inv, r) ?? solve('chain', inv, r)
-    const final = plan ? { r: plan.minerRlt + plan.partsCost + plan.fees + plan.ownedWorth, u: plan.minerUsd, miss: plan.unpriced }
-      : price?.v ? { r: price.c === 'USD' ? 0 : price.v, u: price.c === 'USD' ? price.v : 0, miss: false } : null
-    const way = plan ? ((plan.runs[r] ?? 0) > 0 ? 'merge' as const : (plan.buy[r] ?? 0) > 0 ? 'buy' as const : null) : price?.v ? 'buy' as const : null
-    const power = miner[r]?.power ?? 0
-    return { r, parts, fee, minersCost, total, totalPerEh: total && power > 0 ? total.v / (power / 1e9) : null,
-      buyPerEh: buyP && power > 0 ? buyP / (power / 1e9) : null,
-      price, final, way, perEh: final && power > 0 ? (final.r + final.u) / (power / 1e9) : null }
-  })
-  }, [miner, from, to, owners, discount, inv, prices, mprices, sellOn, minerWay]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a row per merge: its parts and fee, the miners it uses, and its cost per Eh/s of power. Miners cost: the copies
+  // below at their marketplace price, or what merging one costs when it has none (cheapest: whichever costs less)
+  const buildRows = (list: Rarity[], start: Rarity, cheapest: boolean): LevelRow[] => {
+    const unit = new Map<Rarity, Cost>()   // what one copy at each rarity costs (note: counted at its merge cost)
+    const startPrice = mPrice(idOf(start))
+    if (startPrice) unit.set(start, { v: startPrice, miss: false })
+    return list.map(r => {
+      const rc = recipeFor(r)
+      const parts = rc ? stepParts(r) : null
+      const fee = rc ? { v: fee1(r), miss: !hasPrice(rc) } : null
+      let minersCost: Cost | null = null
+      if (rc) {
+        let v = 0, miss = false
+        const merged: string[] = []
+        for (const sf of selfOf(r)) {
+          const u = unit.get(sf.r)
+          if (u) { v += sf.count * u.v; miss = miss || u.miss; if (u.note) merged.push(RARITY_LABEL[sf.r]) } else miss = true
+        }
+        for (const mi of othersOf(r)) { const p = mPrice(mi.id); if (p) v += mi.count * p; else miss = true }
+        minersCost = { v, miss, note: merged.length ? `${merged.join(', ')}: ${cheapest ? 'merging one up is cheaper than its price' : 'no marketplace price, so counted at what merging one costs'}` : undefined }
+      }
+      const total = minersCost && parts && fee ? { v: minersCost.v + parts.v + fee.v, miss: minersCost.miss || parts.miss || fee.miss } : null
+      const buyP = mPrice(idOf(r))
+      // one copy at this rarity, for the merges above: its price; without one (or, cheapest, when merging costs less)
+      // what this merge costs
+      const mergeCost = total ? { v: total.v, miss: total.miss, note: 'merged' } : null
+      const one = !buyP ? mergeCost
+        : cheapest && mergeCost && !mergeCost.miss && mergeCost.v < buyP ? mergeCost : { v: buyP, miss: false }
+      if (one) unit.set(r, one)
+      const power = miner[r]?.power ?? 0
+      return { r, parts, fee, minersCost, total, totalPerEh: total && power > 0 ? total.v / (power / 1e9) : null,
+        buyPerEh: buyP && power > 0 ? buyP / (power / 1e9) : null }
+    })
+  }
+  // every merge this miner has (front of the card), and the chosen From → To (back)
+  const firstRarity = fromOptions[0] ?? 'common'
+  const lastRecipe = [...STEPS].reverse().find(r => recipeFor(r))
+  const allSteps = lastRecipe ? STEPS.slice(STEPS.indexOf(firstRarity) + 1, STEPS.indexOf(lastRecipe) + 1) : []
+  const allRows = useMemo(() => buildRows(allSteps, firstRarity, false),
+    [miner, owners, discount, inv, prices, mprices, sellOn]) // eslint-disable-line react-hooks/exhaustive-deps
+  const levelRows = useMemo(() => buildRows(steps, from, true),
+    [miner, from, to, owners, discount, inv, prices, mprices, sellOn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // everything the steps can need, for the price and owned lists
   const otherIds = [...new Set(steps.flatMap(r => othersOf(r).map(mi => mi.id)))]
@@ -609,8 +614,8 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
         {missing.length > 0 && (
           <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">No recipe for {missing.map(r => RARITY_LABEL[r]).join(', ')} yet, so this plan can't be totalled.</p>
         )}
-        {missing.length === 0 && steps.length > 0 && <BestWay best={best ?? chainPlan} priced={!!best} direct={direct} miner={miner} from={from} to={to} owners={owners} discount={discount} />}
-        <MergesCard miner={miner} steps={steps} discount={discount} levelRows={levelRows} minerWay={minerWay} setMinerWay={setMinerWay}
+        {missing.length === 0 && steps.length > 0 && <BestWay best={best ?? chainPlan} priced={!!best} direct={direct} miner={miner} from={from} to={to} owners={owners} discount={discount} saleOf={saleOf} />}
+        <MergesCard miner={miner} allSteps={allSteps} allRows={allRows} steps={steps} levelRows={levelRows} from={from} to={to} discount={discount}
           partsOf={partsOf} othersOf={othersOf} selfOf={selfOf} fee1={fee1} hasFee={r => { const rc = recipeFor(r); return !!rc && hasPrice(rc) }} has={r => !!recipeFor(r)} owners={owners} />
       </div>
     </div>
@@ -618,8 +623,9 @@ function Plan({ miner, from, to, discount, owners, search, setFrom, setTo }: {
 }
 
 /** the cheapest way to one target miner: what to use, buy and merge, then the costs */
-function BestWay({ best, priced, direct, miner, from, to, owners, discount }: {
+function BestWay({ best, priced, direct, miner, from, to, owners, discount, saleOf }: {
   best: MPlan | null; priced: boolean; direct: MinerPrice | null; miner: Miner; from: Rarity; to: Rarity; owners: Map<string, Owner>; discount: number
+  saleOf: (plan: MPlan) => number
 }) {
   const list = (m: Partial<Record<Rarity, number>>) => STEPS.filter(r => (m[r] ?? 0) > 0).map(r => [r, m[r]!] as const)
   const used = best ? list(best.use) : [], bought = best ? list(best.buy) : [], merged = best ? list(best.runs) : []
@@ -627,6 +633,12 @@ function BestWay({ best, priced, direct, miner, from, to, owners, discount }: {
   const onlyBuysTarget = bought.length === 1 && bought[0][0] === to && !merged.length
   const save = best && direct != null && !onlyBuysTarget ? direct.v - best.total : null
   const saveUsd = !!best && (best.minerUsd > 0 || direct?.c === 'USD')   // mixed currencies: shown in USD (1 RLT = $1)
+  // selling instead: the owned things this uses sold (after the 5% fee) and the target bought, against what merging
+  // costs you (what you pay; owned things free). Only said when it comes out cheaper
+  const sale = best && !onlyBuysTarget ? saleOf(best) : 0
+  const mergePays = best ? best.minerRlt + best.minerUsd + best.partsCost + best.fees : 0
+  const sellBuy = direct && sale > 0 ? direct.v - sale : null
+  const sellBetter = sellBuy != null && !best?.unpriced && sellBuy < mergePays - 1e-9
   const stat = (label: string, r: number, u = 0, bold = false, cls = 'text-slate-200', title?: string) => (
     <div title={title}>
       <p className="text-[11px] text-slate-400">{label}</p>
@@ -687,13 +699,29 @@ function BestWay({ best, priced, direct, miner, from, to, owners, discount }: {
             saveUsd ? 'RLT and USD counted 1 RLT = $1' : undefined)}
           {discount > 0 && <p className="ml-auto text-[11px] text-emerald-400">−{Math.round(discount * 100)}% forge discount on parts and fees</p>}
         </div>
+        {sellBetter && (() => {
+          // amounts rounded to 2 decimals; in RLT, or USD when a price is in USD (1 RLT = $1)
+          const m = (v: number) => { const x = Math.round(v * 100) / 100; return <Money r={saveUsd ? 0 : x} u={saveUsd ? x : 0} /> }
+          return (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-sm text-slate-200"
+              title="What you own is counted at its marketplace price less the 5% fee. Merging's cost here is what you'd pay, with the things you own used for free.">
+              <Coins className="h-4 w-4 text-sky-300" />
+              <span>Cheaper to <b className="text-white">sell</b> what this uses from your stock (about {m(sale)} after the 5% fee)
+                and <b className="text-white">buy</b> the {RARITY_LABEL[to]} for {m(direct!.v)}:{' '}
+                {sellBuy! > 0
+                  ? <><b className="text-white">{m(sellBuy!)}</b> in the end, </>
+                  : <>you&apos;d end up <b className="text-emerald-400">{m(-sellBuy!)}</b> ahead, </>}
+                <b className="text-emerald-400">{m(mergePays - sellBuy!)}</b> better than merging.</span>
+            </div>
+          )
+        })()}
         {best.unpriced && <p className="text-[11px] text-amber-300/90">Some miners, parts or merge fees have no price yet, so the real total is higher.</p>}
       </>}
     </div>
   )
 }
 
-type Cost = { v: number; miss: boolean }
+type Cost = { v: number; miss: boolean; note?: string }   // note: how it was worked out (shown on hover)
 /** a fair price for power: RLT per Eh/s of a miner's power (the marketplace sells it for about 2–3 now; change as prices move) */
 const FAIR_RLT_PER_EH = 5
 
@@ -705,16 +733,14 @@ interface LevelRow {
   total: Cost | null                                // miners + parts + fee: one merge, all in
   totalPerEh: number | null                         // that total per Eh/s of power
   buyPerEh: number | null                           // buying one at this rarity instead, per Eh/s (if it has a price)
-  price: MinerPrice | null                          // the miner's price, if entered
-  final: { r: number; u: number; miss: boolean } | null   // the cheapest way to have one at this rarity
-  way: 'buy' | 'merge' | null
-  perEh: number | null                              // final cost per Eh/s of power (RLT and USD 1:1)
 }
 
-/** flip card: front = each merge (rarity, power, bonus, miners, parts, fee); back = the costs at each rarity */
-function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, partsOf, othersOf, selfOf, fee1, hasFee, has, owners }: {
-  miner: Miner; steps: Rarity[]; discount: number; levelRows: LevelRow[]
-  minerWay: 'best' | 'market'; setMinerWay: (v: 'best' | 'market') => void
+/**
+ * flip card: front = every merge this miner has, the miners at their marketplace price; back = the chosen From → To,
+ * the miners at their cheapest way (bought, or merged up from From when that costs less)
+ */
+function MergesCard({ miner, allSteps, allRows, steps, levelRows, from, to, discount, partsOf, othersOf, selfOf, fee1, hasFee, has, owners }: {
+  miner: Miner; allSteps: Rarity[]; allRows: LevelRow[]; steps: Rarity[]; levelRows: LevelRow[]; from: Rarity; to: Rarity; discount: number
   partsOf: (r: string) => { id: string; count: number }[]; othersOf: (r: string) => { id: string; count: number }[]
   selfOf: (r: string) => { r: Rarity; count: number }[]; fee1: (r: string) => number; hasFee: (r: string) => boolean; has: (r: string) => boolean
   owners: Map<string, Owner>
@@ -723,18 +749,17 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
   // only the side showing sets the card's height (the other is laid over it); a wide table scrolls inside the card
   const face = (shown: boolean) => cn('rounded-2xl border border-slate-800 bg-tint-0c0814 p-4 [backface-visibility:hidden]',
     shown ? '[grid-area:1/1] min-w-0' : 'absolute inset-0 overflow-hidden')
-  const head = (title: string, note?: string, control?: React.ReactNode) => (
+  const head = (title: string, note: string, flipTip: string) => (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       <h3 className="text-sm font-bold uppercase tracking-wider text-white">{title}</h3>
-      {note && <span className="text-[11px] text-slate-500">{note}</span>}
-      {control && <span className="ml-auto">{control}</span>}
-      <button type="button" onClick={() => setFlipped(f => !f)} title={flipped ? 'Show the merges' : 'Show the prices'}
-        className={`${control ? '' : 'ml-auto '}grid h-8 w-8 place-items-center rounded-full border border-purple-400/50 text-purple-200 hover:bg-purple-500/15`}>
+      <span className="text-[11px] text-slate-500">{note}</span>
+      <button type="button" onClick={() => setFlipped(f => !f)} title={flipTip}
+        className="ml-auto grid h-8 w-8 place-items-center rounded-full border border-purple-400/50 text-purple-200 hover:bg-purple-500/15">
         <Repeat2 className="h-4 w-4" />
       </button>
     </div>
   )
-  const th = 'px-2 font-semibold'
+  const forge = discount > 0 ? ` · forge −${Math.round(discount * 100)}%` : ''
   // a column with content: exactly as wide as its widest value; a spacer between two columns: an equal share of the
   // room left over (at least 24px); 16px at each edge. A heading is laid over its column without widening it, centred
   // between where the column's values start and end
@@ -742,44 +767,44 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
   // (table cells ignore min-width, so the least room comes from padding)
   const gap = <td aria-hidden className="w-[20%] px-3 py-0" />
   const edge = <td aria-hidden className="w-4 px-2 py-0" />
-  const levelOf = (r: Rarity) => levelRows.find(l => l.r === r)
   // cost per Eh/s against a fair price for power (FAIR_RLT_PER_EH): half of it or less green, about it yellow, half as
-  // much again or more red. (The Merge / Buy column already says which way is cheaper.)
+  // much again or more red. With this rarity's buy price, the tooltip also says whether merging or buying is cheaper.
   const PerEh = ({ l }: { l: LevelRow | undefined }) => {
     if (l?.totalPerEh == null) return <span className="text-slate-600">—</span>
+    // some price missing: the real cost is higher, so no value colour (and the tooltip says so)
+    if (l.total?.miss) return (
+      <span className="ml-auto flex w-max items-center gap-1 tabular-nums text-slate-500" title="Some prices are missing (add them on the left), so it's more than this">
+        {rlt(Number(l.totalPerEh.toPrecision(4)))}<Rlt />
+      </span>
+    )
     const v = l.totalPerEh, show = rlt(Number(v.toPrecision(4)))
     const t = Math.min(1, Math.max(0, (FAIR_RLT_PER_EH * 1.5 - v) / FAIR_RLT_PER_EH))   // 2.5 green · 5 yellow · 7.5 red
     const tip = `${show} RLT per Eh/s: ${v <= FAIR_RLT_PER_EH ? 'good value' : 'pricey'} (fair is about ${FAIR_RLT_PER_EH} RLT per Eh/s)`
-      + (l.buyPerEh ? ` · buying: ${rlt(Number(l.buyPerEh.toPrecision(4)))} RLT per Eh/s` : '')
+      + (l.buyPerEh ? ` · buying: ${rlt(Number(l.buyPerEh.toPrecision(4)))} RLT per Eh/s (${v <= l.buyPerEh ? 'merging' : 'buying'} is cheaper)` : '')
     return (
       <span className="ml-auto flex w-max items-center gap-1 tabular-nums font-semibold" title={tip} style={{ color: `hsl(${Math.round(120 * t)} 75% 60%)` }}>
         {show}<Rlt />
       </span>
     )
   }
-  // the Miners cost column only once some miner has a price (else it'd be all dashes)
-  const showMinersCost = levelRows.some(l => (l.minersCost?.v ?? 0) > 0)
-  const costNum = (c: Cost | null) => c
-    ? <span className="ml-auto flex w-max items-center gap-1 tabular-nums">{rlt(c.v)}<Rlt /></span>
-    : <span className="text-slate-600">—</span>
+  // a cost: — when nothing of it has a price yet (not 0); hover says when part of it has none, or how it was worked out.
+  // decimals: at most that many (the Total: 2)
+  const costNum = (c: Cost | null, decimals?: number) => !c || (c.miss && c.v === 0)
+    ? <span className="text-slate-600" title={c ? 'No price yet (add them on the left)' : undefined}>—</span>
+    : <span className="ml-auto flex w-max items-center gap-1 tabular-nums"
+        title={[c.note, c.miss ? 'Some prices are missing (add them on the left), so it\'s more than this' : ''].filter(Boolean).join(' · ') || undefined}>
+        {decimals != null ? c.v.toLocaleString(undefined, { maximumFractionDigits: decimals }) : rlt(c.v)}<Rlt />
+      </span>
   // two-word headings stack ("Miners / cost"), so they stay about as narrow as their values
   const headCell = (label: string) => (
     <th className={`${cell} relative h-10 font-semibold`}><span className="absolute left-1/2 top-1/2 w-min -translate-x-1/2 -translate-y-1/2 whitespace-normal text-center leading-tight">{label}</span></th>
   )
-  return (
-    <div className="min-w-0 [perspective:1600px]">
-      <div className={`relative grid grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
-        {/* front: each merge */}
-        <div className={face(!flipped)}>
-          {head('Merges', `per merge${discount > 0 ? ` · forge −${Math.round(discount * 100)}%` : ''}`, (
-            // the lower miners in Miners cost: at their cheapest way (bought, or merged up when cheaper) or their price
-            <span role="radiogroup" aria-label="Miners cost" className="inline-flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-900/60 p-0.5 text-[11px]">
-              {([['market', 'Market price', 'The miners below at their marketplace price (add prices on the left)'], ['best', 'Cheapest way', 'The miners below at their cheapest way: bought, or merged up when that costs less']] as const).map(([v, label, tip]) => (
-                <button key={v} type="button" role="radio" aria-checked={minerWay === v} onClick={() => setMinerWay(v)} title={tip}
-                  className={`rounded-md px-2 py-1 font-semibold transition ${minerWay === v ? 'bg-purple-500/25 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
-              ))}
-            </span>
-          ))}
+  // the table for some merges and their rows (the Miners cost column only once some miner has a price, else all dashes)
+  const table = (list: Rarity[], rows: LevelRow[]) => {
+    const levelOf = (r: Rarity) => rows.find(l => l.r === r)
+    const showMinersCost = rows.some(l => (l.minersCost?.v ?? 0) > 0)
+    return (
+      <>
           {/* sideways scroll only: the miners' pictures reach a little past their rows, which mustn't add a vertical bar */}
           <div className="overflow-x-auto overflow-y-hidden">
           {/* Level pinned to the left edge, Merge fee to the right; the columns in between are as wide as their content,
@@ -792,7 +817,7 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
               </tr>
             </thead>
             <tbody>
-              {steps.map(r => (
+              {list.map(r => (
                 <tr key={r} className="h-[46px] border-b border-slate-800/60 last:border-0">
                   {edge}
                   <td className={cell} title={RARITY_LABEL[r]}><span className="flex justify-center"><RarityIcon rarity={r} size={16} /></span></td>
@@ -847,7 +872,7 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
                       : <span className="text-xs text-amber-300">missing</span>)}
                   </td>
                   {gap}
-                  <td className={`${cell} text-right font-semibold text-white`}>{costNum(levelOf(r)?.total ?? null)}</td>
+                  <td className={`${cell} text-right font-semibold text-white`}>{costNum(levelOf(r)?.total ?? null, 2)}</td>
                   {gap}
                   {/* the total per Eh/s of power: lower is better value */}
                   <td className={`${cell} text-right`}><PerEh l={levelOf(r)} /></td>
@@ -857,46 +882,22 @@ function MergesCard({ miner, steps, discount, levelRows, minerWay, setMinerWay, 
             </tbody>
           </table>
           </div>
+      </>
+    )
+  }
+  return (
+    <div className="min-w-0 [perspective:1600px]">
+      <div className={`relative grid grid-cols-[minmax(0,1fr)] transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+        {/* front: every merge this miner has */}
+        <div className={face(!flipped)}>
+          {head('Merges', `every merge · market prices${forge}`, 'Show your path (From → To)')}
+          {table(allSteps, allRows)}
         </div>
-
-        {/* back: from From up to each level, in total */}
+        {/* back: the chosen From → To */}
         <div className={cn(face(flipped), '[transform:rotateY(180deg)]')}>
-          {head('Totals', 'for 1 at each level, from your From')}
-          <div className="overflow-x-auto overflow-y-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-800">
-                  <th className="py-1.5 pr-2 text-left font-semibold">Level</th>
-                  <th className={`${th} text-right`} title="The miner's marketplace price (add it on the left)">Buy price</th>
-                  <th className={`${th} text-right`} title="The cheapest way to have one at this level: miners you own, buying, merging up from your From (it can mix)">Final cost</th>
-                  <th className={`${th} text-left`}>Way</th>
-                  <th className="pl-2 text-right font-semibold" title="Final cost ÷ power: lower is better value">Per Eh/s</th>
-                </tr>
-              </thead>
-              <tbody>
-                {levelRows.map(l => (
-                  <tr key={l.r} className="h-[46px] border-b border-slate-800/60 last:border-0">
-                    <td className="pr-2" title={RARITY_LABEL[l.r]}><RarityIcon rarity={l.r} size={16} /></td>
-                    <td className="px-2 text-right whitespace-nowrap text-slate-300">
-                      {l.price?.v ? <Money r={l.price.c === 'USD' ? 0 : l.price.v} u={l.price.c === 'USD' ? l.price.v : 0} /> : <span className="text-slate-600">—</span>}
-                    </td>
-                    <td className="px-2 text-right whitespace-nowrap font-bold text-white">
-                      {l.final ? <span className="inline-flex items-center gap-1"><Money r={l.final.r} u={l.final.u} /></span> : <span className="font-normal text-slate-600">—</span>}
-                    </td>
-                    <td className="px-2 whitespace-nowrap">
-                      {l.way === 'merge' ? <span className="inline-flex items-center gap-1 text-purple-300"><Sparkles className="h-3.5 w-3.5" />Merge</span>
-                        : l.way === 'buy' ? <span className="inline-flex items-center gap-1 text-sky-300"><ShoppingCart className="h-3.5 w-3.5" />Buy</span>
-                        : <span className="text-slate-600">—</span>}
-                    </td>
-                    <td className="pl-2 text-right whitespace-nowrap tabular-nums text-slate-300">{l.perEh != null ? rlt(Number(l.perEh.toPrecision(4))) : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-[11px] text-slate-500">
-            Final cost: the cheapest way to have one more at that level, starting from your From: the miners and parts you own first (free, or at their value with that option on), then buying or merging up. Add miner and part prices on the left to compare. RLT and USD count 1 RLT = $1.
-          </p>
+          {head('Your path', `${RARITY_LABEL[from]} → ${RARITY_LABEL[to]} · cheapest way${forge}`, 'Show every merge')}
+          {table(steps, levelRows)}
+          <p className="mt-2 text-[11px] text-slate-500">Miners cost: the copies below at their cheapest way: bought, or merged up from your {RARITY_LABEL[from]} when that costs less.</p>
         </div>
       </div>
     </div>

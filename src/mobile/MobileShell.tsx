@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronLeft, LayoutGrid, Minus, Plus, X } from 'lucide-
 import { APPS, APP_BY_ID, isAppId, type AppId } from '../apps/registry'
 import { AppIcon } from '../desktop/AppIcon'
 import { GuideButton } from '../components/Tutorial'
-import { AppBody } from '../desktop/WindowFrame'
+import { LazyAppBody } from '../desktop/WindowFrame'
 import { WallpaperLayer } from '../desktop/Wallpaper'
 import { useWindowManager } from '../desktop/windowStore'
 import { BonusQuestWidget } from '../desktop/BonusQuestWidget'
@@ -701,7 +701,8 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
         </div>
       )}
 
-      {/* the apps: the one in front fills the screen; the others stay mounted (hidden) so they keep their state */}
+      {/* the apps: the one in front fills the screen; an app starts when it's first shown, then stays mounted (hidden)
+          so it keeps its state */}
       {wm.windows.map(w => (
         <section key={w.id} className={`absolute inset-0 flex flex-col bg-tint-140a2e ${w.id === front ? '' : 'hidden'}`} aria-label={APP_BY_ID[w.id].title}>
           <header className="flex shrink-0 items-center gap-1 border-b border-fuchsia-300/20 bg-gradient-to-r from-violet-800 via-violet-600 to-fuchsia-700 pr-1"
@@ -723,7 +724,7 @@ export default function MobileShell({ initialApp }: { initialApp?: AppId }) {
             </button>
           </header>
           <div className="min-h-0 flex-1 select-text overflow-y-auto overflow-x-hidden overscroll-contain p-2.5" style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}>
-            <InPhoneShell.Provider value={shellInfo}><AppBody id={w.id} /></InPhoneShell.Provider>
+            <InPhoneShell.Provider value={shellInfo}><LazyAppBody id={w.id} show={w.id === front} /></InPhoneShell.Provider>
           </div>
         </section>
       ))}

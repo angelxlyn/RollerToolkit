@@ -32,7 +32,7 @@ interface SavedSeasonRow {
   name: string
   start_date: string | null
   end_date: string | null
-  data: SeasonPassData
+  data?: SeasonPassData          // loaded only for the season shown (each is ~35 KB of rewards)
   updated_at: string
 }
 
@@ -129,6 +129,8 @@ function PetStats({ pet }: { pet: NonNullable<SeasonReward['pet']> }) {
             title={label}
             width={14}
             height={14}
+            loading="lazy"
+            decoding="async"
             className="object-contain"
             style={{ imageRendering: 'pixelated' }}
           />
@@ -213,7 +215,7 @@ function RewardPic({ r }: { r: SeasonReward }) {
   return (
     <span className="relative flex h-12 w-14 shrink-0 items-center justify-center">
       {src ? (
-        <img src={src} alt="" loading="lazy" className="max-h-12 max-w-14 object-contain" style={{ imageRendering: pixel ? 'pixelated' : undefined }}
+        <img src={src} alt="" loading="lazy" decoding="async" className="max-h-12 max-w-14 object-contain" style={{ imageRendering: pixel ? 'pixelated' : undefined }}
           onError={e => { e.currentTarget.style.display = 'none' }} />
       ) : r.box ? <Package className="h-6 w-6 text-amber-300" /> : <Gift className="h-6 w-6 text-amber-300" />}
       {r.miner && <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />}
@@ -276,15 +278,16 @@ export default function SeasonPassApp() {
         const rows = localRows<SavedSeasonRow>('event_data')
           .filter(r => r.type === 'season_pass')
           .sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? ''))
-        setSeasons(rows.map(r => ({ ...r, data: tidyRewardLabels(fixOldSeason(r.data)) })))
+        setSeasons(rows.map(r => ({ ...r, data: tidyRewardLabels(fixOldSeason(r.data!)) })))
       } else {
+        // every season's name and dates (not their rewards: only the shown one's are loaded, below)
         const { data, error: err } = await supabase
           .from('event_data')
-          .select('id, type, name, start_date, end_date, data, updated_at')
+          .select('id, type, name, start_date, end_date, updated_at')
           .eq('type', 'season_pass')
           .order('end_date', { ascending: false, nullsFirst: true })
         if (err) throw err
-        setSeasons(((data as SavedSeasonRow[] | null) ?? []).map(r => ({ ...r, data: tidyRewardLabels(fixOldSeason(r.data)) })))
+        setSeasons((data as SavedSeasonRow[] | null) ?? [])
       }
     } catch (e: any) {
       setError(e.message ?? 'Could not load Season Pass')
@@ -304,7 +307,22 @@ export default function SeasonPassApp() {
     return seasons.find(s => s.end_date && new Date(s.end_date).getTime() > now) ?? seasons[0]
   }, [seasons, Math.floor(now / 60000)]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const d = season?.data
+  // the shown season's rewards: loaded when it's first shown (also when the season changes while the page is open)
+  const [loaded, setLoaded] = useState<Record<string, SeasonPassData>>({})
+  const [dataError, setDataError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!season || season.data || loaded[season.id]) return
+    let alive = true
+    setDataError(null)
+    supabase.from('event_data').select('data').eq('id', season.id).maybeSingle()
+      .then(({ data, error: err }) => {
+        if (!alive) return
+        if (err || !data) { setDataError(err?.message ?? 'Could not load this season'); return }
+        setLoaded(m => ({ ...m, [season.id]: tidyRewardLabels(fixOldSeason((data as { data: SeasonPassData }).data)) }))
+      }, () => { if (alive) setDataError('Could not load this season') })
+    return () => { alive = false }
+  }, [season, loaded])
+  const d = season ? season.data ?? loaded[season.id] : undefined
   const groups = useMemo(() => groupSeasonRewardsByLevel(d?.rewards ?? []), [d?.rewards])
   const links = useRewardLinks(d?.rewards)
 
@@ -333,7 +351,7 @@ export default function SeasonPassApp() {
   const endMs = season?.end_date ? new Date(season.end_date).getTime() : null
   const msLeft = endMs != null ? Math.max(0, endMs - now) : null
 
-  if (loading) {
+  if (loading || (season && !d && !dataError)) {
     return (
       <div className="h-full flex items-center justify-center p-8 text-sm text-slate-400">
         Loading Season Pass…
@@ -341,10 +359,10 @@ export default function SeasonPassApp() {
     )
   }
 
-  if (error) {
+  if (error || dataError) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="text-sm text-amber-300">{error}</p>
+        <p className="text-sm text-amber-300">{error ?? dataError}</p>
         <button type="button" onClick={load} className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs text-white hover:bg-slate-700">
           Retry
         </button>
@@ -435,7 +453,7 @@ export default function SeasonPassApp() {
                   }`}
                 >
                   {REWARD_ICONS.season_xp
-                    ? <img src={REWARD_ICONS.season_xp} alt="XP" className="h-10 w-10 object-contain" />
+                    ? <img src={REWARD_ICONS.season_xp} alt="XP" loading="lazy" decoding="async" className="h-10 w-10 object-contain" />
                     : <span className="text-lg font-black tracking-tight text-cyan-400">XP</span>}
                   <span className="text-sm font-bold text-white tabular-nums">+{xp}</span>
                 </div>
@@ -477,7 +495,7 @@ export default function SeasonPassApp() {
                       </div>
                       <div className="flex items-center justify-center gap-1 rounded-lg border border-slate-700/70 bg-[#1f1f3a] px-1 text-center">
                         {rlt != null ? <>
-                          {REWARD_ICONS.rlt && <img src={REWARD_ICONS.rlt} alt="" className="h-4 w-4 object-contain" />}
+                          {REWARD_ICONS.rlt && <img src={REWARD_ICONS.rlt} alt="" loading="lazy" decoding="async" className="h-4 w-4 object-contain" />}
                           <span className="text-sm font-bold tabular-nums text-white">{fmt(rlt)}</span>
                         </> : <span className="text-slate-600">—</span>}
                       </div>
@@ -576,7 +594,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
             {minerRows.map(miner => (
               <LinkCard key={`${miner.name}:${miner.level}`} open={links.miner(miner.name)} what="Miner Collection" className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/20 px-3 py-2.5">
                 <span className="relative flex h-10 w-12 shrink-0 items-center justify-center">
-                  {miner.image && <img src={miner.image} alt="" loading="lazy" className="max-h-10 max-w-12 object-contain" style={{ imageRendering: 'pixelated' }} />}
+                  {miner.image && <img src={miner.image} alt="" loading="lazy" decoding="async" className="max-h-10 max-w-12 object-contain" style={{ imageRendering: 'pixelated' }} />}
                   {/* rarity, and beside it whether the miner can be sold, on the miner's own top-left corner */}
                   {miner.image && <RarityCorner rarity={RARITY_BY_LEVEL[miner.level] ?? 'common'}
                     extra={minerSell(miner) != null ? <SellIcon sellable={minerSell(miner)!} size={11} /> : undefined} />}
@@ -602,7 +620,7 @@ function SeasonTotals({ rewards, scroll }: { rewards: SeasonReward[]; scroll: bo
             <LinkCard key={c.key} open={petByLabel.has(c.label) ? links.hamster(petByLabel.get(c.label)!) : null} what="Expedition"
               className="flex min-w-0 items-center gap-2.5 rounded-lg bg-black/25 px-3 py-2" title={`${c.value} ${c.label}`}>
               <span className="relative flex h-8 w-8 shrink-0 items-center justify-center">
-                {c.icon && <img src={c.icon} alt="" loading="lazy" className="max-h-8 max-w-8 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />}
+                {c.icon && <img src={c.icon} alt="" loading="lazy" decoding="async" className="max-h-8 max-w-8 object-contain" onError={e => { e.currentTarget.style.display = 'none' }} />}
                 {/* whether the rack can be sold, on the picture's corner like the miners */}
                 {rackSell.has(c.key) && <span className="absolute -left-1 -top-1"><SellIcon sellable={rackSell.get(c.key)!} size={11} /></span>}
               </span>

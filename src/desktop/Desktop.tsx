@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { setPageMeta } from '../lib/seo'
 import { Palette, ArrowDownAZ, ArrowUpDown, RefreshCw, Check, ChevronRight, LayoutGrid, Flame, Power } from 'lucide-react'
 import { WallpaperLayer } from './Wallpaper'
@@ -166,6 +166,13 @@ function DeskGridGuide() {
 function DesktopShell({ initialApp }: { initialApp?: AppId }) {
   const wm = useWindowManager()
   const compact = useCompact()
+  // windows behind the one in front, still in view: their apps start one after another, a moment after the site opens
+  // (the one in front first; minimized ones when they're opened)
+  const loadAfter = useMemo(() => {
+    const m = new Map<AppId, number>()
+    wm.windows.filter(w => !w.minimized && w.id !== wm.activeId).sort((a, b) => b.z - a.z).forEach((w, i) => m.set(w.id, 1500 + i * 800))
+    return m
+  }, [wm.windows, wm.activeId])
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [sub, setSub] = useState<'view' | 'sort' | 'start' | null>(null)   // the open side menu
   const [startApp, setStartApp] = useStartApp()
@@ -232,7 +239,7 @@ function DesktopShell({ initialApp }: { initialApp?: AppId }) {
       <div className="absolute inset-x-0 top-0 z-20 pointer-events-none" style={{ bottom: TASKBAR_H }}>
         <div className="relative h-full w-full [&>*]:pointer-events-auto select-text">
           {wm.windows.map(w => (
-            <WindowFrame key={w.id} win={w} active={wm.activeId === w.id} compact={compact} />
+            <WindowFrame key={w.id} win={w} active={wm.activeId === w.id} compact={compact} loadAfter={loadAfter.get(w.id)} />
           ))}
         </div>
       </div>

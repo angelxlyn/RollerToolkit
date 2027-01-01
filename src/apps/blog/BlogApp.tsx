@@ -36,32 +36,31 @@ const getJson = async (url: string) => {
   return { data: await r.json(), pages: Number(r.headers.get('x-wp-totalpages')) || 1 }
 }
 
-/** every post (100 a page), the category names, and each post's cover picture */
-export async function fetchBlog(): Promise<BlogCache> {
+/**
+ * every post (100 a page), the category names, and each post's cover picture. onPosts: the list as soon as the posts
+ * and categories are in (the covers come a moment later), so a first visit shows something sooner
+ */
+export async function fetchBlog(onPosts?: (partial: BlogCache) => void): Promise<BlogCache> {
   const fields = '_fields=id,date,link,title,categories,featured_media'
   const first = await getJson(`${API}/posts?per_page=100&page=1&${fields}`)
   const rest = await Promise.all(Array.from({ length: Math.max(0, first.pages - 1) }, (_, i) => getJson(`${API}/posts?per_page=100&page=${i + 2}&${fields}`)))
   const raw: { id: number; date: string; link: string; title: { rendered: string }; categories: number[]; featured_media: number }[] =
     [first, ...rest].flatMap(p => p.data)
-  const [{ data: catList }, media] = await Promise.all([
-    getJson(`${API}/categories?per_page=100&_fields=id,name`),
-    (async () => {
-      const ids = [...new Set(raw.map(p => p.featured_media).filter(Boolean))]
-      const out = new Map<number, string>()
-      for (let i = 0; i < ids.length; i += 100) {
-        const { data } = await getJson(`${API}/media?per_page=100&include=${ids.slice(i, i + 100).join(',')}&_fields=id,source_url`)
-        for (const m of data as { id: number; source_url: string }[]) out.set(m.id, m.source_url)
-      }
-      return out
-    })(),
-  ])
+  // the cover pictures' addresses, 100 at a time, all batches side by side
+  const ids = [...new Set(raw.map(p => p.featured_media).filter(Boolean))]
+  const mediaP = Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
+    getJson(`${API}/media?per_page=100&include=${ids.slice(i * 100, i * 100 + 100).join(',')}&_fields=id,source_url`)))
+    .then(batches => new Map(batches.flatMap(b => (b.data as { id: number; source_url: string }[]).map(m => [m.id, m.source_url] as const))))
+  const { data: catList } = await getJson(`${API}/categories?per_page=100&_fields=id,name`)
   const cats: Record<number, string> = {}
   for (const c of catList as { id: number; name: string }[]) cats[c.id] = plain(c.name)
-  const posts = raw.map(p => ({
+  const build = (media: Map<number, string>) => raw.map(p => ({
     id: p.id, date: p.date, link: safeRcLink(p.link) ?? 'https://rollercoin.com/blog', title: plain(p.title.rendered), cats: p.categories ?? [],
     img: media.get(p.featured_media) ?? null,
   })).sort((a, b) => b.date.localeCompare(a.date))
-  return { at: Date.now(), posts, cats }
+  const at = Date.now()
+  onPosts?.({ at, posts: build(new Map()), cats })
+  return { at, posts: build(await mediaP), cats }
 }
 
 /** the cached list straight away, refreshed in the background when it's old */
@@ -72,7 +71,8 @@ function useBlog() {
   const load = async () => {
     setLoading(true); setError(null)
     try {
-      const fresh = await fetchBlog()
+      // a first visit (nothing saved yet): the posts at once, their covers when they're in
+      const fresh = await fetchBlog(data ? undefined : partial => setData(partial))
       setData(fresh)
       try { localStorage.setItem(LS_BLOG, JSON.stringify(fresh)) } catch { /* storage full: keep it for this visit */ }
     } catch (e) {

@@ -225,7 +225,8 @@ const TINT: Record<PartRarity, string> = {
 }
 
 /**
- * Flip card. Front: how many parts of each lower rarity make ONE of each rarity (with the forge discount),
+ * Flip card. Front: how many parts of each lower rarity make one of each rarity (with the forge discount; the target's
+ * row: your quantity of it),
  * like the conversion sheet. Back: for your target and quantity, each starting rarity with what you own:
  * total, owned, to buy, parts cost, merge fees, total and what it saves against buying the target.
  */
@@ -245,8 +246,10 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
   }, [])
   const made = [...RARITIES].reverse().filter(r => r !== 'common') as PartRarity[]            // legendary … uncommon
   const from = RARITIES.filter(r => r !== 'legendary') as PartRarity[]                         // common … epic
-  // one of `r`, starting from `f` (nothing owned)
-  const one = (f: PartRarity, r: PartRarity) => partPlan(part, f, r, 1, prices, {}, discount, convs).buy
+  // how many of `r` its row is for: your quantity on the target's row, 1 on the others (the reference chart)
+  const countOf = (r: PartRarity) => (r === target ? qty : 1)
+  // `n` of `r`, starting from `f` (nothing owned)
+  const need = (f: PartRarity, r: PartRarity) => partPlan(part, f, r, countOf(r), prices, {}, discount, convs).buy
   const direct = plans[0]
   const ways = plans.filter(p => p.start !== target)
   // both sides sit in the same grid cell; only the side showing sets the card's height (the other is laid over it,
@@ -285,11 +288,11 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
             <tbody>
               {made.map(r => (
                 <tr key={r} className={r === target ? 'outline outline-1 outline-purple-400/50 rounded-lg' : ''}>
-                  <td className={`rounded-lg py-2 ${slim ? 'px-1' : 'px-2'} ${TINT[r]}`} title={slim ? `1 ${RARITY_LABELS[r]}` : undefined}>
-                    <span className={cn('flex items-center gap-2 font-semibold', slim && 'justify-center')}><PartIcon part={part} rarity={r} size={24} />{slim ? <span className="sr-only">1 {RARITY_LABELS[r]}</span> : `1 ${RARITY_LABELS[r]}`}</span>
+                  <td className={`rounded-lg py-2 ${slim ? 'px-1' : 'px-2'} ${TINT[r]}`} title={slim ? `${countOf(r).toLocaleString()} ${RARITY_LABELS[r]}` : undefined}>
+                    <span className={cn('flex items-center gap-2 font-semibold', slim && 'justify-center')}><PartIcon part={part} rarity={r} size={24} />{slim ? <span className="sr-only">{countOf(r).toLocaleString()} {RARITY_LABELS[r]}</span> : `${countOf(r).toLocaleString()} ${RARITY_LABELS[r]}`}</span>
                   </td>
                   {from.map(f => RARITIES.indexOf(f) < RARITIES.indexOf(r)
-                    ? <td key={f} className={`rounded-lg py-2 text-center font-bold tabular-nums ${slim ? 'px-0.5' : 'px-2'} ${TINT[f]}`}>{one(f, r).toLocaleString()}</td>
+                    ? <td key={f} className={`rounded-lg py-2 text-center font-bold tabular-nums ${slim ? 'px-0.5' : 'px-2'} ${TINT[f]}`}>{need(f, r).toLocaleString()}</td>
                     : <td key={f} />)}
                 </tr>
               ))}

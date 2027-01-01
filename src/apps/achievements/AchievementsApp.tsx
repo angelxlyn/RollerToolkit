@@ -50,13 +50,13 @@ function RewardIcon({ r, size = 28 }: { r: AchievementReward; size?: number }) {
   if (r.miner?.filename) {
     return (
       <span className="relative inline-block shrink-0">
-        <img src={minerImage(r.miner.filename)} alt="" loading="lazy" style={{ height: size, maxWidth: size * 2.2, imageRendering: 'pixelated' }} className="object-contain" />
+        <img src={minerImage(r.miner.filename)} alt="" loading="lazy" decoding="async" style={{ height: size, maxWidth: size * 2.2, imageRendering: 'pixelated' }} className="object-contain" />
         <RarityCorner rarity={RARITY_BY_LEVEL[r.miner.level] ?? 'common'} />
       </span>
     )
   }
   const src = r.type === 'money' ? REWARD_ICONS[(r.currency ?? '').toLowerCase()] : REWARD_ICONS[r.type]
-  return src ? <img src={src} alt="" style={{ height: size, width: size }} className="object-contain shrink-0" /> : <Gift className="text-amber-300 shrink-0" style={{ height: size * 0.8, width: size * 0.8 }} />
+  return src ? <img loading="lazy" decoding="async" src={src} alt="" style={{ height: size, width: size }} className="object-contain shrink-0" /> : <Gift className="text-amber-300 shrink-0" style={{ height: size * 0.8, width: size * 0.8 }} />
 }
 
 /** one total; `sub` (the miners' power and bonus) goes on the same line, or under it when the panel is narrow */
@@ -64,7 +64,7 @@ function TotalChip({ icon, value, label, sub }: { icon?: string; value: string; 
   return (
     <span className="inline-flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg bg-black/30 px-2.5 py-1.5 text-sm">
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        {icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}
+        {icon && <img loading="lazy" decoding="async" src={icon} alt="" className="h-5 w-5 object-contain" />}
         <b className="text-white tabular-nums">{value}</b><span className="text-slate-400">{label}</span>
       </span>
       {sub && <span className="whitespace-nowrap tabular-nums text-slate-400"><span className="mr-1.5 text-slate-500">·</span>{sub}</span>}
@@ -110,10 +110,10 @@ function TotalRows({ t, levels, dim = false }: { t: Totals; levels: AchievementL
       {rows.map(r => (
         <li key={r.key} className={`flex items-center gap-2 text-sm font-bold ${dim ? 'text-slate-400' : 'text-white'}`}>
           <span className="flex h-8 w-14 shrink-0 items-center justify-center">
-            {r.icon ? <img src={r.icon} alt="" className="h-5 w-5 object-contain" />
+            {r.icon ? <img loading="lazy" decoding="async" src={r.icon} alt="" className="h-5 w-5 object-contain" />
               : r.minerFile ? (
                 <span className="relative inline-block">
-                  <img src={minerImage(r.minerFile)} alt="" className="h-8 max-w-[56px] object-contain" style={{ imageRendering: 'pixelated' }} />
+                  <img loading="lazy" decoding="async" src={minerImage(r.minerFile)} alt="" className="h-8 max-w-[56px] object-contain" style={{ imageRendering: 'pixelated' }} />
                   {r.minerRarity && <RarityCorner rarity={r.minerRarity} />}
                 </span>
               ) : <Gift className="h-4 w-4 text-amber-300" />}
@@ -166,7 +166,7 @@ function AchievementCard({ a, done, setDone }: { a: Achievement; done: number; s
         <div className={face}>
           <ChevronRight className="absolute right-2.5 top-2.5 h-4 w-4 text-slate-500" aria-hidden />
           <div className={`flex h-36 shrink-0 items-center justify-center ${complete ? 'opacity-60' : ''}`}>
-            {rcImgOpt(top?.image) && <img key={top.image} src={rcImgOpt(top?.image)!} alt="" loading="lazy" className="max-h-36 max-w-[90%] object-contain" style={{ imageRendering: 'pixelated' }} onError={e => { e.currentTarget.style.display = 'none' }} />}
+            {rcImgOpt(top?.image) && <img key={top.image} src={rcImgOpt(top?.image)!} alt="" loading="lazy" decoding="async" className="max-h-36 max-w-[90%] object-contain" style={{ imageRendering: 'pixelated' }} onError={e => { e.currentTarget.style.display = 'none' }} />}
           </div>
           <p className="mt-1 shrink-0 text-center text-base font-bold leading-snug text-white line-clamp-2">{a.name}</p>
           <div className="mt-1.5 shrink-0"><Trophies a={a} done={done} setDone={setDone} /></div>
