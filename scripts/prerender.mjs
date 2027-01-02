@@ -26,6 +26,23 @@ function setAttr(html, selector, attr, value) {
 // (keepRollerCoin: the Blog keeps it, "RollerCoin Blog – RollerToolkit")
 const pageTitle = p => p.title.includes('RollerToolkit') ? p.title : `${p.keepRollerCoin ? p.title : p.title.replace(/^RollerCoin\s+/, '')} – RollerToolkit`
 
+// the readable part of a page, inside #root (the app replaces it when it starts): its name, what it does, then links to
+// every other tool. What search engines read as the page, and what shows without JavaScript
+const TOOLS = Object.values(seo.pages).filter(p => !p.noindex)
+const pageText = (heading, desc, details = [], slug = null) => `<main data-seo-page style="max-width:760px;margin:48px auto;padding:0 20px;font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;color:#cbd5e1">
+      <h2 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:#fff">${esc(heading)}</h2>
+${(details.length ? details : [desc]).map(d => `      <p>${esc(d)}</p>`).join('\n')}
+      <h3 style="margin:28px 0 8px;font-size:18px;color:#fff">${slug ? 'More RollerCoin tools' : 'The tools'}</h3>
+      <ul>
+${TOOLS.filter(t => t.slug !== slug).map(t => `        <li><a href="/${t.slug}" style="color:#c4b5fd">${esc(t.title)}</a>${t.short ? `: ${esc(t.short)}` : ''}</li>`).join('\n')}
+      </ul>
+      ${slug ? '<p><a href="/" style="color:#c4b5fd">RollerToolkit home</a></p>' : ''}
+    </main>`
+const fillRoot = (html, text) => {
+  if (!html.includes('<div id="root"></div>')) throw new Error('prerender: no empty #root in index.html')
+  return html.replace('<div id="root"></div>', `<div id="root">\n    ${text}\n  </div>`)
+}
+
 let count = 0
 for (const page of Object.values(seo.pages)) {
   const url = `${seo.site}/${page.slug}`
@@ -46,10 +63,12 @@ for (const page of Object.values(seo.pages)) {
   if (page.noindex) html = html.replace('<link rel="canonical"', '<meta name="robots" content="noindex" />\n  <link rel="canonical"')
   // the page's hidden main heading: this tool's name
   html = html.replace(/(<h1 data-seo-h1[^>]*>)[\s\S]*?(<\/h1>)/, `$1${heading}$2`)
-  // the plain-text part: this page's name and description first, then the list of every tool as before
-  html = html.replace(/<h2>[\s\S]*?<\/h2>\s*<p>[\s\S]*?<\/p>/, `<h2>${esc(page.title)}</h2>\n    <p>${desc} RollerToolkit needs JavaScript turned on.</p>`)
+  // the readable part: this tool's name, what it does, and links to the others
+  html = fillRoot(html, pageText(page.title, page.description, page.details, page.slug))
   mkdirSync(join(dist, page.slug), { recursive: true })
   writeFileSync(join(dist, page.slug, 'index.html'), html)
   count++
 }
-console.log(`prerender: ${count} pages written`)
+// the home page: the same, about the whole site
+writeFileSync(join(dist, 'index.html'), fillRoot(base, pageText(seo.home.title, seo.home.description, seo.home.details)))
+console.log(`prerender: ${count} pages and the home page written`)

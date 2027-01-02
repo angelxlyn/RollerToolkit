@@ -26,7 +26,8 @@
     { "source": "/about", "destination": "/about/index.html" },
     { "source": "/support", "destination": "/support/index.html" },
     { "source": "/personalize", "destination": "/personalize/index.html" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/admin", "destination": "/index.html" },
+    { "source": "/admin/:path*", "destination": "/index.html" }
   ],
   "headers": [
     {

@@ -1,21 +1,123 @@
 {
   "site": "https://rollertoolkit.vercel.app",
   "home": {
-    "title": "RollerToolkit – RollerCoin Tools",
-    "description": "Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges."
+    "title": "RollerToolkit – Free RollerCoin Calculators & Tools",
+    "description": "Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, plan merges and track events.",
+    "details": [
+      "RollerToolkit is a free set of tools for RollerCoin players, working like a desktop you can open several tools in at once, or as a phone layout on the go. Calculate your earnings in every currency with live block rewards, test room layouts that keep you in your target league, see what every miner and part merge costs, browse every miner and hamster, and follow the current events and Season Pass. What you enter stays in your own browser, with no sign-up needed."
+    ]
   },
   "pages": {
-    "earnings": { "slug": "earnings", "title": "RollerCoin Earnings Calculator", "description": "See how much you earn per block, day, week and month for every coin in your league, using live block rewards and network power. Fetch your stats with your username." },
-    "simulator": { "slug": "room-simulator", "title": "RollerCoin Room Simulator & Optimizer", "description": "Paste your inventory to see your total power, try layouts across your rooms and racks, and find the setup that keeps you in your target league." },
-    "merge": { "slug": "merges", "title": "RollerCoin Merge Recipes", "description": "Plan part and miner merges from Common to Unreal: compare crafting with marketplace prices and see what every merge needs and costs, with your Forge discount." },
-    "miners": { "slug": "miner-collection", "title": "RollerCoin Miner Collection", "description": "Browse every RollerCoin miner with its power, bonus and rarities, including the newest releases." },
-    "hamsters": { "slug": "hamsters", "title": "RollerCoin Hamsters & Expeditions", "description": "Every RollerCoin hamster with its stats, sets and abilities, plus each hamster's survival chance on every expedition." },
-    "events": { "slug": "events", "title": "RollerCoin Events", "description": "Current and past RollerCoin events (races, puzzles, progression and voting) with their rewards, tasks and timelines." },
-    "achievements": { "slug": "achievements", "title": "RollerCoin Achievements", "description": "Every RollerCoin achievement and what it takes to complete it." },
-    "season_pass": { "slug": "season-pass", "title": "RollerCoin Season Pass Rewards", "description": "Every level of the current RollerCoin Season Pass, with free and gold pass rewards and totals." },
-    "blog": { "slug": "blog", "title": "RollerCoin Blog", "keepRollerCoin": true, "description": "Every RollerCoin blog post (news, updates and announcements) in one list, searchable by title and category." },
-    "welcome": { "slug": "about", "title": "About RollerToolkit", "description": "Who made RollerToolkit, how to send feedback and where to follow updates." },
-    "support": { "slug": "support", "title": "Support RollerToolkit", "description": "Ways to support RollerToolkit.", "noindex": true },
-    "personalize": { "slug": "personalize", "title": "Personalize RollerToolkit", "description": "Themes and wallpapers for RollerToolkit.", "noindex": true }
+    "earnings": {
+      "slug": "earnings",
+      "title": "RollerCoin Earnings Calculator",
+      "keepRollerCoin": true,
+      "short": "earnings per block, day, week and month for every currency in your league, with live block rewards",
+      "description": "See how much you earn per block, day, week and month for every currency in your league, with live block rewards and network power. Fetch your stats by username.",
+      "details": [
+        "Enter your power, or fetch your RollerCoin username to load your league and power, and see what you earn per block, day, week and month in every currency, in coins and USD. The numbers use live league stats from RollerCoin: each currency's network power, block reward and block time. Split your power between currencies, set a savings goal, see what the next league would pay, and follow block reward changes as they happen."
+      ]
+    },
+    "simulator": {
+      "slug": "room-simulator",
+      "title": "RollerCoin Room Simulator & Optimizer",
+      "keepRollerCoin": true,
+      "short": "your total power and the best layout for your target league",
+      "description": "Paste your RollerCoin inventory to see your total power, try layouts across your rooms and racks, and find the setup that keeps you in your target league.",
+      "details": [
+        "Paste your miners and racks from RollerCoin to see your total power with rack and collection set bonuses. Click or drag miners and racks between your rooms to try layouts and see how each change moves your power and league, or let the optimizer find the setup with the most power that still keeps you in the league you choose."
+      ]
+    },
+    "merge": {
+      "slug": "merges",
+      "title": "RollerCoin Merge Recipes & Costs",
+      "keepRollerCoin": true,
+      "short": "part and miner merges, crafting vs. marketplace prices, Forge discount",
+      "description": "Plan RollerCoin part and miner merges from Common to Unreal: compare merging with marketplace prices and see what each merge costs with your Forge discount.",
+      "details": [
+        "See every RollerCoin part and miner merge from Common to Unreal: what each rarity needs, the fees with your Forge discount, and each miner merge's cost per Eh/s of power. Enter marketplace prices and what you own to find the cheapest way to your target, including when selling a miner and buying the one you want beats merging."
+      ]
+    },
+    "miners": {
+      "slug": "miner-collection",
+      "title": "RollerCoin Miner Collection",
+      "keepRollerCoin": true,
+      "short": "every miner's power, bonus and rarities",
+      "description": "Browse every RollerCoin miner with its power, bonus and rarities, including the newest releases. Filter by rarity, size, sets and merges, and search by name.",
+      "details": [
+        "Every RollerCoin miner, newest first, with the power and bonus of each rarity from Common to Unreal and Legacy. Search by name, filter by rarity, size, collection set or whether it can be sold or merged, sort by power or bonus, and jump to each miner's marketplace page or merge recipes."
+      ]
+    },
+    "hamsters": {
+      "slug": "hamsters",
+      "title": "RollerCoin Hamsters & Expeditions",
+      "keepRollerCoin": true,
+      "short": "every hamster's stats, sets and abilities, and survival chance on each expedition",
+      "description": "Every RollerCoin hamster with its stats, sets and abilities, plus each hamster's survival chance on every expedition. Compare hamsters side by side.",
+      "details": [
+        "Every RollerCoin hamster with its stats, ultimate and passive abilities, sets and animated pictures. Check each hamster's chance of surviving every expedition map to pick who to send, and compare hamsters side by side."
+      ]
+    },
+    "events": {
+      "slug": "events",
+      "title": "RollerCoin Events Tracker",
+      "keepRollerCoin": true,
+      "short": "races, puzzles, progression and voting events with rewards and tasks",
+      "description": "Current and past RollerCoin events (races, puzzles, progression, burning and voting) with their rewards, tasks and timelines, plus planners for each event.",
+      "details": [
+        "Follow the current RollerCoin events (races, puzzles, progression, burning and voting) with their times, tasks, reward levels and totals. Plan progression events level by level, estimate burning events, check race goals and voting options, and look back at past events in the history."
+      ]
+    },
+    "achievements": {
+      "slug": "achievements",
+      "title": "RollerCoin Achievements Guide",
+      "keepRollerCoin": true,
+      "short": "every achievement, its levels and rewards",
+      "description": "Every RollerCoin achievement, what each level takes to complete and the rewards it gives, with your own progress kept in your browser as you go.",
+      "details": [
+        "Every RollerCoin achievement by category, with what each level takes and the reward it gives. Mark your progress as you go; it stays in your own browser, so you can see what's left at a glance."
+      ]
+    },
+    "season_pass": {
+      "slug": "season-pass",
+      "title": "RollerCoin Season Pass Rewards",
+      "keepRollerCoin": true,
+      "short": "every level's free and gold pass rewards, totals and daily bonus XP",
+      "description": "Every level of the current RollerCoin Season Pass with its free and gold pass rewards and totals, your daily bonus XP streak, and the RLT price to autocomplete.",
+      "details": [
+        "Every level of the current RollerCoin Season Pass with its free and gold pass rewards, and the totals each pass gives. Follow your daily bonus XP streak and the time left in the season, and see the RLT price to autocomplete the pass from each level."
+      ]
+    },
+    "blog": {
+      "slug": "blog",
+      "title": "RollerCoin Blog",
+      "keepRollerCoin": true,
+      "short": "every RollerCoin blog post, searchable",
+      "description": "Every RollerCoin blog post (news, updates, guides and announcements) in one list, searchable by title and filterable by category, with links to each post.",
+      "details": [
+        "All of RollerCoin's blog posts in one list, newest first, with their cover pictures. Search by title or pick a category to find news, updates, guides and announcements, and open any post on RollerCoin's own blog."
+      ]
+    },
+    "welcome": {
+      "slug": "about",
+      "title": "About RollerToolkit – Free RollerCoin Tools",
+      "short": "who makes RollerToolkit and how to send feedback",
+      "description": "What RollerToolkit is, who makes it, how to send feedback or report a problem, and where to follow updates and guides for RollerCoin players.",
+      "details": [
+        "RollerToolkit is a free set of tools for RollerCoin players: earnings, room layouts, merges, miners, hamsters, events and more. Send feedback or report a problem from the site, and follow updates and video guides."
+      ]
+    },
+    "support": {
+      "slug": "support",
+      "title": "Support RollerToolkit",
+      "description": "Ways to support RollerToolkit.",
+      "noindex": true
+    },
+    "personalize": {
+      "slug": "personalize",
+      "title": "Personalize RollerToolkit",
+      "description": "Themes and wallpapers for RollerToolkit.",
+      "noindex": true
+    }
   }
 }

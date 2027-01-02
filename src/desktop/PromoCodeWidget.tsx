@@ -30,7 +30,8 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
   const showIcons = useShowIcons()
   const [flash, setFlash] = useState(false)
   const flashCard = () => { setFlash(true); setTimeout(() => setFlash(false), 1200) }
-  const [pinned, setPinnedState] = useState(() => read<boolean>(LS_PINNED, false))
+  // pinned by default, under the Daily Bonus card (someone who pinned or unpinned it keeps their choice)
+  const [pinned, setPinnedState] = useState(() => read<boolean>(LS_PINNED, true))
   const { pos, handlers, moveTo: moveIcon, measure: measureIcon } = useWidgetDrag(LS_POS, { w: BTN_W, h: BTN_H }, () => ({ x: window.innerWidth - 16 - 256 - 12 - BTN_W, y: 16 }) /* left of the bonus quest card */, () => setOpen(o => !o), { id: 'promocode:icon', active: !inline && !pinned })
   const [open, setOpen] = useState(false)
   const setPinned = (v: boolean) => {
@@ -39,7 +40,8 @@ export function PromoCodeWidget({ inline = false }: { inline?: boolean } = {}) {
     else moveIcon(iconAt(card.pos, PANEL_PX.width, BTN_W))
     setPinnedState(v); setOpen(false); setShowHistory(false); write(LS_PINNED, v)
   }
-  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_PX.width, h: PANEL_PX.height }, () => ({ x: pos.x + BTN_W - PANEL_PX.width, y: pos.y }), undefined, { id: 'promocode:card', active: !inline && pinned })
+  // first place: right under the Daily Bonus card (the same size, top right); the grid it snaps to leaves the gap
+  const card = useWidgetDrag('rollertoolkit_promo_card_pos', { w: PANEL_PX.width, h: PANEL_PX.height }, () => ({ x: window.innerWidth - 16 - PANEL_PX.width, y: 16 + PANEL_PX.height }), undefined, { id: 'promocode:card', active: !inline && pinned })
   const [showHistory, setShowHistory] = useState(false)
   const [code, setCode] = useState('')
   const [history, setHistory] = useState<string[]>(() => read<string[]>(LS_HISTORY, []))

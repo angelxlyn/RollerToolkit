@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Clipboard, Plus, X } from 'lucide-react'
+import { SectionHead } from './Collapse'
+import { useClosed } from './useClosed'
 
 /**
  * "Owned" list for the Merge tabs: only what you've added is listed. "+" opens a small form
@@ -11,8 +13,9 @@ export interface OwnedItem {
   slot?: (where: 'row' | 'tile') => React.ReactNode
 }
 
-export function OwnedList({ title, items, values, onSet, action, note, paste }: {
+export function OwnedList({ title, fold, items, values, onSet, action, note, paste }: {
   title: string
+  fold: string                             // its key for remembering it's folded away
   items: OwnedItem[]                       // what can be owned here
   values: Record<string, number>
   onSet: (id: string, n: number) => void
@@ -29,6 +32,7 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
   const [pick, setPick] = useState('')
   const [val, setVal] = useState('')
   const owned = items.filter(i => (values[i.id] ?? 0) > 0)
+  const [closed, toggleClosed] = useClosed(fold)
 
   const edit = (id: string) => { setPick(id); setVal(values[id] ? String(values[id]) : ''); setOpen(true) }
   const add = () => edit(items.find(i => !values[i.id])?.id ?? items[0]?.id ?? '')
@@ -40,9 +44,8 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{title}</span>
-        <span className="ml-auto flex items-center gap-1">
+      <SectionHead title={title} closed={closed} onToggle={toggleClosed} summary={owned.length ? `${owned.length} set` : undefined}
+        action={<>
           {action}
           {paste && (
             <button type="button" onClick={() => setPasteOpen(o => !o)} title={`Paste ${title.toLowerCase()} from RollerCoin`}
@@ -56,8 +59,8 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
               {open ? <X className="h-3.5 w-3.5" /> : <Plus className="h-4 w-4" />}
             </button>
           )}
-        </span>
-      </div>
+        </>} />
+      {!closed && <>
 
       {paste && pasteOpen && (
         <div className="space-y-1.5">
@@ -102,6 +105,7 @@ export function OwnedList({ title, items, values, onSet, action, note, paste }: 
       ))}
       {!owned.length && !open && items.length > 0 && <p className="text-[11px] text-slate-500">Nothing yet: press + to add.</p>}
       {note}
+      </>}
     </div>
   )
 }

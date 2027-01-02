@@ -384,3 +384,6 @@ export function bestPartPlan(part: PartType, target: PartRarity, qty: number,
   }
   return { ...best, sales, saleIncome, saleFees }
 }
+
+/** an RLT amount in a table: at most 2 decimals; a tiny amount above 0 reads "<0.01", not 0 */
+export const two = (x: number) => x > 0 && x < 0.005 ? '<0.01' : x.toLocaleString(undefined, { maximumFractionDigits: 2 })

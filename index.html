@@ -11,23 +11,23 @@
   <link rel="apple-touch-icon" href="/icons/favicon-192.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
-    content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges." />
+    content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, plan merges and track events." />
   <link rel="canonical" href="https://rollertoolkit.vercel.app/" />
   <meta name="google-site-verification" content="L7TB7VB8H-DTY-502sO6Ds4G5cf_uTxv2DkTkmI5TW0" />
   <!-- link previews (Discord, Facebook, X…) -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="RollerToolkit" />
-  <meta property="og:title" content="RollerToolkit – RollerCoin Tools" />
-  <meta property="og:description" content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges." />
+  <meta property="og:title" content="RollerToolkit – Free RollerCoin Calculators &amp; Tools" />
+  <meta property="og:description" content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, plan merges and track events." />
   <meta property="og:url" content="https://rollertoolkit.vercel.app/" />
   <meta property="og:image" content="https://rollertoolkit.vercel.app/icons/favicon-192.png" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="RollerToolkit – RollerCoin Tools" />
-  <meta name="twitter:description" content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges." />
+  <meta name="twitter:title" content="RollerToolkit – Free RollerCoin Calculators &amp; Tools" />
+  <meta name="twitter:description" content="Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, plan merges and track events." />
   <meta name="twitter:image" content="https://rollertoolkit.vercel.app/icons/favicon-192.png" />
   <!-- tells search engines this is a free web app -->
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"WebApplication","name":"RollerToolkit","url":"https://rollertoolkit.vercel.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, and plan merges.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+    {"@context":"https://schema.org","@type":"WebApplication","name":"RollerToolkit","url":"https://rollertoolkit.vercel.app/","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Free tools for RollerCoin players: calculate earnings with live block rewards, optimize your room, browse every miner, plan merges and track events.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
   </script>
   <!-- the site's name for Google results ("RollerToolkit" above the address instead of "Vercel") -->
   <script type="application/ld+json">
@@ -40,29 +40,16 @@
   <link rel="preload" href="/fonts/rajdhani-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/fonts/fonts.css" />
 
-  <title>RollerToolkit – RollerCoin Tools</title>
+  <title>RollerToolkit – Free RollerCoin Calculators &amp; Tools</title>
 </head>
 
 <body>
   <!-- the page's main heading for search engines and screen readers; hidden on screen (the app shows its own) -->
-  <h1 data-seo-h1 style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">RollerToolkit – RollerCoin Tools</h1>
+  <h1 data-seo-h1 style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">RollerToolkit – Free RollerCoin Calculators &amp; Tools</h1>
   <div id="root"></div>
-  <noscript>
-    <h2>RollerToolkit – RollerCoin Earnings Calculator, Room Simulator &amp; Tools</h2>
-    <p>Free tools for RollerCoin players. RollerToolkit needs JavaScript turned on.</p>
-    <ul>
-      <li><a href="/earnings">RollerCoin Earnings Calculator</a>: earnings per block, day, week and month for every coin in your league, with live block rewards.</li>
-      <li><a href="/room-simulator">RollerCoin Room Simulator &amp; Optimizer</a>: your total power and the best layout for your target league.</li>
-      <li><a href="/merges">RollerCoin Merge Recipes</a>: part and miner merges, crafting vs. marketplace prices, Forge discount.</li>
-      <li><a href="/miner-collection">RollerCoin Miner Collection</a>: every miner's power, bonus and rarities.</li>
-      <li><a href="/hamsters">RollerCoin Hamsters &amp; Expeditions</a>: every hamster's stats, sets and abilities, and survival chance on each expedition.</li>
-      <li><a href="/events">RollerCoin Events</a>: races, puzzles, progression and voting events with rewards and tasks.</li>
-      <li><a href="/achievements">RollerCoin Achievements</a></li>
-      <li><a href="/season-pass">RollerCoin Season Pass Rewards</a></li>
-      <li><a href="/blog">RollerCoin Blog</a></li>
-      <li><a href="/about">About RollerToolkit</a></li>
-    </ul>
-  </noscript>
+  <!-- the build (scripts/prerender.mjs) puts each page's text and links to every tool inside #root, for search engines
+       and readers without JavaScript; the app replaces it when it starts -->
+  <noscript><p style="max-width:760px;margin:16px auto;padding:0 20px;color:#fbbf24;font:14px system-ui,sans-serif">RollerToolkit needs JavaScript turned on to work.</p></noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

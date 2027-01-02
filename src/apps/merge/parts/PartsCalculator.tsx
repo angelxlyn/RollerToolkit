@@ -1,9 +1,13 @@
+import { OwnedModePicker } from '../OwnedMode'
+import { useOwnedMode } from '../useOwnedMode'
+import { SectionHead } from '../Collapse'
+import { useClosed } from '../useClosed'
 import { useEffect, useMemo, useState, useCallback, type ReactNode } from 'react'
 import { Clipboard, Minus, Plus, Sparkles, ShoppingCart, Check, Repeat2, Coins } from 'lucide-react'
 import { RC, cn } from '../../../lib/utils'
 import { PART_TYPES, RARITIES, PART_LABELS, RARITY_LABELS, FORGE_DISCOUNTS } from '../../../constants'
 import type { PartType, PartRarity, PartPrices } from '../../../types'
-import { partIdOf, partPlan, bestPartPlan, ownedWorth, parseBulkPaste, parseOwnedParts, usePartPrices, useInventory, useConverters, type PartPlan, type BestPlan, type ConvTable } from '../partsShared'
+import { partIdOf, partPlan, bestPartPlan, ownedWorth, parseBulkPaste, parseOwnedParts, usePartPrices, useInventory, useConverters, type PartPlan, type BestPlan, type ConvTable, two } from '../partsShared'
 import { OwnedList } from '../OwnedList'
 import { PriceInput } from '../PriceInput'
 
@@ -18,7 +22,6 @@ const TARGETS: Target[] = ['uncommon', 'rare', 'epic', 'legendary']
 const LS_PART = 'roller_parts_part'
 const LS_TARGET = 'roller_parts_target_rarity'
 const LS_QTY = 'roller_parts_target_qty'
-const LS_SELL = 'roller_parts_consider_selling'
 const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
 // every decimal RLT has (6 places: RollerCoin counts in millionths), without float noise like 0.30000000000000004
@@ -82,11 +85,15 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
 
   const upTo = RARITIES.slice(0, RARITIES.indexOf(target) + 1)                 // common … target
   const priced = upTo.filter(r => r !== 'common')                              // commons aren't sold
+  const [pricesClosed, togglePrices] = useClosed('parts.prices')
   const ownable = upTo.slice(0, -1)                                            // the quantity is how many MORE you need,
-  const owned = useMemo(() => {                                                // so owned targets don't count
+  const [ownedMode, setOwnedMode] = useOwnedMode()
+  const owned = useMemo(() => {                                                // so owned targets don't count; at market
+    if (ownedMode === 'market') return {}                                      // price, as if you owned nothing
     const o = { ...inv }; delete o[partIdOf(part, target)]; return o
-  }, [inv, part, target])
+  }, [inv, part, target, ownedMode])
 
+  const pricesMissing = priced.filter(r => !(prices[part][r] > 0)).length
   const setPrice = (r: PartRarity, v: string) => {
     const n = parseFloat(v)
     setPrices({ ...prices, [part]: { ...prices[part], [r]: Number.isFinite(n) && n > 0 ? n : 0 } })
@@ -110,8 +117,7 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
     [part, target, qty, prices, discount, convs]) // eslint-disable-line react-hooks/exhaustive-deps
   const direct = plans[0]
   // selling owned parts (5% marketplace fee): off by default, so the plan only uses what you own
-  const [sellOn, setSellOn] = useState(() => read(LS_SELL) === '1')
-  const toggleSell = () => setSellOn(v => { save(LS_SELL, v ? '0' : '1'); return !v })
+  const sellOn = ownedMode === 'sell'
   // the cheapest mix: at each rarity, buy there or merge from below, whichever is cheaper (owned parts first,
   // or with selling on: each owned part counted at what it would sell for)
   const best = useMemo(() => {
@@ -166,12 +172,15 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
           </div>
         </Section>
 
-        <Section title="Prices" action={
+        <div className="space-y-2">
+          <SectionHead title="Prices" closed={pricesClosed} onToggle={togglePrices}
+            summary={priced.length > pricesMissing ? `${priced.length - pricesMissing} set` : undefined} warn={pricesMissing ? `${pricesMissing} missing` : null} action={
           <button type="button" onClick={() => setPasteOpen(o => !o)} title="Paste prices from RollerCoin's marketplace"
             className={`p-1 transition ${pasteOpen ? 'text-purple-300' : 'text-slate-400 hover:text-white'}`}>
             <Clipboard className="h-4 w-4" />
           </button>
-        }>
+          } />
+          {!pricesClosed && <>
           {pasteOpen && (
             <div className="space-y-1.5">
               <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={4} placeholder="Copy the parts list from RollerCoin's marketplace and paste it here"
@@ -192,9 +201,10 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
               </div>
             ))}
           </div>
-        </Section>
+          </>}
+        </div>
 
-        <OwnedList title="Owned" values={inv} onSet={setHave} paste={{ placeholder: 'Copy your parts from RollerCoin (Storage → parts: rarity, part, quantity) and paste them here', apply: text => {
+        <OwnedList title="Owned" fold="parts.owned" values={inv} onSet={setHave} paste={{ placeholder: 'Copy your parts from RollerCoin (Storage → parts: rarity, part, quantity) and paste them here', apply: text => {
             const found = parseOwnedParts(text)
             const n = Object.keys(found).length
             if (!n) return 'No parts found. Copy the list with each part\'s rarity, name and quantity.'
@@ -202,10 +212,7 @@ export default function PartsCalculator({ forgeLevel }: { forgeLevel: number }) 
             return `Updated ${n} part${n > 1 ? 's' : ''}.`
           } }}
           items={ownable.map(r => ({ id: partIdOf(part, r), label: `${RARITY_LABELS[r]} ${PART_LABELS[part]}`, pic: (size: number) => <PartIcon part={part} rarity={r} size={size - 2} /> }))} />
-        <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-300" title="Count each owned part at what it would sell for on the marketplace (its price ÷ 1.05, after the 5% fee), so the best way can sell some and buy or merge others instead">
-          <input type="checkbox" checked={sellOn} onChange={toggleSell} className="mt-0.5 h-3.5 w-3.5 accent-purple-500" />
-          <span>Consider selling owned parts <span className="text-slate-500">(5% fee)</span></span>
-        </label>
+        <OwnedModePicker mode={ownedMode} onChange={setOwnedMode} />
       </div>
 
       {/* ── right: the best way, then every way ── */}
@@ -331,11 +338,11 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
                     <td className="px-2 text-right tabular-nums text-slate-400">{own ? own.toLocaleString() : '—'}</td>
                     <td className="px-2 text-right tabular-nums font-semibold text-white">{p.start === 'common' ? <span className="font-normal text-slate-600">—</span> : p.buy.toLocaleString()}</td>
                     {p.feasible ? <>
-                      <td className="px-2 text-right tabular-nums text-slate-300">{rlt(p.partsCost)}</td>
-                      <td className="px-2 text-right tabular-nums text-slate-300">{rlt(p.fees)}</td>
-                      {sellOn && <td className="px-2 text-right tabular-nums text-amber-300/90">{worthOfPlan(p) ? rlt(worthOfPlan(p)) : '—'}</td>}
-                      <td className="px-2 text-right"><span className="inline-flex items-center gap-1 tabular-nums font-bold text-white">{rlt(costOf(p))} <Rlt size={14} /></span></td>
-                      <td className={`pl-2 text-right tabular-nums ${save == null ? 'text-slate-600' : save > 1e-9 ? 'text-emerald-400' : 'text-slate-500'}`}>{save == null ? '—' : rlt(Math.max(0, save))}</td>
+                      <td className="px-2 text-right tabular-nums text-slate-300">{two(p.partsCost)}</td>
+                      <td className="px-2 text-right tabular-nums text-slate-300">{two(p.fees)}</td>
+                      {sellOn && <td className="px-2 text-right tabular-nums text-amber-300/90">{worthOfPlan(p) ? two(worthOfPlan(p)) : '—'}</td>}
+                      <td className="px-2 text-right"><span className="inline-flex items-center gap-1 tabular-nums font-bold text-white">{two(costOf(p))} <Rlt size={14} /></span></td>
+                      <td className={`pl-2 text-right tabular-nums ${save == null ? 'text-slate-600' : save > 1e-9 ? 'text-emerald-400' : 'text-slate-500'}`}>{save == null ? '—' : two(Math.max(0, save))}</td>
                     </> : <td colSpan={sellOn ? 5 : 4} className="text-right text-xs text-amber-300/90">{p.start === 'common' ? 'Commons aren\'t sold' : `Add the ${RARITY_LABELS[p.start]} price`}</td>}
                   </tr>
                 )
@@ -343,7 +350,7 @@ function Conversion({ plans, fresh, part, target, qty, inv, prices, discount, co
             </tbody>
           </table>
           </div>
-          <p className="mt-2 text-[11px] text-slate-500">Each row starts from one rarity and buys only that rarity. Total is how many of them it takes. Parts you own on the way up are used first{sellOn ? ', valued at what they\'d sell for (Owned worth)' : ''}. The best way above can mix rarities, so it may cost less than any row.</p>
+          <p className="mt-2 text-[11px] text-slate-500">Each row starts from one rarity and buys only that rarity. Total is how many of them it takes.{Object.keys(inv).length > 0 && <> Parts you own on the way up are used first{sellOn ? ', valued at what they\'d sell for (Owned worth)' : ''}.</>} The best way above can mix rarities, so it may cost less than any row.</p>
         </div>
       </div>
     </div>
@@ -378,6 +385,14 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
     const into = r !== target && next && (best.crafted[next] ?? 0) > 0 ? { r: next, n: best.crafted[next]! } : null
     return own || made || (buy && into) ? [{ r, own, buy, made, into }] : []
   })
+  // the steps as lines: a step that only merges what the step before made (nothing owned or bought added) goes on that
+  // step's line
+  const runs = steps.reduce<(typeof steps)[]>((acc, st) => {
+    const last = acc[acc.length - 1]
+    if (last && !st.own && !st.buy && st.into && last[last.length - 1].into?.r === st.r) last.push(st)
+    else acc.push([st])
+    return acc
+  }, [])
   const onlyBuysTarget = bought.length === 1 && bought[0][0] === target && !crafted.length
   const stat = (label: string, value: string, bold = false, cls = 'text-slate-200', how?: string) => (
     <div>
@@ -433,18 +448,21 @@ function BestWay({ best, direct, part, target, qty, sellOn, directNet, hasTarget
             </li>
           ))}
           {/* then one line per rarity, lowest first: what you own, bought and made there, and what it merges into */}
-          {steps.map(st => (
+          {/* one line per rarity, lowest first; a step that only merges what the one before made carries on the same
+              line ("→ merge into 1") */}
+          {runs.map(([st, ...more]) => (
             <li key={`step-${st.r}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-200">
               {st.into ? <Sparkles className="h-4 w-4 text-purple-300" /> : <Check className="h-4 w-4 text-emerald-400" />}
+              {st.into ? 'Merge' : 'Use'}
               {[
-                st.own > 0 && <span key="own" className="inline-flex items-center gap-1.5">Use <b className="tabular-nums text-white">{st.own.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />you own</span>,
-                st.buy > 0 && <span key="buy" className="inline-flex items-center gap-1.5 text-slate-400">{st.own > 0 ? '' : 'Use '}<b className="tabular-nums text-slate-200">{st.buy.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />bought</span>,
-                st.made > 0 && <span key="made" className="inline-flex items-center gap-1.5 text-slate-400">{st.own > 0 || st.buy > 0 ? '' : 'Use '}<b className="tabular-nums text-slate-200">{st.made.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} />made</span>,
+                st.own > 0 && <span key="own" className="inline-flex items-center gap-1.5"><b className="tabular-nums text-white">{st.own.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} /><span className="text-slate-400">owned</span></span>,
+                st.buy > 0 && <span key="buy" className="inline-flex items-center gap-1.5"><b className="tabular-nums text-white">{st.buy.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} /><span className="text-slate-400">bought</span></span>,
+                st.made > 0 && <span key="made" className="inline-flex items-center gap-1.5"><b className="tabular-nums text-white">{st.made.toLocaleString()}</b><PartIcon part={part} rarity={st.r} size={22} /><span className="text-slate-400">merged</span></span>,
               ].filter(Boolean).flatMap((el, i) => (i ? [<span key={`plus-${i}`} className="text-slate-500">+</span>, el] : [el]))}
-              {st.into && <>
-                <span className="text-slate-500">→</span>
-                <span className="inline-flex items-center gap-1.5 text-slate-300">merge into <b className="tabular-nums text-white">{st.into.n.toLocaleString()}</b><PartIcon part={part} rarity={st.into.r} size={22} /></span>
-              </>}
+              {/* what it merges into, then on up while nothing else is added */}
+              {[st, ...more].filter(m => m.into).map(m => (
+                <span key={m.r} className="inline-flex items-center gap-1.5"><span className="mr-0.5 text-slate-500">→</span><b className="tabular-nums text-white">{m.into!.n.toLocaleString()}</b><PartIcon part={part} rarity={m.into!.r} size={22} /></span>
+              ))}
             </li>
           ))}
           {!bought.length && !crafted.length && <li className="text-sm text-emerald-300">You already have enough.</li>}
